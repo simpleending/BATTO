@@ -138,6 +138,9 @@ try {
   check("manual replay",await film.evaluate(v=>v.currentTime<2));
   check("public guide",await el(".readme").getAttribute("href")==="/docs");
   check("release archive",await el(".actions a.primary").getAttribute("href")==="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip");
+  const sitemap=await (await fetch(HOST+"/sitemap.xml")).text();
+  const missing=await fetch(HOST+"/missing-page");
+  check("missing page",missing.status===404 && (await missing.text()).includes("Page not found"));
   const guides=["about","docs","terms","privacy"];
   const paths=guides.map(s=>"/"+s);
   check("footer links",JSON.stringify(await page.locator("footer nav a").evaluateAll(links=>links.map(a=>a.pathname)))===JSON.stringify(paths));
@@ -148,6 +151,7 @@ try {
   for(const path of paths) {
     const response=await reader.goto(HOST+path);
     check(path+" served",response.status()===200);
+    check(path+" indexed",sitemap.includes("<loc>https://trybatto.vercel.app"+path+"</loc>"));
     check(path+" structure",await reader.evaluate(path=>{
       const one=q=>document.querySelectorAll(q).length===1;
       return one("h1") && one("main") && one("header a[aria-current=page]") &&
@@ -177,6 +181,15 @@ try {
     check(path+" skip",await reader.evaluate(()=>document.activeElement.classList.contains("skip")));
     await reader.keyboard.press("Enter");
     check(path+" skip target",reader.url().endsWith("#main"));
+    const links=await reader.locator("main a, footer a").count();
+    for(let i=0;i<links;i++) {
+      await reader.keyboard.press("Tab");
+      const visible=await reader.evaluate(()=>{
+        const a=document.activeElement, rect=a.getBoundingClientRect();
+        return a.tagName==="A" && rect.height>0 && rect.bottom>0 && rect.top<innerHeight && getComputedStyle(a).outlineStyle!=="none";
+      });
+      check(path+" visible keyboard stop "+i,visible);
+    }
     if(process.env.BATTO_AXE) {
       await reader.evaluate(readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"));
       const violations=await reader.evaluate(async()=> (await window.axe.run()).violations.map(v=>[v.id,v.impact,v.nodes.map(n=>n.target)]));

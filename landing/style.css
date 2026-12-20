@@ -166,6 +166,7 @@ footer .home { min-width:79px; }
 }
 .lead { max-width:39ch; margin-top:1.4rem; text-wrap:pretty; font-size:clamp(1.2rem,1.8vw,1.65rem); letter-spacing:-.029em; line-height:1.34; }
 .date, .index p { color:var(--ash); font:.8rem/1.45 var(--mono); }
+.terms .lead { text-wrap:balance; }
 .date { margin-top:1.2rem; }
 .get-app { display:flex; flex-wrap:wrap; align-items:center; grid-column:1/-1; gap:.8rem 1.25rem; margin-top:1.6rem; }
 .get-app span { color:var(--ash); font:.8rem/1.45 var(--mono); }

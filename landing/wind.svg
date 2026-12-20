@@ -1,4 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260" fill="#1a1b19">
+  <style>
+    @media (max-width: 230px) {
+      g > path:nth-child(even), use:nth-of-type(n+2) { display:none }
+      g > path { stroke-width:2.4 }
+    }
+  </style>
   <defs>
     <path id="leaf" d="M0 0Q17-10 39-6Q19-6 0 0"/>
     <path id="bird" d="M0 0Q12-4 20 2Q23-5 37-9Q23-2 21 6Q14 0 0 0"/>
