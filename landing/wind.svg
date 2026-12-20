@@ -1,15 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260" fill="#1a1b19">
   <style>
     @media (max-width: 230px) {
-      g > path:nth-child(even), use:nth-of-type(n+2) { display:none }
-      g > path { stroke-width:2.4 }
+      .water > path:not(:nth-child(3n+1)), .flight use:nth-of-type(n+2) { display:none }
+      .water > path { stroke-width:2.4 }
     }
+    .plate { display:none }
+    #sail:target ~ .water { transform:translateY(61px) scaleY(.8) }
+    #peak:target ~ .water { transform:translateY(83px) scaleY(.68) }
+    .plate:target { display:inline }
+    .plate:target ~ .flight { display:none }
   </style>
   <defs>
     <path id="leaf" d="M0 0Q17-10 39-6Q19-6 0 0"/>
     <path id="bird" d="M0 0Q12-4 20 2Q23-5 37-9Q23-2 21 6Q14 0 0 0"/>
   </defs>
-  <g stroke="#1a1b19" fill="none" stroke-linecap="round">
+  <g class="plate" id="peak">
+    <path d="M21 166Q154 144 239 76L267 49L299 43L316 52Q394 123 574 156L494 182L272 164Z" fill="#f6f5ef"/>
+    <path d="M7 169Q158 137 225 84L266 47L299 40L317 50Q397 123 583 156Q442 146 330 74L297 45L268 51L246 72L255 67L223 97L241 86L184 128L208 117L161 151L135 164L171 138L129 159L153 142L104 160L122 149Z"/>
+    <path d="M235 114L276 58L265 89L284 64L290 70L297 51L324 90L305 73L318 96L307 89L339 135L303 107L316 132L293 107L282 127L279 98L263 122L265 102L231 144L246 112L205 144Z"/>
+    <path d="M351 102Q427 146 508 155L417 154L364 133L411 145L332 108L374 125Z"/>
+    <path d="M430 190h138l-59 4 31 3-93 1 53-5zM70 64h115l-43 2 25 4H87l45-5z"/>
+    <use href="#bird" transform="translate(137 37) scale(.7)"/>
+  </g>
+  <g class="plate" id="sail">
+    <path d="M247 168Q283 138 338 31Q323 92 334 164Z" fill="#f6f5ef" stroke="#1a1b19" stroke-width="3"/>
+    <path d="M339 29Q257 135 226 156L256 148ZM346 26L349 179H343ZM354 52Q405 128 458 148L353 161Q376 119 354 52Z"/>
+    <path d="M357 68Q387 119 435 145L375 147L401 140L377 117L386 122Z" fill="#f6f5ef"/>
+    <path d="M343 29Q320 15 279 32Q312 26 333 41ZM205 157Q322 191 483 153L446 187Q319 208 238 183Z"/>
+    <path d="M235 170Q349 195 462 165Q418 187 310 185Z" fill="#f6f5ef"/>
+    <path d="M219 202Q342 188 462 202L361 202L392 208L305 207L324 204Z"/>
+    <use href="#bird" transform="translate(100 72) rotate(-10) scale(.74)"/>
+    <use href="#bird" transform="translate(149 41) scale(.43)"/>
+  </g>
+  <g class="plate" id="bamboo">
+    <path d="M595 18Q444 54 370 103L216 191Q352 95 406 76L486 39Z"/>
+    <path d="M443 69Q359 47 243 72Q300 55 341 55L315 29L349 54Q402 50 443 69M501 46Q455 81 393 157L422 111L390 113L429 104Z"/>
+    <path d="M358 57Q308 40 230 8Q310 18 358 57M338 57Q246 49 175 113Q251 73 338 57M310 64Q267 78 234 123Q254 71 310 64M345 56Q326 82 288 100Q310 67 345 56"/>
+    <path d="M437 101Q480 108 537 185Q480 150 437 101M417 118Q466 143 453 229Q436 169 417 118M408 129Q351 161 353 241Q390 194 408 129M494 48Q520 44 591 94Q522 77 494 48M485 52Q539 78 533 123Q507 103 485 52M421 73Q378 72 362 99Z"/>
+    <path d="M155 108Q63 114 12 187Q58 139 155 108M117 118Q93 68 28 51Q66 83 117 118M101 125Q47 96 5 115Q54 121 101 125M119 119Q166 130 157 193Q141 161 119 119"/>
+  </g>
+  <g class="water" stroke="#1a1b19" fill="none" stroke-linecap="round">
     <path stroke-width="0.66" d="M8 148 C150 202 209 21 307 101 S469 187 598 103"/>
     <path stroke-width="0.82" d="M14 152 C155 205 211 30 311 106 S472 189 594 107"/>
     <path stroke-width="0.97" d="M20 156 C160 208 213 39 315 111 S475 191 590 111"/>
@@ -29,6 +59,7 @@
     <path stroke-width="0.97" d="M104 212 C230 250 241 165 371 181 S517 219 534 167"/>
   </g>
   <path d="M2 154Q86 192 210 125Q96 197 2 154M165 203C255 148 285 123 353 172Q288 128 165 203M350 167Q426 225 573 153Q432 233 350 167"/>
+  <g class="flight">
   <use href="#bird" transform="translate(336 49) rotate(4) scale(.86)"/>
   <use href="#bird" transform="translate(383 28) rotate(9) scale(.55)"/>
   <use href="#bird" transform="translate(403 59) rotate(-5) scale(.42)"/>
@@ -36,4 +67,5 @@
   <use href="#leaf" transform="translate(133 93) rotate(10) scale(.43)"/>
   <use href="#leaf" transform="translate(493 88) rotate(-16) scale(.66)"/>
   <use href="#leaf" transform="translate(455 107) rotate(-31) scale(.38)"/>
+  </g>
 </svg>

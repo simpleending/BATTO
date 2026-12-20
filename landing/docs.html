@@ -34,7 +34,7 @@
     <div class="opening">
       <div>
         <h1>Docs</h1>
-        <p class="lead">Start with one command. Then choose when BATTO listens and what it can do without asking.</p>
+        <p class="lead">Your first command is <q>open launcher</q>. The BATTO panel opens over your current window.</p>
         <div class="get-app">
           <a class="primary" href="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip">Download for Windows</a>
           <span>Unsigned ZIP · x64</span>
@@ -45,7 +45,7 @@
     <div class="reading">
       <nav class="index" aria-label="On this page">
         <p>On this page</p>
-        <a href="#start">Get started</a>
+        <a href="#start">Your first command</a>
         <a href="#listening">Listening modes</a>
         <a href="#commands">What to say</a>
         <a href="#approval">Auto and approval</a>
@@ -54,15 +54,15 @@
       </nav>
       <div class="chapters">
         <section id="start">
-          <h2>Get started</h2>
+          <h2>Your first command</h2>
           <p>You’ll need Windows x64. For voice, install the US English desktop speech recognizer and allow desktop apps to use the microphone in Windows settings.</p>
           <ol>
-          <li>Download the ZIP above. Compare the ZIP’s SHA-256 with the checksum on the <a href="https://github.com/simpleending/batto/releases/latest">release page</a>.</li>
-          <li>Extract the whole ZIP and open <code>Batto.Windows.exe</code>. Keep the model folders next to the app. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to bring up the launcher.</li>
-          <li>Open <strong>Settings → Voice</strong>. Select <strong>Test microphone</strong>, speak for three seconds, then turn on <strong>Enable voice</strong>.</li>
-          <li>Choose <strong>Push to talk</strong> and select <strong>Save settings</strong>. Hold <kbd>Alt</kbd> + <kbd>B</kbd>, say <q>open launcher</q> and release. While the mic is on, <kbd>Esc</kbd> stops listening. When the launcher is empty and the mic is off, <kbd>Esc</kbd> hides the panel.</li>
+          <li><strong>Open BATTO.</strong> <a href="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip">Download the ZIP</a> and compare its SHA-256 with the <a href="https://github.com/simpleending/batto/releases/latest">release checksum</a>. Extract the whole folder and run <code>Batto.Windows.exe</code>.</li>
+          <li><strong>Set up voice.</strong> In <strong>Settings → Voice</strong>, select <strong>Test microphone</strong> and speak for three seconds. Turn on <strong>Enable voice</strong>, choose <strong>Push to talk</strong> and select <strong>Save settings</strong>.</li>
+          <li><strong>Try it.</strong> Hide the empty panel with <kbd>Esc</kbd>. Hold <kbd>Alt</kbd> + <kbd>B</kbd>, say <q>open launcher</q> and release. The panel appears over your window.</li>
           </ol>
-          <p>Prefer the keyboard? Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to use the launcher without enabling voice.</p>
+          <p>Nothing happened? <a href="#help">Check your mic and shortcut</a>. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open the launcher with the keyboard at any time.</p>
+          <p>To skip the shortcut, <a href="#hands-free">set up Always listening and Auto</a>.</p>
         </section>
         <section id="listening">
           <h2>Listening modes</h2>
@@ -71,9 +71,13 @@
           <dt>Wake word</dt><dd>Choose one to three English words. Try <q>hello atlas, scroll down</q>. You can also say the phrase alone, wait for the bar to say it’s ready, then start one command within six seconds.</dd>
           <dt>Always listening</dt><dd>Speak a command, pause briefly, then wait for the bar to show it’s listening again. Hiding or minimizing the launcher keeps the session running.</dd>
           </dl>
-          <h3>Go hands-free</h3>
+          <h3 id="hands-free">Go hands-free</h3>
           <p>Always listening can pick up voices around you. With Auto on, a nearby voice could open a known app or site immediately. Try this in a private space.</p>
           <p>In <strong>Settings → Voice</strong>, select <strong>Always listening</strong>, turn on <strong>Auto</strong> and choose <strong>Save and listen</strong>. Say <q>open launcher</q>, then <q>GitHub</q>. The voice bar stays visible while the microphone is on.</p>
+          <figure class="capture">
+            <img src="/voice.png" width="720" height="544" loading="lazy" alt="BATTO Voice control with Always listening selected, Auto on and Save and listen at bottom right.">
+            <figcaption>For hands-free use, select Always listening. Auto is a separate switch.</figcaption>
+          </figure>
           <p>Toggle the session with <kbd>Alt</kbd> + <kbd>L</kbd> or the tray menu. Press <kbd>Esc</kbd> to stop listening.</p>
         </section>
         <section id="commands">
@@ -103,6 +107,7 @@
         </section>
         <section id="help">
           <h2>Troubleshooting</h2>
+          <h3>The shortcut does nothing</h3><p>Check <strong>Settings → Shortcuts</strong> for your push-to-talk keys. In Voice, test the microphone again. If the level stays flat, check the Windows input device and desktop microphone permission.</p>
           <h3>The microphone is off after restarting</h3><p>BATTO starts with the microphone off every time. Check the input level in Voice settings, then start a session. A screen lock or interrupted audio can stop listening.</p>
           <h3>BATTO heard the wrong name</h3><p>Say <q>no</q>, spell the name or paste the exact link in the launcher. If focusing a field fails, check that the intended tab is in front and only one matching field is visible.</p>
           <p><a href="https://github.com/simpleending/batto/blob/main/docs/windows.md">Full Windows guide</a> · <a href="https://github.com/simpleending/batto/blob/main/docs/models.md">Local models</a> · <a href="/privacy">Privacy controls</a></p>

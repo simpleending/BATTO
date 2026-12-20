@@ -1,6 +1,6 @@
 # BATTO on Windows
 
-The first view introduces hands-free Windows control. A single motion graphic moves from the spoken launcher to GitHub, Reddit, r/codex and browser actions. The film uses the Segoe UI family throughout. It pairs the app’s charcoal #202023 and light #ECECF0 surfaces with its peach #FFAE90 and rust #983919 accents. The last two turns show a new address waiting for spoken approval and the microphone switching off.
+The first view introduces hands-free Windows control. A single motion graphic moves from the spoken launcher to GitHub, Reddit, r/codex and browser actions. The film uses the Segoe UI family throughout. The background and opening poster use the site’s warm paper #f6f5ef, seal red and charcoal. Keep the original app colors within the captured UI. The last two turns show a new address waiting for spoken approval and the microphone switching off.
 
 ## Concept
 
@@ -10,7 +10,7 @@ The first view introduces hands-free Windows control. A single motion graphic mo
 | A transcript on paper. An unfinished name remains a preview. | A cropped command fills the screen and resolves into a short line of type. Intimate, but hard to scan. | 3 / 4 / 5 / 4 |
 | Two distances. A page scroll and a small correction use different steps. | Two fine ink horizons advance by different amounts on input. Precise, but less recognizable. | 4 / 4 / 4 / 3 |
 
-The first direction connects breath, the Japanese instrument and BATTO’s lettering. Lower portability means a closer match to this product. The name and the flute share the first frame. The film starts on the voice bar, follows two scroll distances and search focus on an illustrated page, and ends on the native Windows launcher. The hero stays above the film.
+The first direction connects breath, the Japanese instrument and BATTO’s lettering. Lower portability means a closer match to this product. The name and the flute share the first frame. The film starts on the voice bar, follows two scroll distances and search focus on an illustrated page, and ends with listening stopped. The hero stays above the film.
 
 ## System
 
@@ -25,7 +25,9 @@ Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b8
     -----------------------------------------------------------------
     Windows setup            local microphone and Auto
 
-The native window uses the same ink, warm surface and burnt orange, rounded edges and a waveform mark. Keep the result icon, action and shortcut aligned. Nimbus Quick’s arrow wraparound and brand icon sizing informed the Windows navigation. A lightweight switch and a keyboard list replace the settings form on a single page.
+The wave marks which spoken example is playing. The hero shows the default push-to-talk shortcut separately from hands-free mode. Keep the result icon, action and shortcut aligned. Nimbus Quick’s arrow wraparound and brand icon sizing informed the Windows navigation. A lightweight switch and a keyboard list replace the settings form on a single page.
+
+The film keeps the voice bar in view as the first request opens the Windows launcher. Its paper border stays in place through the dark passages. The opening print returns at the end. On a phone the launcher and bar sit beneath the command and the search box moves closer for the result hold. The other pages share a horizon with birds, a sail, a mountain or bamboo. A single entrance settles into stillness for reading. Reduced motion skips that entrance.
 
 ## Design sources
 

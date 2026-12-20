@@ -11,13 +11,14 @@ const tag=process.argv[2] || "v5";
 if(!/^v[1-9][0-9]?$/.test(tag)) throw Error("bad tag");
 const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
 mkdirSync(dir,{recursive:true});
-const assets = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","preview.mjs","../README.md"];
+const assets = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","preview.mjs","../README.md",
+  "about.html","docs.html","privacy.html","terms.html","404.html","wind.svg","voice.png","scroll.png","sitemap.xml","robots.txt"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
-const media=["launcher.jpg","launcher.mp4"];
+const media=["launcher.jpg","launcher.mp4","portrait.jpg","portrait.mp4"];
 const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
 const report = {seal, bytes:data.slice(0,6).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
-const allowed = ["/", "/README.md", "/about", "/docs", "/terms", "/privacy", "/wind.svg", ...[...assets.slice(0,6),...media].map(a=>"/"+a)];
+const allowed = ["/", "/README.md", "/about", "/docs", "/terms", "/privacy", "/wind.svg", "/voice.png","/scroll.png", ...[...assets.slice(0,6),...media].map(a=>"/"+a)];
 function check(name, ok){ report.checks.push({name,ok}); if(!ok)report.errors.push(name); }
 let browser;
 const server=preview(4289);
@@ -35,11 +36,11 @@ try {
   page.setDefaultTimeout(2500);
   page.on("pageerror", e=>report.errors.push(e.message));
   page.on("console", m=>{ if(m.type()==="error" || m.type()==="warning")report.errors.push(m.text().slice(0,160)); });
-  let reloading=false;
+  let reloading=false, jumping=false;
   page.on("requestfailed",r=>{
-    // Reloading the paused reduced-motion demo cancels its in-flight media range.
-    if(reloading && r.url()===HOST+"/launcher.mp4" && r.failure()?.errorText==="net::ERR_ABORTED"){
-      report.cancelledRange=r.headers().range || "video";
+    // A seek or reload can supersede a pending range. Verify the decoded result below.
+    if((reloading||jumping) && r.headers().range && [HOST+"/launcher.mp4",HOST+"/portrait.mp4"].includes(r.url()) && r.failure()?.errorText==="net::ERR_ABORTED"){
+      (report.cancelledRanges??=[]).push({during:reloading?"reload":"chapter seek",range:r.headers().range});
       return;
     }
     report.errors.push("asset failed: "+r.url().slice(0,85)+" "+r.failure()?.errorText);
@@ -84,12 +85,15 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
   const el=s=>page.locator(s);
-  const copy=await el(".copy").textContent();
-  check("spoken launcher and direct launch",copy.includes("open launcher") && copy.includes("launch Chrome") && !/type a name/i.test(copy));
+  const copy=await el(".hero").textContent();
+  check("spoken launcher and direct launch",/open launcher/i.test(copy) && /launch Chrome/i.test(await el("#description").textContent()) && !/type a name/i.test(copy));
+  check("first command in hero",await el(".hero a[href='/docs#start']").isVisible());
   check("site choice and confirmation",/open a website.*example\.com.*Yes/i.test(await el("#description").textContent()));
   check("Reddit and the supported subreddit",/open reddit.*open the codex subreddit.*r\/codex/i.test(await el("#description").textContent()));
   const film=el("video");
   const button=el(".film button");
+  check("phone poster after resize",await film.evaluate(v=>v.poster.endsWith("/portrait.jpg") && v.currentSrc.endsWith("/portrait.mp4")));
+  check("paper before playback",await film.evaluate(v=>getComputedStyle(v).backgroundColor===getComputedStyle(document.documentElement).backgroundColor));
   check("single silent film without player or loop",await film.count()===1 && await film.evaluate(v=>v.muted && !v.controls && !v.autoplay && !v.loop && v.paused && v.preload==="none"));
   check("separate video control",await button.getAttribute("aria-controls")==="demo" && await button.locator("video").count()===0);
   await page.keyboard.press("Tab");
@@ -98,9 +102,9 @@ try {
   check("single keyboard-accessible GitHub header link",await el("header a").count()===1 &&
     await el("header a").evaluate(a=>a===document.activeElement && a.href==="https://github.com/simpleending/batto" &&
       a.textContent.trim()==="GitHub" && !!a.querySelector('svg[aria-hidden="true"] path')));
-  await el("#try").click();
+  await page.evaluate(()=>document.querySelector("#example").scrollIntoView());
   await frame();
-  check("motion preference holds poster",page.url().endsWith("#example") && await film.evaluate(v=>v.paused && v.currentTime===0));
+  check("motion preference holds poster", await film.evaluate(v=>v.paused && v.currentTime===0));
   report.playback=[];
   await button.focus();
   await page.keyboard.press("Space");
@@ -108,6 +112,40 @@ try {
   await playing();
   await page.keyboard.press("Enter");
   check("keyboard pauses",await film.evaluate(v=>v.paused&&!v.controls));
+  for (const cue of await el(".cues button").all()) {
+    await cue.focus();
+    jumping=true;
+    await page.keyboard.press("Enter");
+    const time=Number(await cue.getAttribute("data-at"));
+    await page.waitForFunction(t=>{
+      const v=document.querySelector("video");
+      return !v.seeking && !v.paused && v.currentTime>=t && v.currentTime<t+2;
+    },time);
+    check("chapter "+time,await cue.getAttribute("aria-current")==="true");
+    const sample=await film.evaluate(v=>{
+      const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+      ctx.drawImage(v,0,0);
+      const pixel=[...ctx.getImageData(5,5,1,1).data];
+      const paper=getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g).map(Number);
+      return {pixel,paper};
+    });
+    check("paper edge "+time,sample.pixel[3]===255 && sample.paper.every((n,i)=>Math.abs(n-sample.pixel[i])<=2));
+    const end=Number(await cue.getAttribute("data-hold"));
+    if (end) {
+      // Landing on the result performs a second seek, which can replace the first range.
+      await page.waitForFunction(()=>{const v=document.querySelector("video");return v.paused && !v.seeking && !v.error && v.readyState>=2;},null,{timeout:8000});
+      check("holds result at "+end,await film.evaluate((v,end)=>Math.abs(v.currentTime-end)<.03,end));
+    }
+    jumping=false;
+  }
+  for(const [t,phrase] of [[6.8,"Launch Chrome"],[24,"Open the Codex subreddit"],[37,"Open example dot com"]]) {
+    jumping=true;
+    await film.evaluate((v,t)=>{ v.pause(); v.currentTime=t; },t);
+    await page.waitForFunction(p=>!document.querySelector("video").seeking && document.querySelector(".caption q").textContent===p,phrase);
+    jumping=false;
+    check("caption "+phrase,await el(".cues [aria-current]").count()===0);
+  }
+  check("four film chapters",await el(".cues button").count()===4);
   await page.evaluate(()=>scrollTo(0,0));
   await frame();
   await page.emulateMedia({reducedMotion:"no-preference"});
@@ -121,23 +159,38 @@ try {
   await playing();
   const info=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
   report.playback.push(info);
-  check("media dimensions and duration",info[0]===1440 && info[1]===900 && Math.abs(info[2]-44)<.02);
+  check("portrait dimensions and duration",info[0]===900 && info[1]===1220 && Math.abs(info[2]-47)<.02);
   await page.evaluate(()=>scrollTo(0,0));
   await page.waitForFunction(()=>document.querySelector("video").paused);
   await el("#try").click();
   await playing();
   await page.waitForFunction(()=>document.querySelector("video").ended,null,{timeout:56000});
-  check("complete playback without error",await film.evaluate(v=>!v.error && v.currentTime>=43.98));
+  check("complete playback without error",await film.evaluate(v=>!v.error && v.currentTime>=46.98));
   await page.evaluate(()=>scrollTo(0,0));
   await frame();
-  await el("#try").click();
+  await page.evaluate(()=>document.querySelector("#example").scrollIntoView());
   await frame();
   check("no auto replay",await film.evaluate(v=>v.ended&&v.paused&&!v.controls));
   await button.click();
   await playing();
   check("manual replay",await film.evaluate(v=>v.currentTime<2));
+  await button.click();
+  reloading=true;
+  await page.setViewportSize({width:1440,height:900});
+  await frame();
+  check("keep the film on rotation after play",await film.evaluate(v=>v.currentTime>0 && v.currentSrc.endsWith("/portrait.mp4")));
+  await page.reload();
+  reloading=false;
+  await el("#try").click();
+  await playing();
+  const wide=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
+  report.playback.push(wide);
+  check("landscape dimensions and duration",wide[0]===1440 && wide[1]===900 && Math.abs(wide[2]-47)<.02);
+  await button.click();
   check("public guide",await el(".readme").getAttribute("href")==="/docs");
   check("release archive",await el(".actions a.primary").getAttribute("href")==="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip");
+  check("download requirements",await el(".actions a.primary").getAttribute("aria-describedby")==="requirements" &&
+    await el(".actions #requirements").textContent()==="Windows x64 · US English speech");
   const sitemap=await (await fetch(HOST+"/sitemap.xml")).text();
   const missing=await fetch(HOST+"/missing-page");
   check("missing page",missing.status===404 && (await missing.text()).includes("Page not found"));
@@ -164,6 +217,14 @@ try {
       && document.querySelector('meta[name="description"]').content.length>55
       && document.querySelector('meta[property="og:image"]').content.startsWith("https://trybatto.vercel.app/")
       && document.documentElement.lang==="en" && !!document.querySelector('link[rel="icon"]')));
+    if(path==="/about")check("About links directly to first command",await reader.locator(".opening a[href='/docs#start']").isVisible());
+    if(path==="/about"||path==="/docs"){
+      await reader.locator("figure img").scrollIntoViewIfNeeded();
+      await reader.locator("figure img").evaluate(img=>img.decode());
+      check(path+" Windows capture",await reader.locator("figure img").evaluate(img=>!!img.alt && img.naturalWidth===Number(img.getAttribute("width"))));
+      await reader.evaluate(()=>scrollTo(0,0));
+    }
+    if(path==="/docs")check("first command and outcome",await reader.locator("#start").evaluate(s=>/open launcher/i.test(s.innerText)&&/panel appears/i.test(s.innerText)));
     if(path==="/docs")check("docs latest Windows release",
       await reader.locator(".opening .primary").getAttribute("href")===await el(".actions .primary").getAttribute("href"));
     for(const width of [1440,1024,768,390,320]) {
@@ -223,7 +284,8 @@ try {
   await plain.route("**/*",route=>new URL(route.request().url()).origin===HOST ? route.continue():route.abort());
   await plain.goto(HOST+"/");
   check("HTML fallback",await plain.locator("video[poster]:not([controls])").count()===1 && await plain.locator("#description").count()===1);
-  await plain.locator("footer a[href='/docs']").click();
+  await plain.locator(".hero .start").click();
+  check("static first command",plain.url()===HOST+"/docs#start" && await plain.locator("#start").isVisible());
   await plain.locator(".index a[href='#approval']").click();
   check("docs section links without JavaScript",plain.url()===HOST+"/docs#approval");
   await plain.locator("header nav a[href='/privacy']").click();
