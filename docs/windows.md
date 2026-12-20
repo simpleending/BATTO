@@ -1,6 +1,6 @@
 # BATTO for Windows
 
-Use [the release ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) for the full local bundle. Extract it before launching. The **Intent** and **Needle** folders are optional. BATTO can use the installed US English recognizer without them. Earlier downloads may only include Needle.
+Extract the entire [release ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip). Keep the **Intent** and **Needle** folders beside **Batto.Windows.exe**. Both models are included and enabled by default. BATTO checks Potion with a fixed example after the launcher appears. You can start typing immediately. The microphone stays off.
 
 ## First run
 
@@ -76,7 +76,11 @@ Try **make the pill bigger**, **make the voice bar smaller**, **make the launche
 
 Under Voice, scroll down to **Appearance** and choose **System**, **Light** or **Dark**. Save to apply it to the launcher, settings, dialogs, bar and text notes. Their rims refract a local light pattern. Per-pixel transparency keeps the rounded corners clear. BATTO leaves system backdrop blur off to avoid a rectangular halo. The center tint is about 90% opaque. The app never samples the desktop for this effect. High contrast uses system surfaces. Thumbs up approves the named proposal. Thumbs down ends the listening session. The × on a finished result dismisses it.
 
-With [local models](models.md) installed, try “get me the weekly report” on a page with a **Weekly reports** button. You can also open the launcher over that window, type the request and press Enter when there are no results. An inferred match needs approval. Auto can focus an explicitly named unique control. To activate a focused button, press it yourself. **Inspect GGUF files** is a separate diagnostic after a successful microphone check. Choose a local folder to inspect top-level headers. Known Bonsai files can be checked against the trial fingerprint. This neither installs nor runs those files.
+Try “get me the weekly report” on a page with a **Weekly reports** button. You can also open the launcher over that window, type the request and press Enter when there are no results. An inferred match needs approval. Auto can focus an explicitly named unique control. To activate a focused button, press it yourself.
+
+Choose **Settings → Voice → Models** to check [local models](models.md) or turn either one off. **Test models** runs the selected helpers against fixed examples without a microphone or an active window lookup. Choose **Save settings** to keep your selection. Exact commands still work with both off. If a model is missing, extract the complete Windows ZIP again.
+
+**Choose folder** inspects local GGUF headers only. You can browse without testing your microphone. Known Bonsai files can be checked against the trial fingerprint. BATTO cannot run those files.
 
 ## Custom shortcuts
 

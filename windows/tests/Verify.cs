@@ -287,6 +287,15 @@ class Verify {
             Check(p.Save() && Preferences.Load(path).ScrollBy==2 && Preferences.Load(path).PreferredBrowser==1 &&
                 Preferences.Load(path).PreviewTargets,"guidance preferences round trip");
             p.ScrollBy=p.PreferredBrowser=0;p.PreviewTargets=false;
+            Check(Preferences.Load(path).UsePotion && Preferences.Load(path).UseNeedle,"old profiles retain both model defaults");
+            foreach(bool potion in new[]{true,false}) foreach(bool needle in new[]{false,true}) {
+                p.UsePotion=potion;p.UseNeedle=needle;
+                Check(p.Save(),"save selected models");
+                var choices=Preferences.Load(path);
+                Check(!choices.ReadOnly && choices.UsePotion==potion && choices.UseNeedle==needle &&
+                    (potion || !choices.CanMatch) && (needle || !choices.CanNavigate),"independent local model preferences");
+            }
+            p.UsePotion=p.UseNeedle=true;
             p.Voice = true;
             p.Catalog.SetAlias(p.Catalog.Items.First(x => x.Name == "Notepad"), "np");
             Check(p.Save(), "save");

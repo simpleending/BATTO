@@ -248,6 +248,7 @@
               <StackPanel Margin="0,0,8,0">
                 <DockPanel>
                   <Button Name="TestMicrophone" Content="Test microphone" DockPanel.Dock="Right" Margin="6,0,0,4"/>
+                  <Button Name="GoToModels" Content="Models" DockPanel.Dock="Right" Margin="0,0,0,4" ToolTip="Select and test the local models"/>
                   <TextBlock Style="{StaticResource Heading}" Text="Voice control"/>
                 </DockPanel>
                 <TextBlock Name="MicCheckStatus" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" Margin="5,0,0,6"/>
@@ -304,16 +305,22 @@
                 </DockPanel>
                 <TextBlock Style="{StaticResource Small}" Margin="6,0,6,10" Text="Drag the right grip to resize, or say “make the pill bigger” or “make the launcher smaller”. Double-click the grip to reset."/>
                   <TextBlock Style="{StaticResource Small}" Margin="6,0,6,12" Text="Point, then say “circle here”. Hold to say “write on screen hello”. Esc clears the mark."/>
-                  <TextBlock Name="NeedleStatus" Style="{StaticResource Small}" Margin="6,0,6,9"/>
                 <Border Background="{DynamicResource Inset}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="4,3,4,6">
                   <StackPanel>
                     <DockPanel>
-                      <Button Name="FindLocalModels" Content="Choose folder" DockPanel.Dock="Right" IsEnabled="False" Margin="8,0,0,0"
-                              ToolTipService.ShowOnDisabled="True" ToolTip="Test the microphone before choosing a model folder."/>
+                      <Button Name="TestModels" Content="Test models" DockPanel.Dock="Right" Background="{DynamicResource Inset}" BorderBrush="{DynamicResource Line}"/>
+                      <TextBlock Text="Local models" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock Text="Windows Speech handles dictation. Save your selection to load these models as needed." Style="{StaticResource Small}" Margin="0,3,0,7"/>
+                    <CheckBox Name="UsePotion" AutomationProperties.Name="Use Potion for matching controls" Margin="0,2,0,3"/>
+                    <CheckBox Name="UseNeedle" AutomationProperties.Name="Use Needle for browser navigation" Margin="0,2,0,3"/>
+                    <TextBlock Name="ModelTestStatus" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" Margin="0,3,0,4"/>
+                    <Border Height="1" Background="{DynamicResource Line}" Margin="0,6"/>
+                    <DockPanel>
+                      <Button Name="FindLocalModels" Content="Choose folder" DockPanel.Dock="Right" Margin="8,0,0,0" Background="{DynamicResource Inset}" BorderBrush="{DynamicResource Line}"/>
                       <TextBlock Text="Inspect GGUF files" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <TextBlock Name="LocalModelStatus" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,0"
-                               Text="Optional file check only. Test your mic first. No GGUF file is run."/>
+                    <TextBlock Name="LocalModelStatus" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" Margin="0,4,0,0"/>
                     <ListBox Name="LocalModelsFound" Visibility="Collapsed" MaxHeight="130" Margin="0,6,0,0" AutomationProperties.Name="Detected local model files"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                       <ListBox.ItemTemplate><DataTemplate>

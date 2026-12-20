@@ -8,7 +8,7 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 ## Start in a minute
 
-In [v0.3.0](https://github.com/simpleending/batto/releases/tag/v0.3.0), open **Settings → Voice → Practice commands** for a short, offline walkthrough. [Guided control](docs/guided-control.md) covers numbered choices, the grid, corrections, drafts and site shortcuts.
+The Windows ZIP includes Potion and Needle. BATTO checks Potion in the background as the launcher opens. There is no separate model download. Choose **Settings → Voice → Models** to test either model or turn it off. Open **Practice commands** for an offline walkthrough. [Guided control](docs/guided-control.md) covers numbered choices, the grid, corrections, drafts and site shortcuts.
 
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.

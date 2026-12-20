@@ -176,7 +176,10 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
                     var chosen=await Task.Run(()=>Intent.Suggest("get me the weekly report",Prefs.Catalog,target,target.Cancellation));
                     Check(chosen!=null && chosen.Kind==Kind.Control && chosen.Hint=="Weekly reports" && !chosen.DirectFocus,"semantic match from live labels requires approval");
                     Console.WriteLine("First lookup: "+timer.ElapsedMilliseconds+" ms");
+                    var focusTime=Stopwatch.StartNew();
                     Check(await Task.Run(()=>target.FocusControl(chosen)) && reports.IsKeyboardFocused && !clicked,"named button focused without invocation");
+                    Console.WriteLine("Verified native focus: "+focusTime.ElapsedMilliseconds+" ms");
+                    Check(focusTime.ElapsedMilliseconds<1500,"WPF focus avoids the two-second foreground wait");
                     Console.WriteLine("First semantic lookup and focus: "+timer.ElapsedMilliseconds+" ms");
                 }
                 box.Focus();
@@ -593,8 +596,30 @@ namespace Batto {
                     return probe=new Probe(onFrame);
                 },()=>clock);
                 launcher.RefreshVoiceSetup();
-                Require(!launcher.Get<Button>("FindLocalModels").IsEnabled && starts==0,"model selection cannot precede mic check");
+                Require(launcher.Get<Button>("FindLocalModels").IsEnabled && starts==0,"browse models before the first mic test");
                 var scroll=launcher.Get<ScrollViewer>("VoicePanel");
+                launcher.Tap("GoToModels");
+                launcher.view.UpdateLayout();
+                Require(scroll.VerticalOffset>0 && starts==0,"Models shortcut opens setup without recording");
+                var potion=launcher.Get<CheckBox>("UsePotion");
+                var needle=launcher.Get<CheckBox>("UseNeedle");
+                if(Intent.Available)
+                    Require(launcher.potionStartup!=null && await launcher.potionStartup && starts==0 && !launcher.voice.Active,
+                        "bundled Potion ready on first launch without setup or microphone");
+                else Require(launcher.potionStartup==null,"source build without Potion starts offline");
+                Require(potion.IsChecked==Intent.Available && needle.IsChecked==Needle.Available,"show bundled models before microphone setup");
+                if(Intent.Available || Needle.Available) {
+                    launcher.Tap("TestModels");
+                    for(int i=0;i<160 && launcher.checkingModel;i++) await Task.Delay(40);
+                    string result=launcher.Get<TextBlock>("ModelTestStatus").Text;
+                    Require(!launcher.checkingModel && starts==0 && (!Intent.Available || result.Contains("Potion found Calculator"))
+                        && (!Needle.Available || result.Contains("Needle found the reply field")),"real local samples use no microphone");
+                    potion.IsChecked=needle.IsChecked=false;
+                    launcher.Tap("TestModels");
+                    Require(launcher.Get<TextBlock>("ModelTestStatus").Text.Contains("Select a model"),"both models can be disabled");
+                    potion.IsChecked=Intent.Available;
+                    needle.IsChecked=Needle.Available;
+                }
                 launcher.view.UpdateLayout();
                 Require(scroll.ViewportHeight>0 && scroll.ScrollableHeight>=0,"real WPF voice setup uses a bounded scroll pane");
                 launcher.Tap("TestMicrophone");
@@ -636,13 +661,13 @@ namespace Batto {
                     "retired model results do not reappear; a fresh explicit check is available");
                 launcher.Tap("TestMicrophone");
                 launcher.Press(System.Windows.Input.Key.Escape);
-                Require(!probe.Live && !launcher.Get<Button>("FindLocalModels").IsEnabled,"Esc closes input and revokes the incomplete setup");
+                Require(!probe.Live && launcher.Get<Button>("FindLocalModels").IsEnabled,"Esc closes input without blocking model setup");
                 launcher.Tap("TestMicrophone");
                 probe.Muted=true;
                 clock+=3100;
                 launcher.MicStep(launcher.micCheck.Tick);
-                Require(!probe.Live && !launcher.Get<Button>("FindLocalModels").IsEnabled &&
-                    launcher.Get<TextBlock>("MicCheckStatus").Text.Contains("No clear input"),"quiet check never admits a model");
+                Require(!probe.Live && launcher.Get<Button>("FindLocalModels").IsEnabled &&
+                    launcher.Get<TextBlock>("MicCheckStatus").Text.Contains("No clear input"),"no signal still permits model setup");
                 launcher.Tap("TestMicrophone");
                 launcher.Tap("PrivacyTab");
                 Require(!probe.Live && !launcher.voice.Active,"leaving Voice settings shuts the input off");

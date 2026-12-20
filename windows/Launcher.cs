@@ -383,7 +383,7 @@ namespace Batto {
             Text("Section", String.IsNullOrWhiteSpace(query.Text) ? "" : result.Count + " found");
             Visible("NoResults", result.Count == 0);
             Text("NoResults",Catalog.WebRequest(Catalog.Clean(query.Text)) ? "Check the address, try r/python, or say “search the web for…”." :
-                Intent.Available && category=="All" && Intent.Eligible(Catalog.Clean(query.Text)) ?
+                CanSuggest(query.Text) ?
                 "Press Enter to find a control or app with the local model." : "No matches. Try a shorter name or a calculation like 24 × 3.");
             Visible("Placeholder", query.Text.Length == 0);
         }
@@ -425,11 +425,17 @@ namespace Batto {
             }
         }
 
+        bool CanSuggest(string input) {
+            string phrase=Catalog.Clean(input);
+            return category=="All" && Intent.Eligible(phrase) &&
+                (Prefs.CanMatch || (Prefs.CanNavigate && browserTurn!=null && browserTurn.IsBrowser && Needle.Eligible(phrase)));
+        }
+
         void Run() {
             var item = Selected;
             if (voice.Busy || !view.IsActive) return;
             if (item == null) {
-                if(rows.Items.Count==0 && category=="All" && !Catalog.WebRequest(Catalog.Clean(query.Text)) && Intent.Available && Intent.Eligible(Catalog.Clean(query.Text)))
+                if(rows.Items.Count==0 && !Catalog.WebRequest(Catalog.Clean(query.Text)) && CanSuggest(query.Text))
                     voice.Start(0,false,query.Text);
                 return;
             }
@@ -489,6 +495,8 @@ namespace Batto {
             Get<CheckBox>("EnableAuto").IsChecked = Prefs.Auto;
             Get<ComboBox>("BarTheme").SelectedIndex = Prefs.Theme;
             Get<ComboBox>("PreferredBrowser").SelectedIndex=Prefs.PreferredBrowser;
+            Get<CheckBox>("UsePotion").IsChecked=Prefs.CanMatch;
+            Get<CheckBox>("UseNeedle").IsChecked=Prefs.CanNavigate;
             Get<ComboBox>("ScrollBy").SelectedIndex=Prefs.ScrollBy;
             Get<CheckBox>("PreviewTargets").IsChecked=Prefs.PreviewTargets;
             Get<ScrollViewer>("VoicePanel").ScrollToTop();
@@ -524,6 +532,9 @@ namespace Batto {
             byte oldTheme = Prefs.Theme;
             byte oldBrowser=Prefs.PreferredBrowser,oldScroll=Prefs.ScrollBy;
             bool oldPreview=Prefs.PreviewTargets;
+            bool oldPotion=Prefs.UsePotion, oldNeedle=Prefs.UseNeedle;
+            if(Intent.Available) Prefs.UsePotion=Get<CheckBox>("UsePotion").IsChecked==true;
+            if(Needle.Available) Prefs.UseNeedle=Get<CheckBox>("UseNeedle").IsChecked==true;
             Prefs.PreferredBrowser=(byte)Get<ComboBox>("PreferredBrowser").SelectedIndex;
             Prefs.ScrollBy=(byte)Get<ComboBox>("ScrollBy").SelectedIndex;
             Prefs.PreviewTargets=Get<CheckBox>("PreviewTargets").IsChecked==true;
@@ -535,6 +546,7 @@ namespace Batto {
                 Prefs.Keys = previousKeys;
                 Prefs.Theme = oldTheme;
                 Prefs.PreferredBrowser=oldBrowser;Prefs.ScrollBy=oldScroll;Prefs.PreviewTargets=oldPreview;
+                Prefs.UsePotion=oldPotion;Prefs.UseNeedle=oldNeedle;
                 Prefs.Mode = oldMode; Prefs.Wake = oldWake;
                 Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
                 Status(error); return;

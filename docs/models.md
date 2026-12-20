@@ -2,7 +2,9 @@
 
 ## Windows bundle
 
-**Recommended setup** — Windows Speech for local transcription and Potion for matching control names. Voice and Auto are opt-in. Exact commands and aliases skip both models. The [packaging script](../model/pack.ps1) downloads pinned artifacts only when explicitly run. A regular Cargo build stays offline and works without the helpers. Remove either model folder to disable that helper.
+Extract the full Windows ZIP and open **Batto.Windows.exe**. Potion and Needle are included and enabled. BATTO checks Potion with a fixed example in the background. No extra download, folder selection or microphone access is required. Under **Settings → Voice → Models**, use **Test models** to run local examples or turn either model off and choose **Save settings**.
+
+We recommend Windows Speech for local transcription and Potion for matching control names. Voice and Auto are opt-in. Exact commands and aliases skip both models. The [packaging script](../model/pack.ps1) downloads pinned artifacts only when explicitly run. A regular Cargo build stays offline and works without the helpers.
 
 ### Find a control by meaning
 

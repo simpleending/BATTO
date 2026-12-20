@@ -230,7 +230,7 @@ namespace Batto {
             }
             if (handsFree) {
                 // A verified standalone wake grants one free-form request. Unclear ambient speech is ignored.
-                if (afterWake && result!=null && !result.Clear && Intent.Available) await Suggest(current,result.Text);
+                if (afterWake && result!=null && !result.Clear && (app.Prefs.CanMatch || app.Prefs.CanNavigate)) await Suggest(current,result.Text);
                 else AmbientResult(current,result);
                 return;
             }
@@ -278,12 +278,15 @@ namespace Batto {
             current.GuardInput();
             string request=Catalog.Clean(phrase).TrimEnd('.', '?','!');
             if(!current.Valid || !Intent.Eligible(request)) { End("Try one action at a time."); return; }
+            if(!app.Prefs.CanMatch && !(current.IsBrowser && app.Prefs.CanNavigate && Needle.Eligible(request))) {
+                End("No match. Check Voice → Models."); return;
+            }
             hud.Show("Finding a match…",handsFree ? "Local model · Mic on" : "Local model · Mic off");
             Phase(4500);
             var item=await Task.Run(()=>{
                 if(!current.Recheck()) return null;
-                var match=Intent.Suggest(request,app.Prefs.Catalog,current,current.Cancellation);
-                if(match!=null || !current.IsBrowser || !Needle.Available) return match;
+                var match=app.Prefs.CanMatch ? Intent.Suggest(request,app.Prefs.Catalog,current,current.Cancellation) : null;
+                if(match!=null || !current.IsBrowser || !app.Prefs.CanNavigate) return match;
                 var action=Needle.Suggest(request,current.Cancellation);
                 return action==null ? null : app.Prefs.Catalog.Exact(action);
             });

@@ -146,12 +146,16 @@ namespace Batto {
             return FocusElement(search ? page.Search : page.Editor);
         }
 
-        // Keep the original element. SELFLAG_TAKEFOCUS avoids Chromium's blocking SetFocus call.
+        // SELFLAG_TAKEFOCUS avoids a foreground wait in both Chromium and WPF.
         bool FocusElement(IUIAutomationElement editor, Item named=null) {
             try {
                 if (editor==null || !Valid) return false;
                 const int LegacyAccessible = 10018;
-                var focus = owner.Browser ? editor.GetCurrentPattern(LegacyAccessible) as IUIAutomationLegacyIAccessiblePattern : null;
+                IUIAutomationLegacyIAccessiblePattern focus=null;
+                try { focus=editor.GetCurrentPattern(LegacyAccessible) as IUIAutomationLegacyIAccessiblePattern; }
+                catch(System.Runtime.InteropServices.COMException error) {
+                    if(error.ErrorCode!=unchecked((int)0x80040204)) throw; // UIA_E_NOTSUPPORTED
+                }
                 if ((owner.Browser && focus==null) || !Recheck()) return false;
                 if (named!=null) {
                     var same=Controls().SingleOrDefault(x=>Catalog.Clean(x.Name)==Catalog.Clean(named.Name));
@@ -159,7 +163,7 @@ namespace Batto {
                 }
                 if(!Claim()) return false;
                 focusing = true;
-                if (!owner.Browser) editor.SetFocus();
+                if (focus==null) editor.SetFocus();
                 else focus.Select(1); // SELFLAG_TAKEFOCUS
                 for (int i = 0; i < 12 && Valid; i++) {
                     if (i > 0) Thread.Sleep(i < 5 ? 3 : 16);

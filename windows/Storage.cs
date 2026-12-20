@@ -18,6 +18,9 @@ namespace Batto {
         internal string Profile="";
         internal byte PreferredBrowser,ScrollBy;
         internal bool PreviewTargets;
+        internal bool UsePotion=true, UseNeedle=true;
+        internal bool CanMatch { get { return UsePotion && Intent.Available; } }
+        internal bool CanNavigate { get { return UseNeedle && Needle.Available; } }
         readonly string path;
         const string Format = "batto.windows.1";
 
@@ -71,6 +74,11 @@ namespace Batto {
                         data.PreferredBrowser=reader.ReadByte();data.ScrollBy=reader.ReadByte();data.PreviewTargets=reader.ReadBoolean();
                         if(data.PreferredBrowser>2 || data.ScrollBy>2)throw new InvalidDataException();
                     }
+                    if(reader.BaseStream.Position < raw.Length) {
+                        if(reader.ReadString()!="models.1")throw new InvalidDataException();
+                        data.UsePotion=reader.ReadBoolean();
+                        data.UseNeedle=reader.ReadBoolean();
+                    }
                     if (reader.BaseStream.Position != raw.Length) throw new InvalidDataException();
                 }
                 return data;
@@ -91,7 +99,8 @@ namespace Batto {
                     foreach (var item in rows) { writer.Write(item.Name); writer.Write(item.Alias); }
                     writer.Write(Snippets.Count);
                     foreach (var pair in Snippets) { writer.Write(pair.Key); writer.Write(pair.Value); }
-                    bool guidance=PreferredBrowser!=0 || ScrollBy!=0 || PreviewTargets;
+                    bool models=!UsePotion || !UseNeedle;
+                    bool guidance=PreferredBrowser!=0 || ScrollBy!=0 || PreviewTargets || models;
                     bool options = Theme != 0 || Profile!="" || guidance;
                     if (Mode != ListenMode.Hold || Wake != "hey batto" || Keys.Custom || options) {
                         if (Mode > ListenMode.Always || !Listening.ValidWake(Wake, Catalog)) return false;
@@ -105,6 +114,7 @@ namespace Batto {
                         if(PreferredBrowser>2 || ScrollBy>2)return false;
                         writer.Write("guide.1");writer.Write(PreferredBrowser);writer.Write(ScrollBy);writer.Write(PreviewTargets);
                     }
+                    if(models) { writer.Write("models.1");writer.Write(UsePotion);writer.Write(UseNeedle); }
                     writer.Flush();
                     var bytes = ProtectedData.Protect(buffer.ToArray(), null, DataProtectionScope.CurrentUser);
                     if (bytes.Length > 1024 * 1024) return false;

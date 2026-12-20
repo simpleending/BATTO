@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,10 +14,23 @@ namespace Batto {
         MicrophoneCheck micCheck;
         int setupVersion;
         bool checkingModel;
+        CancellationTokenSource modelTest;
+        Task<bool> potionStartup;
+        const string InspectHint="Optional file inspection. GGUF files cannot run in BATTO.";
 
         void ConnectVoiceSetup() {
-            Text("NeedleStatus","Windows Speech  ·  "+(Intent.Available ? "Potion included (29 MB)" : "Potion not bundled")+
-                (Needle.Available ? "  ·  Needle included (35 MB)" : "")+". Helpers are verified before use.");
+            var potion=Get<CheckBox>("UsePotion");
+            var needle=Get<CheckBox>("UseNeedle");
+            potion.Content=Intent.Available ? "Potion   ·   Match controls and apps" : "Potion   ·   Missing from this installation";
+            needle.Content=Needle.Available ? "Needle   ·   Browser navigation" : "Needle   ·   Missing from this installation";
+            view.ContentRendered+=PreparePotion;
+            Click("GoToModels",()=>{
+                Get<Button>("TestModels").Focus();
+                Get<ScrollViewer>("VoicePanel").ScrollToEnd();
+            });
+            Click("TestModels",TestSelectedModels);
+            foreach(var option in new[]{potion,needle})
+                option.Click+=(s,e)=>Text("ModelTestStatus","Save settings to apply your selection.");
             micCheck=new MicrophoneCheck(((IVoiceHost)this).Recorder);
             Click("TestMicrophone",()=>{
                 if(micCheck.Running) { CancelMicCheck(); return; }
@@ -32,12 +46,22 @@ namespace Batto {
             RefreshVoiceSetup();
         }
 
+        async void PreparePotion(object sender,EventArgs args) {
+            view.ContentRendered-=PreparePotion;
+            if(!Prefs.CanMatch) return;
+            var option=Get<CheckBox>("UsePotion");
+            option.Content="Potion   ·   Checking bundled model…";
+            potionStartup=Task.Run(()=>Intent.Probe(CancellationToken.None));
+            option.Content=await potionStartup ? "Potion   ·   Ready to match controls and apps" :
+                "Potion   ·   Check failed. Extract the full ZIP and retry.";
+        }
+
         bool VoiceSettingsVisible {
             get { return active=="Settings" && Get<FrameworkElement>("VoicePanel").Visibility==Visibility.Visible; }
         }
 
         bool CanCheckModels {
-            get { return VoiceSettingsVisible && micCheck!=null && micCheck.Result==MicrophoneCheck.State.Signal; }
+            get { return VoiceSettingsVisible && micCheck!=null && !micCheck.Running; }
         }
 
         void MicStep(Action change) {
@@ -60,10 +84,13 @@ namespace Batto {
 
         void RetireModelRead() {
             setupVersion++;
+            if(modelTest!=null) modelTest.Cancel();
             if(micCheck!=null) {
                 Get<ListBox>("LocalModelsFound").ItemsSource=null;
                 Visible("LocalModelsFound",false);
-                Text("LocalModelStatus","Optional file check only. Test your mic first. No GGUF file is run.");
+                Text("LocalModelStatus",InspectHint);
+                Text("ModelTestStatus",Intent.Available || Needle.Available ?
+                    "Test a sample without using the microphone." : "Extract the full Windows ZIP, including the Intent and Needle folders.");
                 RefreshVoiceSetup();
             }
         }
@@ -90,9 +117,38 @@ namespace Batto {
             Get<ProgressBar>("MicLevel").Value=micCheck.Running ? micCheck.Level : 0;
             Visible("MicLevel",micCheck.Running);
             Get<Button>("FindLocalModels").IsEnabled=CanCheckModels && !checkingModel;
+            Get<Button>("TestModels").IsEnabled=CanCheckModels && !checkingModel && (Intent.Available || Needle.Available);
+            Get<CheckBox>("UsePotion").IsEnabled=!checkingModel && Intent.Available;
+            Get<CheckBox>("UseNeedle").IsEnabled=!checkingModel && Needle.Available;
             var selected=Get<ListBox>("LocalModelsFound").SelectedItem as LocalModelRow;
             Visible("CheckModelFile",CanCheckModels && selected!=null && selected.CanVerify);
             Get<Button>("CheckModelFile").IsEnabled=CanCheckModels && !checkingModel;
+        }
+
+        async void TestSelectedModels() {
+            if(!CanCheckModels || checkingModel) return;
+            bool potion=Get<CheckBox>("UsePotion").IsChecked==true;
+            bool needle=Get<CheckBox>("UseNeedle").IsChecked==true;
+            if(!potion && !needle) {
+                Text("ModelTestStatus","Select a model to test. Exact commands work with both off.");
+                return;
+            }
+            using(var cancel=new CancellationTokenSource()) {
+                modelTest=cancel;
+                try {
+                    await ReadModel(()=>{
+                        var results=new System.Collections.Generic.List<string>();
+                        if(potion) {
+                            results.Add(Intent.Probe(cancel.Token) ? "Potion found Calculator" : "Potion failed the sample");
+                        }
+                        if(needle && !cancel.IsCancellationRequested) {
+                            var sample=Needle.Suggest("put the cursor in the reply field",cancel.Token);
+                            results.Add(sample=="focus composer" ? "Needle found the reply field" : "Needle failed the sample");
+                        }
+                        return String.Join("  ·  ",results);
+                    },result=>Text("ModelTestStatus",result),"Loading and testing locally…","ModelTestStatus");
+                } finally { modelTest=null; }
+            }
         }
 
         sealed class FolderOwner : Forms.IWin32Window {
@@ -114,6 +170,7 @@ namespace Batto {
                 Get<ListBox>("LocalModelsFound").ItemsSource=found.Rows;
                 Visible("LocalModelsFound",found.Rows.Length!=0);
                 Text("LocalModelStatus",found.Message);
+                Get<ScrollViewer>("VoicePanel").ScrollToEnd();
             },"Reading supported file headers in this folder.");
         }
 
@@ -128,17 +185,17 @@ namespace Batto {
             },"Checking the selected file. No model will be started.");
         }
 
-        async Task ReadModel<T>(Func<T> read,Action<T> publish,string status) {
+        async Task ReadModel<T>(Func<T> read,Action<T> publish,string status,string feedback="LocalModelStatus") {
             if(!CanCheckModels || checkingModel) return;
             int token=++setupVersion;
             checkingModel=true;
             RefreshVoiceSetup();
-            Text("LocalModelStatus",status);
+            Text(feedback,status);
             try {
                 var result=await Task.Run(read);
                 if(token==setupVersion && CanCheckModels) publish(result);
             } catch(System.Security.SecurityException) {
-                if(token==setupVersion && CanCheckModels) Text("LocalModelStatus","Windows did not allow that local file read.");
+                if(token==setupVersion && CanCheckModels) Text(feedback,"Windows did not allow that local file read.");
             } finally {
                 checkingModel=false;
                 RefreshVoiceSetup();

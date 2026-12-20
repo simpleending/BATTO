@@ -1,4 +1,14 @@
-# Windows release verification · 0.3.0
+# Windows release verification · 0.3.1
+
+On an isolated Windows x64 desktop, a fresh profile verified Potion automatically with the microphone off. The Windows folder picker opened and cancelled without a mic test. All 13 files extracted from the release ZIP matched the staged files byte for byte. In that extracted app we opened **Settings → Voice → Models** and ran both helpers. Potion identified Calculator and Needle identified the reply field from fixed examples.
+
+The same WPF button took 2,378, 2,300 and 2,308 ms from semantic lookup to verified focus before the change. The blocking Windows focus call accounted for about two seconds. Using the accessibility provider’s focus-only action where supported brought those times to 379, 317 and 312 ms. The median fell from 2,308 to 317 ms. The button was never invoked.
+
+In disposable browser profiles, one semantic lookup through verified focus took 317 ms in Chrome and 340 ms in Edge. Each browser also verified all 24 direct scroll and focus requests. From closing the test audio stream to the first page event, the median was 33 ms in Chrome and 37 ms in Edge. These benchmarks exclude speech and endpoint detection. The isolated desktops substitute the foreground check. We did not test a physical microphone or personal browser tabs.
+
+The Windows suite passed 2,472 assertions including generated speech, 45 local file checks and 62 desktop checks. An initial shortcut registration test failed during concurrent desktop tests. It passed alone and again in the serialized release run. The portable Rust suite passed 42 tests.
+
+## Previous Windows release · 0.3.0
 
 We tested on Windows x64 with generated US English speech and local pages on isolated desktops. We used disposable Chrome and Edge profiles. These tests substitute the foreground check and cannot verify a personal browser profile, the physical microphone, or behavior in every application.
 

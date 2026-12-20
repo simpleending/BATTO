@@ -68,11 +68,23 @@ namespace Batto {
             }
         }
 
+        // Startup exercises the same pinned helper with two fixed labels and no live window.
+        internal static bool Probe(CancellationToken token) {
+            var math=new Item(Kind.Control,"Calculator","calculator arithmetic math","");
+            var notes=new Item(Kind.Control,"Notepad","notepad take notes","");
+            return Available && Score("i need to do some math",new List<Item>{math,notes},token)==math;
+        }
+
         internal static Item Suggest(string request,Catalog catalog,Target target,CancellationToken token) {
             if (!Eligible(request) || !Available || token.IsCancellationRequested) return null;
             try {
                 var choices=target==null ? new List<Item>() : target.Controls();
                 choices.AddRange(catalog.Items.Where(x=>x.Launchable));
+                return Score(request,choices,token);
+            } catch(Exception) {return null;}
+        }
+        static Item Score(string request,List<Item> choices,CancellationToken token) {
+            try {
                 if(choices.Count==0 || choices.Count>100 || token.IsCancellationRequested) return null;
                 if(!LocalModels.AvailableAttributes(File.GetAttributes(Folder)) ||
                    !LocalModels.AvailableAttributes(File.GetAttributes(Runner))) return null;

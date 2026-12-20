@@ -162,7 +162,7 @@ namespace Batto {
                 var hits=await Task.Run(()=>current.Locate(query));
                 if(turn!=current)return;
                 if(!follow && hits!=null && hits.Count==0 && a.Label!="" && a.Scope=="" && a.Index==0 && a.Role==0 &&
-                    (a.Verb=="focus" || a.Verb=="show") && Intent.Available && Intent.Eligible(a.Text)) {
+                    (a.Verb=="focus" || a.Verb=="show") && app.Prefs.CanMatch && Intent.Eligible(a.Text)) {
                     var suggestion=await Task.Run(()=>Intent.Suggest(a.Text,app.Prefs.Catalog,current,current.Cancellation));
                     if(turn!=current)return;
                     if(suggestion!=null && suggestion.Kind==Kind.Control) {
