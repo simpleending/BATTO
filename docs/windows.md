@@ -17,6 +17,21 @@ On x64 Windows, open the standalone **Batto.Windows.exe** or build with `cargo r
 
 App, website, scroll and focus prompts accept **yes** or **confirm** for the displayed action and **no** or **cancel** to dismiss it. In push to talk, hold the shortcut again while answering. While hands-free listening is on, answer directly within ten seconds, including after a wake phrase. “No” keeps the session listening. Say “stop” or use **Esc** to end it. Anyone nearby could answer a live prompt. No pending question means “yes” cannot authorize an action.
 
+## Find a destination or move a window
+
+| Say or type | Result |
+| --- | --- |
+| “Open Git Hub” | GitHub home |
+| “Open pull requests” or “show my pull requests” | [Your GitHub dashboard](https://github.com/pulls) across repositories |
+| “Open Reddit Codex” or “open the Codex Reddit” | [r/codex](https://www.reddit.com/r/codex/) |
+| “Close this pull request” | Proposes focusing the **Close pull request** button on the active GitHub conversation. You make the final choice on GitHub. |
+| “Move this window left” or “snap window right” | Moves the original resizable, non-maximized window to half of its monitor |
+| “Restore window” | Undoes the last move on that window |
+
+Sites open in the original browser when BATTO recognizes its installed executable. Otherwise BATTO chooses a supported browser from the catalog. Windows and the browser choose the profile and tab for new destinations. BATTO never passes a spoken URL to a shell. The close shortcut needs Chrome or Edge to expose the current github.com pull request URL and exactly one enabled button with the expected English label. If verification fails, use the page directly. BATTO cannot submit the close action.
+
+Try **jump to the search field**, **put the cursor in the reply box** or **scroll down** from a Windows app. Use the voice or direct keyboard shortcut while the app is active. Windows UI Automation must expose a single eligible field or scroll area. Tabbed apps, web views and custom controls may be unavailable. The launcher’s saved-tab shortcuts work in Chrome and Edge. Window moves with Auto can skip approval during push to talk or after a wake phrase. Continuous listening still asks.
+
 ## Write on the screen
 
 1. Place the pointer near the area you want to mark before speaking.
@@ -33,7 +48,7 @@ Try **make the pill bigger**, **make the voice bar smaller**, **make the launche
 
 ## Voice bar and model
 
-Under Voice, scroll down to **Appearance** and choose **System**, **Light** or **Dark**. Save to apply it to the launcher, settings, dialogs, bar and text notes. Their rims refract a local light pattern. The app never samples the desktop for this effect. High contrast uses system surfaces. Thumbs up approves the named proposal. Thumbs down ends the listening session. The × on a finished result dismisses it.
+Under Voice, scroll down to **Appearance** and choose **System**, **Light** or **Dark**. Save to apply it to the launcher, settings, dialogs, bar and text notes. Their rims refract a local light pattern. Windows 11 build 22621 or later can add a system Acrylic backdrop behind the launcher, dialogs and voice bar when transparency is enabled. The center tint is about 90% opaque. The app never samples the desktop for this effect. High contrast uses system surfaces. Thumbs up approves the named proposal. Thumbs down ends the listening session. The × on a finished result dismisses it.
 
 The release archive contains [Needle 3](models.md). Exact commands bypass it. A suggestion always requires approval. **Inspect GGUF files** is a separate diagnostic after a successful microphone check. Choose a local folder to inspect top-level headers. Known Bonsai files can be checked against the trial fingerprint. This neither installs nor runs those files.
 
@@ -97,4 +112,4 @@ cargo clippy --locked --offline -j1 --all-targets -- -D warnings
 
 The `-Speech` check synthesizes phrases into memory and runs the installed desktop recognizer without recording or playback. The `-Flow` check uses a private desktop, generated speech, a fake app-launch recorder, and a synthetic microphone level to exercise the actual voice and Settings entry points. The ordinary suite uses synthetic identities and a temporary encrypted preferences file. The opt-in `-PrivateVoice -PrivateBrowser chrome` and `-PrivateVoice -PrivateBrowser edge` tests replace physical input and microphone access with deterministic generated frames on a private desktop. The `-PrivateTabs` test also changes tabs during generated speech. For isolated Chrome and Edge tests see the [background commands](navigation.md#repeatable-background-checks). The separate opt-in `-Browser` integration experiment requires an idle interactive test session, Playwright Core and its own Chromium. It intentionally needs the foreground and should never be used during ordinary work. It is excluded from builds and background checks. The [original Rust browser harness](browser.md) and the landing demo are independent simulations.
 
-The fast path matches phrases from `windows/navigation.txt`. See [the local model notes](models.md) for the optional fallback.
+The fast path matches scroll commands from `windows/navigation.txt` and a table generated from `windows/commands.rs` at build time. See [the local model notes](models.md) for the optional fallback.

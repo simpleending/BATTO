@@ -94,7 +94,7 @@ namespace Batto {
                 };
                 note.Measure(new Size(area.Width,area.Height));
                 window.Width=Math.Ceiling(note.DesiredSize.Width); window.Height=Math.Ceiling(note.DesiredSize.Height);
-                note.Background=hud.NotePaper(window.Width,window.Height);
+                note.Background=hud.NotePaper();
                 window.Content=note; x+=12; y+=16;
             } else {
                 var ink=new SolidColorBrush(Color.FromRgb(221,68,26));

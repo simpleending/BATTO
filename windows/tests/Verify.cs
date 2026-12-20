@@ -73,6 +73,12 @@ class Verify {
         Check(c.Exact("write this").Kind == Kind.Focus, "focus only");
         Check(c.Exact("scroll down") != null, "scroll down is a first-class command");
         Check(c.Exact("a little more up") != null, "up a little");
+        foreach (var pair in c.Commands) {
+            Check(c.Exact(pair.Key)==pair.Value && c.Search(pair.Key).Single()==pair.Value,"route parity "+pair.Key);
+            Check(c.Exact("do not "+pair.Key)==null && c.Exact(pair.Key+" and send")==null,"exclusive route "+pair.Key);
+        }
+        Check(c.Exact("put the cursor in the reply field").Kind==Kind.Focus &&
+            c.Exact("jump to the search field").Kind==Kind.SearchField, "direct spoken destinations");
         foreach (var pair in c.Gestures) {
             var move = c.Exact("  " + pair.Key.ToUpperInvariant() + " ");
             Check(move.Kind == Kind.Scroll && move.Step == pair.Value, "spoken " + pair.Key);
@@ -99,12 +105,29 @@ class Verify {
         Check(c.Search("github").Any(x => x.Name == "GitHub"), "website shortcuts");
         Check(c.Exact("open github").Kind == Kind.Website && c.Exact("open unknown.example") == null, "fixed websites only");
         Check(!c.CanShow("send") && !c.CanShow("Senate") && c.CanShow("search for notes"), "unknown stays passive");
-        Check(c.Items.Count(x => x.Kind == Kind.Website && x.Picture != null) == 4, "bundled site icons");
+        Check(c.Items.Count(x => x.Kind == Kind.Website && x.Picture != null) == 6, "bundled site icons");
+        foreach (string phrase in new[]{"open pull requests","open my pull requests","show github pull requests"})
+            Check(c.Exact(phrase).Path=="https://github.com/pulls","GitHub dashboard "+phrase);
+        foreach (string phrase in new[]{"open reddit codex","open the codex reddit","go to the codex subreddit"})
+            Check(c.Exact(phrase).Path=="https://www.reddit.com/r/codex/","community "+phrase);
+        Check(c.Exact("open git hub")==c.Exact("open github"),"spoken GitHub");
+        Check(c.Exact("move this window left").Kind==Kind.Left && c.Exact("snap window right").Kind==Kind.Right &&
+            c.Exact("restore window").Kind==Kind.Restore,"window motion");
+        Check(SpokenIntents.Resolve(c,new Transcript("move this window left",true)).AllowAuto &&
+            !Listening.MayAuto(c.Exact("restore window"),"restore window",true),"only deliberate window motion can skip approval");
+        Check(c.Exact("close this pull request").Kind==Kind.ReviewClose && c.Exact("close this")==null &&
+            c.Exact("open pull requests or reddit")==null && c.Exact("open github.example")==null,"no guessing");
+        Check(Page.PullRequest("https://github.com/example/project/pull/42#discussion") &&
+            !Page.PullRequest("https://github.com.example/example/project/pull/42") &&
+            !Page.PullRequest("https://github.com/example/project/pull/42/files") &&
+            !Page.PullRequest("https://github.com/example/project/issues/42"),"only the actual PR conversation");
         foreach (var app in c.Items.Where(x => x.Kind == Kind.App)) {
             Check(Path.IsPathRooted(app.Path) && File.Exists(app.Path) &&
                 Path.GetExtension(app.Path).Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
                 c.Exact("open " + app.Name) == app, "known app " + app.Name);
         }
+        foreach(var installed in c.Items.Where(x=>x.Kind==Kind.App && (x.Name=="Edge" || x.Name=="Chrome")))
+            Check(Launcher.BrowserHost(c,installed.Name=="Edge" ? "msedge" : "chrome")==installed,"stay in active "+installed.Name);
         Console.WriteLine("Known applications found: {0}", c.Items.Count(x => x.Kind == Kind.App));
         foreach (var q in new[] { "open note", "notepad", "send", "write this and send", "notepad or calculator", "no open notepad", "open notepad.exe", "open prefs", "run calc", "delete", "password", "pay", "open chrome https://example.org", "open np & start", "undo", "" })
             Check(c.Exact(q) == null, q);

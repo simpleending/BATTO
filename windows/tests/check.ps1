@@ -19,6 +19,14 @@ $interop=Join-Path $out 'Batto.NativeUI.dll'
 & $importer "$env:WINDIR\System32\UIAutomationCore.dll" /silent /namespace:NativeUI "/out:$interop"
 if ($LASTEXITCODE) { throw 'Windows UI Automation import failed. Check .NET Framework 4.8 SDK tools.' }
 $resources+="/link:$interop"
+& "$windows\bake.ps1" -Out $out
+$resources+="/resource:$out\commands.txt,Commands"
+foreach($surface in 'Panel','Dialog','Pill','Note'){
+    foreach($theme in 'Day','Night'){
+        $resource="$surface$theme"
+        $resources+="/resource:$out\$resource.deflate,$resource"
+    }
+}
 if ($Model) {
     $check=Join-Path $out 'Batto.ModelVoice.exe'
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:ModelVoiceVerification "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\ModelVoiceVerification.cs"

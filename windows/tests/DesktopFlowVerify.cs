@@ -21,13 +21,13 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
 
     public Preferences Prefs { get; private set; }
     public bool SessionEvents { get { return true; } }
-    public IntPtr Hwnd { get { return IntPtr.Zero; } }
+    public IntPtr Hwnd { get; private set; }
     public int Pid { get { return 0; } }
     public string App { get { return "batto-fixture"; } }
     public bool Active { get; private set; }
     public bool Self { get { return false; } }
     public bool Browser { get { return false; } }
-    public bool Focused(IUIAutomationElement document,IUIAutomationElement editor) { return false; }
+    public bool Focused(IUIAutomationElement document,IUIAutomationElement editor) { return Active && editor.CurrentHasKeyboardFocus!=0; }
     public IWindowScope Foreground() { return this; }
     public bool Down(int key) { return key!=27 && held; }
     int approvalKey;
@@ -38,7 +38,10 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
     public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
     public void ShowResults(string message,bool spoken) { if (!spoken) throw new Exception("Unexpected palette"); }
     public Target TakeBrowser() { return null; }
-    public void OpenApp(Item item) { launches.Add(item.Name); }
+    public void OpenApp(Item item,string originalApp) {
+        if (originalApp!=App) throw new Exception("Launch lost the original window");
+        launches.Add(item.Name);
+    }
 
     readonly List<string> launches = new List<string>();
     bool held;
@@ -122,9 +125,43 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         });
     }
     Window Mark() { return Application.Current.Windows.Cast<Window>().SingleOrDefault(w=>w.Title=="BATTO · Annotation" && w.IsVisible); }
+    async Task NativeControls() {
+        if(Win.GetForegroundWindow()!=IntPtr.Zero) throw new Exception("Private desktop required");
+        var stack=new StackPanel();
+        var box=new TextBox();
+        System.Windows.Automation.AutomationProperties.SetName(box,"Search");
+        var secret=new PasswordBox();
+        System.Windows.Automation.AutomationProperties.SetName(secret,"Message");
+        var scroll=new ScrollViewer {Height=100,Content=new Border {Height=1200}};
+        stack.Children.Add(box); stack.Children.Add(secret); stack.Children.Add(scroll);
+        var peer=new Window {Width=400,Height=280,Content=stack};
+        try {
+            peer.Show();
+            Hwnd=new System.Windows.Interop.WindowInteropHelper(peer).Handle;
+            await Task.Delay(180);
+            using(var target=new Target(this)) {
+                Check(await Task.Run(()=>target.Pin()) && target.HasSearch && !target.HasEditor,"unique native search, password excluded");
+                Check(await Task.Run(()=>target.Scroll(2)) && scroll.VerticalOffset>0,"verified native window scroll");
+            }
+            using(var target=new Target(this)) {
+                Check(await Task.Run(()=>target.Pin()) && target.HasSearch,"native search pinned");
+                var second=new TextBox();
+                System.Windows.Automation.AutomationProperties.SetName(second,"Search");
+                stack.Children.Add(second);
+                peer.UpdateLayout();
+                Check(!await Task.Run(()=>target.Focus(true)),"new ambiguous field cannot steal focus");
+                stack.Children.Remove(second);
+            }
+            secret.Focus();
+            using(var target=new Target(this)) {
+                Check(await Task.Run(()=>target.Pin() && target.Focus(true)) && box.IsKeyboardFocused,"native search receives focus");
+            }
+        } finally { Hwnd=IntPtr.Zero; peer.Close(); }
+    }
     async Task Run() {
         Prefs=new Preferences("unused-fixture-profile"){Voice=true,Auto=true};
         Active=true;
+        await NativeControls();
         var panel=Overlay.Load("Launcher");
         new System.Windows.Interop.WindowInteropHelper(panel).EnsureHandle();
         voice=new Voice(this,panel);
@@ -208,12 +245,20 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             await Until(()=>Label()=="Open Calculator?","Auto correction preview");
             Check(launches.Count==4,"Auto open still reviews corrections");
             ClickPrompt("Stop");
+            foreach(var query in new[]{"open git hub","open pull requests","open reddit codex","open the codex reddit"}) {
+                int before=launches.Count;
+                await Hold(query);
+                await Until(()=>!voice.Active,"spoken site "+query);
+                Check(launches.Count==before+1 && launches.Last()==Prefs.Catalog.Exact(query).Name,
+                    "exact destination once for "+query);
+            }
+            int afterSites=launches.Count;
             Prefs.Mode=ListenMode.Always;
             voice.Listen();
             await Until(()=>Label()=="Always listening","ambient start");
             await Say("open notepad");
             await Until(()=>Label()=="Open Notepad?","ambient proposal");
-            Check(launches.Count==4,"ambient speech still asks before opening");
+            Check(launches.Count==afterSites,"ambient speech still asks before opening");
             await Say("no");
             await Until(()=>Label()=="Always listening","ambient no");
             var bar=Application.Current.Windows.Cast<Window>().Single(w=>w.Title=="BATTO · Voice" && w.IsVisible);

@@ -20,6 +20,9 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 | I want to… | What to do |
 | --- | --- |
+| Open a site | Say “open Git Hub”, “open pull requests” or “open the Codex Reddit”. The launcher understands the same phrases. |
+| Move a window | Say “move this window left”, “snap window right” or “restore window” over a resizable, non-maximized window. |
+| Focus a field | Try “jump to the search field” or “put the cursor in the reply box”. The field must have a unique, accessible label. |
 | Mark the screen | Point at something and say “circle here”, “point here” or “underline here”. Hold the talk shortcut and say “write on screen hello world” to show a temporary note. **Esc** clears it. |
 | Resize BATTO | Drag the right grip on the pill or lower-right grip on the launcher. Try “make the pill bigger” or “make the launcher smaller”. Double-click the grip to reset. |
 | Use one key | Click the shortcut in Voice, press F8, then save. Shortcuts also accepts Ctrl, Alt or Shift plus one key. |
@@ -28,13 +31,13 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 | Listen continuously | Choose **Always listening** and start explicitly. Nearby voices can trigger commands. Opening apps and sites in this mode still asks. |
 | Dictate | Hold **Alt + N**. Edit and copy the draft. You choose where to paste it. |
 | Navigate by keyboard | **Alt + J** focuses the composer, **Alt + K** focuses search and **Alt + Page Up / Down** scrolls. |
-| Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. The lens effect uses a local light field. It does not capture the screen. |
+| Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. Windows 11 can blur the backdrop. The rim uses a local light field without capturing the screen. |
 
 Voice, Auto and copy history start off. BATTO never starts a listening session at launch. **Alt + L** toggles a saved hands-free mode. **Esc** or the tray's **Stop** ends it. Use **Quit** in the tray to exit.
 
 ## What runs locally
 
-The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher works with its catalog of installed apps and four fixed sites. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
+The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher works with its catalog of installed apps and six fixed destinations across four sites. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
 
 Exact commands use a small local grammar. The ZIP includes **Needle 3** as a fallback for unfamiliar push-to-talk navigation requests. It can propose a scroll or focus action for review. It cannot open apps, approve its own proposals or act on dictation. Remove the adjacent `Needle` folder to use just the exact command path. See [the model notes](docs/models.md) for packaging and limitations.
 

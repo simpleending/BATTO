@@ -107,6 +107,7 @@ namespace Batto {
                     CornerRadius = new CornerRadius(16), Background = (Brush)view.FindResource("DialogGlass"), Padding = new Thickness(23),
                     BorderThickness = new Thickness(1), BorderBrush = (Brush)view.FindResource("Line"), Child = panel
                 };
+                Backdrop.Attach(dialog,0,16);
                 dialog.ContentRendered += (s, e) => cancel.Focus();
                 return dialog.ShowDialog() == true;
             } finally { asking = false; }
@@ -119,12 +120,13 @@ namespace Batto {
         Launcher() : this(Preferences.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BATTO", "desktop.v1"))) {}
         Launcher(Preferences prefs) {
             Prefs = prefs;
+            Backdrop.Attach(view,12,23);
             handle = new WindowInteropHelper(view).EnsureHandle();
             HwndSource.FromHwnd(handle).AddHook(Hotkey);
             query = Get<TextBox>("Query");
             rows = Get<ListBox>("Results");
             SessionEvents = Win.WTSRegisterSessionNotification(handle, 0);
-            voice = new Voice(this,view);
+            voice = new Voice(this,view,moves);
             shortcuts = new KeyRegistry(k => Win.RegisterHotKey(handle, k.Id, (uint)(0x4000 | k.Mod), (uint)k.Code),
                 id => Win.UnregisterHotKey(handle,id));
             string startupError;
@@ -400,11 +402,11 @@ namespace Batto {
             var item = Selected;
             if (item == null || voice.Active || !view.IsActive) return;
             switch (item.Kind) {
-                case Kind.Scroll: case Kind.SearchField: case Kind.Focus:
-                    if (browserTurn == null) Status("In Chrome or Edge, press " + item.Hint + " for this action.");
+                case Kind.Scroll: case Kind.SearchField: case Kind.Focus: case Kind.ReviewClose:
+                    if (browserTurn == null) Status(item.Kind == Kind.ReviewClose ? "Open a GitHub pull request in Chrome or Edge first." : "Press " + item.Hint + " in the target window.");
                     else voice.Start(0, false, Catalog.Clean(item.Name));
                     break;
-                case Kind.Website: case Kind.App: OpenApp(item); break;
+                case Kind.Website: case Kind.App: OpenApp(item,previous==null ? "" : previous.App); break;
                 case Kind.Settings: Settings(); break;
                 case Kind.Answer: CopyText(item.Name); break;
                 case Kind.Left: case Kind.Right: case Kind.Restore:
@@ -412,11 +414,16 @@ namespace Batto {
                 default: Library(item.Kind); break;
             }
         }
-        public void OpenApp(Item item) {
+        internal static Item BrowserHost(Catalog catalog, string app) {
+            string preferred = app=="msedge" ? "Edge" : app=="firefox" ? "Firefox" : app=="brave" ? "Brave" : "Chrome";
+            return catalog.Items.Where(x=>x.Kind==Kind.App && (x.Name=="Chrome" || x.Name=="Edge" ||
+                x.Name=="Firefox" || x.Name=="Brave")).OrderByDescending(x=>x.Name==preferred).FirstOrDefault();
+        }
+
+        public void OpenApp(Item item,string originalApp) {
             if (!item.Launchable || !Prefs.Catalog.Items.Contains(item)) return;
-            var host = item.Kind == Kind.App ? item : Prefs.Catalog.Items.FirstOrDefault(x =>
-                x.Kind == Kind.App && (x.Name == "Chrome" || x.Name == "Edge" || x.Name == "Firefox"));
-            if (host == null) { voice.Stop("Install Chrome, Edge or Firefox to open a site."); return; }
+            var host = item.Kind == Kind.App ? item : BrowserHost(Prefs.Catalog,originalApp);
+            if (host == null) { voice.Stop("Install a supported browser to open a site."); return; }
             try {
                 using (Process.Start(new ProcessStartInfo(host.Path, host == item ? "" : item.Path) {
                     UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(host.Path)

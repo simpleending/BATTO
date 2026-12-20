@@ -1,5 +1,7 @@
 using System;
 using System.Reflection;
+using System.IO;
+using System.IO.Compression;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -24,9 +26,9 @@ namespace Batto {
 
         bool? darkBar;
         internal Brush NoteText { get { return state.Foreground; } }
-        internal Brush NotePaper(double width,double height) {
+        internal Brush NotePaper() {
             return SystemParameters.HighContrast ? (Brush)SystemColors.WindowBrush :
-                Lens(darkBar==true, (int)width*2, (int)height*2, 24);
+                Lens(darkBar==true,"Note");
         }
         internal Brush NoteEdge { get { return SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Brushes.Transparent; } }
 
@@ -38,8 +40,8 @@ namespace Batto {
             int mode=high ? 2 : dark ? 1 : 0;
             if (Equals(colors["LensMode"],mode)) return;
             colors["LensMode"]=mode;
-            colors["PanelGlass"]=high ? (Brush)SystemColors.WindowBrush : Lens(dark,1440,1088,46);
-            colors["DialogGlass"]=high ? (Brush)SystemColors.WindowBrush : Lens(dark,820,412,32);
+            colors["PanelGlass"]=high ? (Brush)SystemColors.WindowBrush : Lens(dark,"Panel");
+            colors["DialogGlass"]=high ? (Brush)SystemColors.WindowBrush : Lens(dark,"Dialog");
             colors["Ink"]=NoteText;
             colors["Grey"]=high ? NoteText : Tone(dark ? "#C1C1C6" : "#55565C");
             colors["Line"]=high ? NoteText : Tone(dark ? "#42FFFFFF" : "#26000000");
@@ -69,7 +71,7 @@ namespace Batto {
             var high = SystemParameters.HighContrast;
             var ink = high ? SystemColors.WindowTextBrush : dark ? Brushes.WhiteSmoke : Brushes.Black;
             var glass = (System.Windows.Controls.Border)View.FindName("Glass");
-            glass.Background = high ? (Brush)SystemColors.WindowBrush : Lens(dark);
+            glass.Background = high ? (Brush)SystemColors.WindowBrush : Lens(dark,"Pill");
             state.Foreground = detail.Foreground = ink;
             detail.Opacity = high ? 1 : .78;
             foreach (var name in new[] { "Accept","Reject" }) {
@@ -81,43 +83,19 @@ namespace Batto {
             ((System.Windows.Shapes.Path)View.FindName("Dismiss")).Stroke = ink;
         }
 
-        // Refract a local light field through a rounded rim. Never sample the desktop.
-        static ImageBrush Lens(bool dark,int w=956,int h=148,int r=64) {
-            byte[] pixels=new byte[w*h*4];
-            double[] indices = {1.54,1.51,1.48};
-            double depth=Math.Min(22,r*.49);
-            for(int y=0;y<h;y++) for(int x=0;x<w;x++) {
-                int p=(y*w+x)*4;
-                // The flat center has zero deflection. Keep expensive optics on the rim.
-                if (x>=r && x<w-r && y>=r && y<h-r) {
-                    double tone=(dark ? 36 : 247)+4.0*(1.0-x/(double)w-y/(double)h);
-                    pixels[p]=(byte)(tone+(dark?3:0)); pixels[p+1]=(byte)tone; pixels[p+2]=(byte)(tone-(dark?0:2));
-                    pixels[p+3]=248;
-                    continue;
-                }
-                double u=x+.5-w/2, v=y+.5-h/2;
-                double dx=u-Math.Min(w/2-r,Math.Max(r-w/2,u));
-                double dy=v-Math.Min(h/2-r,Math.Max(r-h/2,v));
-                double d=Math.Max(.001,Math.Sqrt(dx*dx+dy*dy));
-                double z=Math.Max(0,r-d), nx=dx/d, ny=dy/d;
-                double slope=Math.Max(0,1-z/depth);
-                double incidence=Math.Asin(slope);
-                double glint=Math.Pow(Math.Abs(nx*.55+ny*.83),4);
-                double rim=Math.Exp(-z*.66)*(.24+.76*glint);
-                for(int c=0;c<3;c++) {
-                    double shift=34*Math.Tan(incidence-Math.Asin(slope/indices[c]));
-                    double sx=x-shift*nx, sy=y-shift*ny;
-                    double light=Math.Sin(sx*.009+sy*.011+c*.35);
-                    double band=Math.Sin(sx*.017-sy*.014+1.4*light+c*.72);
-                    double baseTone=(dark ? (c==0?39:36) : (c==2?245:247))+4.0*(1.0-x/(double)w-y/(double)h);
-                    double color=baseTone+(dark?1:-1)*(rim*158+slope*(22+band*27+light*14));
-                    pixels[p+c]=(byte)Math.Max(0,Math.Min(255,color));
-                }
-                pixels[p+3]=(byte)(248-42*slope);
+        static ImageBrush Lens(bool dark,string surface) {
+            string name=surface+(dark ? "Night" : "Day");
+            using (var asset=typeof(Overlay).Assembly.GetManifestResourceStream(name))
+            using (var reader=new BinaryReader(new DeflateStream(asset,CompressionMode.Decompress))) {
+                int width=reader.ReadInt32(), height=reader.ReadInt32();
+                if(width<=0 || height<=0 || width>1440 || height>1088) throw new InvalidDataException(name);
+                var data=reader.ReadBytes(width*height*4);
+                if(data.Length!=width*height*4) throw new EndOfStreamException(name);
+                if(!Backdrop.Effects) for(int i=3;i<data.Length;i+=4) data[i]=255;
+                var brush=new ImageBrush(BitmapSource.Create(width,height,192,192,PixelFormats.Bgra32,null,data,width*4));
+                brush.Freeze();
+                return brush;
             }
-            var brush=new ImageBrush(BitmapSource.Create(w,h,192,192,PixelFormats.Bgra32,null,pixels,w*4));
-            brush.Freeze();
-            return brush;
         }
     }
 }

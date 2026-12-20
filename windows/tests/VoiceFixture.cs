@@ -19,7 +19,7 @@ sealed partial class Private : IVoiceHost {
     public void Settings(Item item) { throw new Exception("Unexpected settings"); }
     public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
     public void ShowResults(string message,bool spoken) { throw new Exception("Unexpected results"); }
-    public void OpenApp(Item item) { throw new Exception("Launch blocked in test"); }
+    public void OpenApp(Item item,string originalApp) { throw new Exception("Launch blocked in test"); }
     public Target TakeBrowser() { throw new Exception("Unexpected palette"); }
     public bool Down(int key) { return key==27 ? escape : held && (key==Prefs.Keys[2].Code || key==17); }
     bool held,escape;
@@ -187,6 +187,10 @@ sealed partial class Private : IVoiceHost {
             int delta=before-int.Parse((await Task.Run(()=>Proof())).Split('-')[2]);
             if(delta<=0||delta>120)throw new Exception("Small step mismatch");
             await Say("scroll up");
+            await CheckPage("composer",0);
+            await Say("jump to the search field");
+            await CheckPage("search",0);
+            await Say("put the cursor in the reply field");
             await CheckPage("composer",0);
             await Say("send it");
             await CheckPage("composer",0);

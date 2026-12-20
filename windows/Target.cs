@@ -21,6 +21,9 @@ namespace Batto {
         internal bool Valid { get { return !stop.IsCancellationRequested && age.ElapsedMilliseconds < 35000 && owner.Active; } }
         internal bool HasEditor { get { return direct != null ? direct.Editor : page != null && page.Editor != null; } }
         internal string BrowserName { get { return owner.App == "msedge" ? "Edge" : owner.App == "chrome" ? "Chrome" : "this window"; } }
+        internal string AppName { get { return owner.App; } }
+        internal Owner Window { get { return owner as Owner; } }
+        internal bool HasPage { get { return page!=null || direct!=null; } }
         internal bool IsBrowser { get { return owner.Browser; } }
         internal void AllowPalette(IntPtr hwnd) { palette = hwnd; }
         internal void Resume() { palette = IntPtr.Zero; }
@@ -58,7 +61,10 @@ namespace Batto {
 
         internal bool Pin() {
             if (!Valid) return false;
-            if (!owner.Browser) return true;
+            if (!owner.Browser) {
+                if (!owner.Self && owner.Hwnd!=IntPtr.Zero) page=Page.Read(owner);
+                return Valid;
+            }
             if (direct != null) return direct.Pin(() => Valid) && Valid;
             page = Page.Read(owner);
             return page != null && Valid;
@@ -66,13 +72,26 @@ namespace Batto {
 
         internal bool Recheck() {
             if (!Valid) return false;
-            if (!owner.Browser) return true;
+            if (!owner.Browser) return page==null || (page.Same(Page.Read(owner)) && Valid);
             if (direct != null) return direct.Run("check", () => Valid) && Valid;
             return page != null && page.Same(Page.Read(owner)) && Valid;
         }
 
         internal bool Claim() {
             return Interlocked.CompareExchange(ref used, 1, 0) == 0 && Valid;
+        }
+
+        internal bool ReviewClose() {
+            try {
+                if (!owner.Browser || page==null || !Valid) return false;
+                var button=page.CloseButton();
+                if (button==null || !Recheck()) return false;
+                var again=page.CloseButton();
+                if (again==null || Page.Client.CompareElements(button,again)==0 || !Claim()) return false;
+                // Focus only. No Invoke, key injection, or GitHub API mutation.
+                button.SetFocus();
+                return Valid && owner.Focused(page.Document,button) && Recheck();
+            } catch (Exception) { return false; }
         }
 
         internal bool Scroll(int step) {
@@ -105,10 +124,11 @@ namespace Batto {
                 // Never focus a newly resolved substitute, even when it has exactly the same name.
                 var editor = search ? page.Search : page.Editor;
                 const int LegacyAccessible = 10018;
-                var focus = editor.GetCurrentPattern(LegacyAccessible) as IUIAutomationLegacyIAccessiblePattern;
-                if (focus == null || !Recheck() || !Claim()) return false;
+                var focus = owner.Browser ? editor.GetCurrentPattern(LegacyAccessible) as IUIAutomationLegacyIAccessiblePattern : null;
+                if ((owner.Browser && focus==null) || !Recheck() || !Claim()) return false;
                 focusing = true;
-                focus.Select(1); // SELFLAG_TAKEFOCUS
+                if (!owner.Browser) editor.SetFocus();
+                else focus.Select(1); // SELFLAG_TAKEFOCUS
                 for (int i = 0; i < 12 && Valid; i++) {
                     if (i > 0) Thread.Sleep(i < 5 ? 3 : 16);
                     if (Valid && owner.Focused(page.Document, editor)) {
@@ -171,15 +191,32 @@ namespace Batto {
             return Client.CreatePropertyCondition(property, value);
         }
 
+        internal static bool PullRequest(string url) {
+            return url!=null && System.Text.RegularExpressions.Regex.IsMatch(url,
+                @"\Ahttps://github\.com/[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+/pull/[1-9][0-9]*/?(?:[?#].*)?\z");
+        }
+
+        internal IUIAutomationElement CloseButton() {
+            const int Value=30045, ButtonType=50000;
+            if (!PullRequest(Document.GetCurrentPropertyValue(Value) as string)) return null;
+            var match=Client.CreateAndCondition(Is(Type,ButtonType),Is(Name,"Close pull request"));
+            var buttons=Document.FindAll(Descendants,match);
+            if (buttons.Length!=1) return null;
+            var button=buttons.GetElement(0);
+            return button.CurrentIsEnabled!=0 && button.CurrentIsKeyboardFocusable!=0 ? button : null;
+        }
+
         // Reuse only immutable query definitions. Every result and property snapshot is new.
         sealed class Queries {
-            internal readonly IUIAutomationCondition Chrome, Eligible;
+            internal readonly IUIAutomationCondition Chrome, Eligible, Scrollable;
             internal readonly IUIAutomationCacheRequest Fields;
             internal Queries() {
                 var u = Client;
                 var tab = u.CreateAndCondition(Is(Type, TabType), Is(Selected, true));
                 var visible = Is(Offscreen, false);
                 Chrome = u.CreateAndCondition(visible, u.CreateOrCondition(tab, Is(Type, DocumentType)));
+                const int VerticalScroll=30058;
+                Scrollable=u.CreateAndCondition(visible,u.CreateAndCondition(Is(Enabled,true),Is(VerticalScroll,true)));
                 Eligible = u.CreateAndCondition(visible, Is(Type, EditType));
                 foreach (var rule in new[] { Is(Password, false), Is(Enabled, true), Is(Focusable, true) })
                     Eligible = u.CreateAndCondition(Eligible, rule);
@@ -195,11 +232,19 @@ namespace Batto {
         }
 
         internal static Page Read(IWindowScope owner, bool fields = true) {
-            if (!owner.Browser || !owner.Active) return null;
+            if (!owner.Active || owner.Self) return null;
             try {
                 var q = queries.Value;
                 var root = Client.ElementFromHandle(owner.Hwnd);
                 var found = root.FindAll(Descendants, q.Chrome);
+                if (!owner.Browser) {
+                    // Never interpret an unbound browser document or tab as an ordinary window.
+                    if (found.Length!=0 || owner.App=="firefox" || owner.App=="brave") return null;
+                    var panes=root.FindAll(TreeScope.TreeScope_Subtree,q.Scrollable);
+                    if (panes.Length>1) return null;
+                    var pane=panes.Length==1 ? panes.GetElement(0) : root;
+                    return ReadFields(root,pane,root,fields);
+                }
                 IUIAutomationElement selected = null;
                 var docs = new System.Collections.Generic.List<IUIAutomationElement>();
                 for (int i = 0; i < found.Length; i++) {
@@ -212,23 +257,28 @@ namespace Batto {
                 if (selected == null || docs.Count == 0) return null;
                 var doc = docs.Count == 1 ? docs[0] : FocusedDocument(docs, owner);
                 if (doc == null) return null;
-                if (!fields) return new Page(doc, selected, null, null);
-                var edits = doc.FindAllBuildCache(Descendants, q.Eligible, q.Fields);
-                if (edits.Length > 64) return null;
-                IUIAutomationElement editor = null, search = null;
-                int composers = 0, searches = 0;
-                for (int i = 0; i < edits.Length; i++) {
-                    var field = edits.GetElement(i);
-                    if (!false.Equals(field.GetCachedPropertyValueEx(ReadOnly, 1))) continue;
-                    switch (Catalog.Clean(field.CachedName)) {
-                        case "message composer": case "message": case "write a message": case "type a message":
-                            editor = field; composers++; break;
-                        case "search": case "search box": case "search this site":
-                            search = field; searches++; break;
-                    }
-                }
-                return new Page(doc, selected, composers == 1 ? editor : null, searches == 1 ? search : null);
+                return ReadFields(doc,doc,selected,fields);
             } catch (Exception) { return null; }
+        }
+
+        static Page ReadFields(IUIAutomationElement root,IUIAutomationElement doc,IUIAutomationElement selected,bool fields) {
+            var q=queries.Value;
+            if (!fields) return new Page(doc, selected, null, null);
+            var edits = root.FindAllBuildCache(Descendants, q.Eligible, q.Fields);
+            if (edits.Length > 64) return null;
+            IUIAutomationElement editor = null, search = null;
+            int composers = 0, searches = 0;
+            for (int i = 0; i < edits.Length; i++) {
+                var field = edits.GetElement(i);
+                if (!false.Equals(field.GetCachedPropertyValueEx(ReadOnly, 1))) continue;
+                switch (Catalog.Clean(field.CachedName)) {
+                    case "reply": case "reply field": case "message composer": case "message": case "write a message": case "type a message":
+                        editor = field; composers++; break;
+                    case "search field": case "search bar": case "search": case "search box": case "search this site":
+                        search = field; searches++; break;
+                }
+            }
+            return new Page(doc, selected, composers == 1 ? editor : null, searches == 1 ? search : null);
         }
 
         static IUIAutomationElement FocusedDocument(System.Collections.Generic.List<IUIAutomationElement> docs, IWindowScope owner) {

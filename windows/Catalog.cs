@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Batto {
-    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer }
+    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose }
 
     sealed class Item {
         internal readonly Kind Kind;
@@ -16,6 +16,7 @@ namespace Batto {
         internal string Hint;
         internal int Step;
         internal bool Launchable { get { return Kind == Kind.App || Kind == Kind.Website; } }
+        internal bool MovesWindow { get { return Kind==Kind.Left || Kind==Kind.Right || Kind==Kind.Restore; } }
         public ImageSource Picture { get; private set; }
         internal string Alias { get; set; }
         public string Title { get { return Name; } }
@@ -45,6 +46,7 @@ namespace Batto {
 
     sealed class Catalog {
         internal readonly List<Item> Items = new List<Item>();
+        internal readonly Dictionary<string,Item> Commands = new Dictionary<string,Item>(StringComparer.Ordinal);
         internal readonly Dictionary<string, int> Gestures = new Dictionary<string, int>(StringComparer.Ordinal);
         internal void ShowKeys(Shortcuts keys) {
             foreach (var item in Items) {
@@ -73,6 +75,9 @@ namespace Batto {
             Items.Add(new Item(Kind.Scroll, "Scroll up a little", "Small step", "\uE74A") { Step = -1 });
             Items.Add(new Item(Kind.Website, "Wikipedia", "www.wikipedia.org", "\uE774", "https://www.wikipedia.org/"));
             Items.Add(new Item(Kind.Website, "Reddit", "www.reddit.com", "\uE774", "https://www.reddit.com/"));
+            Items.Add(new Item(Kind.Website, "Pull requests", "github.com", "\uE774", "https://github.com/pulls"));
+            Items.Add(new Item(Kind.Website, "Codex Reddit", "www.reddit.com", "\uE774", "https://www.reddit.com/r/codex/"));
+            Items.Add(new Item(Kind.ReviewClose, "Review close pull request", "Focus the button on GitHub", "\uE774"));
             App("Calculator", Environment.SystemDirectory, "calc.exe", "\uE8EF");
             App("File Explorer", Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe", "\uE8B7");
             Items.Add(new Item(Kind.Draft, "Dictation preview", "", "\uE720"));
@@ -83,6 +88,13 @@ namespace Batto {
             Items.Add(new Item(Kind.Right, "Right half", "Move window", "\uE89C"));
             Items.Add(new Item(Kind.Restore, "Restore window", "Undo last move", "\uE7A7"));
             Items.Add(new Item(Kind.Settings, "Settings", "Voice, privacy and aliases   ·   Ctrl + ,", "\uE713"));
+            using (var file = new StreamReader(typeof(Item).Assembly.GetManifestResourceStream("Commands"))) {
+                string line;
+                while ((line=file.ReadLine())!=null) {
+                    var pair=line.Split('|');
+                    Commands.Add(pair[1],Items.Single(x=>x.Name==pair[0]));
+                }
+            }
             ShowKeys(new Shortcuts());
             App("Paint", Environment.SystemDirectory, "mspaint.exe", "\uE790");
             App("Character Map", Environment.SystemDirectory, "charmap.exe", "\uE8D2");
@@ -128,7 +140,7 @@ namespace Batto {
             string alias = Clean(value);
             if (alias.Length != 0 && (!Regex.IsMatch(alias, "^[a-z][a-z0-9]{0,17}$") ||
                 Regex.IsMatch(alias, "^(no|not|or|and|stop|cancel|never|send|submit|pay|buy|password|delete|remove|open|launch|start|search|find|focus|write|dictate|reply|run|undo)$") ||
-                Gestures.ContainsKey(alias) || Items.Any(x => Clean(x.Name) == alias || (x != item && x.Alias == alias)))) return false;
+                Gestures.ContainsKey(alias) || Commands.ContainsKey(alias) || Items.Any(x => Clean(x.Name) == alias || (x != item && x.Alias == alias)))) return false;
             item.Alias = alias;
             return true;
         }
@@ -152,7 +164,8 @@ namespace Batto {
             string answer = Arithmetic.Evaluate(query.Replace('×', '*').Replace('÷', '/'));
             if (answer != null)
                 return new List<Item> { new Item(Kind.Answer, answer, "Copy result", "\uE8EF") };
-            if (query == "write this") query = "focus composer";
+            Item route;
+            if (Commands.TryGetValue(query,out route)) return new List<Item> { route };
             var terms = Regex.Replace(query, @"^(open|launch|start|find|search for|search) ", "")
                 .Split(new[] { " or " }, StringSplitOptions.RemoveEmptyEntries);
             return Items.Select(x => new { Row = x, Score = terms.Min(q => Rank(x, q)) })
@@ -164,8 +177,8 @@ namespace Batto {
             string q = Clean(phrase);
             int step;
             if (Gestures.TryGetValue(q, out step)) return new Item(Kind.Scroll, q, "Browser", "\uE8CB") { Step = step };
-            if (q == "focus search" || q == "focus search box") return Items.First(x => x.Kind == Kind.SearchField);
-            if (q == "write this" || q == "focus composer") return Items.First(x => x.Kind == Kind.Focus);
+            Item route;
+            if (Commands.TryGetValue(q,out route)) return route;
             var match = Regex.Match(q, @"^(open|launch|start) ([a-z0-9 ]+)$");
             if (!match.Success) return null;
             string name = match.Groups[2].Value;

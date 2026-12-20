@@ -23,7 +23,9 @@ namespace Batto {
         internal bool Active { get { return turn != null || handsFree; } }
 
         readonly Window panel;
-        internal Voice(IVoiceHost parent, Window launcher=null) {
+        readonly WindowMoves moves;
+        internal Voice(IVoiceHost parent, Window launcher=null, WindowMoves sharedMoves=null) {
+            moves=sharedMoves ?? new WindowMoves();
             panel=launcher;
             pillSize=new WindowScale(hud.View,true);
             if (launcher!=null) launcherSize=new WindowScale(launcher,false);
@@ -130,7 +132,7 @@ namespace Batto {
             var current = turn = saved ?? new Target(owner);
             if (keyboardOnly) {
                 Phase(3200);
-                hud.Show("Checking the active tab…", "Microphone off");
+                hud.Show("Checking the active window…", "Microphone off");
                 bool bound = saved != null || await Task.Run(() => current.Pin());
                 if (current != turn) return;
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
@@ -227,6 +229,12 @@ namespace Batto {
             }
             Phase(3000);
             hud.Show("Checking " + item.Name + "…", handsFree ? "Microphone on" : "Microphone off");
+            if (item.Kind==Kind.ReviewClose) {
+                bool focused=await Task.Run(()=>current.ReviewClose());
+                if (current==turn) End(focused ? "Review the focused button on GitHub to close." :
+                    "On GitHub, choose Close pull request yourself.");
+                return;
+            }
             if (item.Kind == Kind.Scroll) {
                 bool moved = await Task.Run(() => current.Scroll(item.Step));
                 if (current != turn) return;
@@ -239,17 +247,18 @@ namespace Batto {
             if (item.Kind == Kind.Focus || item.Kind == Kind.SearchField) {
                 bool search = item.Kind == Kind.SearchField;
                 if (!(search ? current.HasSearch : current.HasEditor)) {
-                    End(search ? "Use a tab with one search box." : "Use a tab with one message composer."); return;
+                    End(search ? "Use a window with one search box." : "Use a window with one message composer."); return;
                 }
                 bool verified = await Task.Run(() => current.Focus(search));
-                if (current == turn) End(verified ? (search ? "Search focused." : "Composer focused.") : "Focus unverified. Check the tab.");
+                if (current == turn) End(verified ? (search ? "Search focused." : "Composer focused.") : "Focus unverified. Check the window.");
                 return;
             }
             bool same = await Task.Run(() => current.Recheck());
             if (current != turn) return;
-            if (!item.Launchable || !same || !current.Claim()) { End("Target changed. Try again."); return; }
+            if ((!item.MovesWindow && !item.Launchable) || !same || !current.Claim()) { End("Target changed. Try again."); return; }
+            if (item.MovesWindow) { End(moves.Apply(current.Window,item.Kind)); return; }
             End("");
-            app.OpenApp(item);
+            app.OpenApp(item,current.AppName);
         }
     }
 }

@@ -39,7 +39,8 @@ namespace Batto {
                 (item.Launchable && !app.Prefs.Catalog.Items.Contains(item))) {
                 End("Choose a known app and try again."); return;
             }
-            if(!item.Launchable && !current.IsBrowser) { End("Use the shortcut in Chrome or Edge."); return; }
+            if(item.Kind==Kind.ReviewClose && !current.IsBrowser) { End("Open a pull request on GitHub first."); return; }
+            if(!item.Launchable && !item.MovesWindow && !current.HasPage) { End("No matching controls in this window."); return; }
             approvalKey = approvalKey==LastApprovalKey ? FirstApprovalKey : approvalKey+1;
             var offered=new Approval(current,item,approvalKey,app.Register(approvalKey,0x4001,'Y'));
             pending=offered;
@@ -54,6 +55,7 @@ namespace Batto {
             if (!item.Launchable) answer=offered.Target.BrowserName+" · "+answer;
             if (offered.Registered) answer+=" · Alt + Y";
             hud.Show(item.Launchable ? "Open " + item.Name + "?" :
+                item.Kind==Kind.ReviewClose ? "Focus the Close pull request button?" :
                 item.Kind==Kind.Scroll ? ("Scroll " + (item.Step>0 ? "down" : "up") +
                 (Math.Abs(item.Step)==1 ? " a little?" : "?")) : item.Name + "?",answer,true);
         }

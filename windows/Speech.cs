@@ -166,7 +166,7 @@ namespace Batto {
         }
 
         internal static string[] Commands(Catalog catalog, bool allowNotes=false) {
-            var list = new List<string> { "write this", "focus composer", "focus search", "focus search box", "cancel", "stop" };
+            var list = new List<string>(catalog.Commands.Keys) { "cancel", "stop" };
             list.AddRange(catalog.Gestures.Keys);
             list.AddRange(Voice.Sizes.Keys);
             list.AddRange(Voice.Marks);
@@ -177,7 +177,7 @@ namespace Batto {
                 list.Add("start " + x.Name);
                 if (x.Alias != "") list.Add("open " + x.Alias);
             }
-            return list.ToArray();
+            return list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }
 }

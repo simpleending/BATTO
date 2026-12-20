@@ -32,6 +32,7 @@ namespace Batto {
         }
 
         internal static bool MayAuto(Item item, string phrase, bool always) {
+            if (item.MovesWindow) return !always;
             if (item.Kind != Kind.Focus && item.Kind != Kind.SearchField && item.Kind != Kind.Scroll) return false;
             // Ambient single words such as "down" or "more" need explicit confirmation.
             return !always || phrase.Contains(" ");

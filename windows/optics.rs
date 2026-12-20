@@ -1,0 +1,69 @@
+//! Build native launcher resources offline, without a display or GPU.
+mod commands;
+use std::{env, fs, path::PathBuf};
+
+fn lens(width: usize, height: usize, radius: usize, dark: bool) -> Vec<u8> {
+    let mut pixels = Vec::with_capacity(width * height * 4);
+    let (w, h, r) = (width as f64, height as f64, radius as f64);
+    let depth = 22_f64.min(r * 0.49);
+    let base = if dark {
+        [39., 36., 36.]
+    } else {
+        [247., 247., 245.]
+    };
+    for row in 0..height {
+        for col in 0..width {
+            let (x, y) = (col as f64, row as f64);
+            let gradient = 4. * (1. - x / w - y / h);
+            let dx = x + 0.5 - (x + 0.5).clamp(r, w - r);
+            let dy = y + 0.5 - (y + 0.5).clamp(r, h - r);
+            let d = (dx * dx + dy * dy).sqrt().max(0.001);
+            let z = (r - d).max(0.);
+            if z >= depth {
+                pixels.extend(base.map(|tone| (tone + gradient) as u8));
+                pixels.push(230);
+                continue;
+            }
+            let (nx, ny) = (dx / d, dy / d);
+            let slope = 1. - z / depth;
+            let glint = (nx * 0.55 + ny * 0.83).powi(4);
+            let rim = (-z * 0.66).exp() * (0.24 + 0.76 * glint);
+            // Snell's law at three refractive indices, sampling a local light field in BGRA order.
+            for (channel, index) in [1.54, 1.51, 1.48].iter().enumerate() {
+                let shift = 34. * (slope.asin() - (slope / index).asin()).tan();
+                let (sx, sy) = (x - shift * nx, y - shift * ny);
+                let c = channel as f64;
+                let light = (sx * 0.009 + sy * 0.011 + c * 0.35).sin();
+                let band = (sx * 0.017 - sy * 0.014 + 1.4 * light + c * 0.72).sin();
+                let shine = rim * 158. + slope * (22. + band * 27. + light * 14.);
+                pixels.push((base[channel] + gradient + if dark { shine } else { -shine }) as u8);
+            }
+            pixels.push((230. - 34. * slope) as u8);
+        }
+    }
+    pixels
+}
+
+fn main() -> std::io::Result<()> {
+    let out = PathBuf::from(env::args_os().nth(1).expect("output directory"));
+    fs::write(out.join("commands.txt"), commands::command_table())?;
+    for (name, w, h, r) in [
+        ("Panel", 1440, 1088, 46),
+        ("Dialog", 820, 412, 32),
+        ("Pill", 956, 148, 64),
+        ("Note", 400, 120, 24),
+    ] {
+        for (theme, dark) in [("Day", false), ("Night", true)] {
+            let rgba = lens(w, h, r, dark);
+            assert_eq!(rgba.len(), w * h * 4);
+            assert_eq!(rgba[4 * (w * (h / 2) + w / 2) + 3], 230);
+            assert!(rgba[4 * (w / 2) + 3] < 210);
+            let mut data = Vec::with_capacity(8 + rgba.len());
+            data.extend((w as u32).to_le_bytes());
+            data.extend((h as u32).to_le_bytes());
+            data.extend(rgba);
+            fs::write(out.join(format!("{name}{theme}.bgra")), data)?;
+        }
+    }
+    Ok(())
+}

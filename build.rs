@@ -26,7 +26,27 @@ fn main() {
     assert!(pin.is_empty() || (pin.len() == 64 && pin.bytes().all(|b| b.is_ascii_hexdigit())));
     let manifest = output.with_file_name("engine.txt");
     std::fs::write(&manifest, pin).expect("Write local model manifest");
+    let out = output.parent().unwrap();
+    let baked = Command::new(root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            "windows/bake.ps1",
+            "-Out",
+        ])
+        .arg(out)
+        .status()
+        .expect("Run the Windows asset build");
+    assert!(baked.success(), "Could not generate glass resources");
     let status = Command::new(dotnet.join("csc.exe"))
+        .args(["Panel", "Dialog", "Pill", "Note"].iter().flat_map(|surface| {
+            ["Day", "Night"].map(|theme| {
+                let name = format!("{surface}{theme}");
+                let file = out.join(format!("{name}.deflate"));
+                format!("/resource:{},{name}", file.display())
+            })
+        }))
         .arg(format!("/resource:{},EnginePin", manifest.display()))
         .arg(format!("/link:{}", interop.display()))
         .args(["/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+", "/codepage:65001"])
@@ -37,6 +57,7 @@ fn main() {
         .arg("/resource:windows/Overlay.xaml,Overlay")
         .arg("/resource:windows/thumb.png,Thumb")
         .arg("/resource:windows/navigation.txt,Navigation")
+        .arg(format!("/resource:{},Commands",out.join("commands.txt").display()))
         .arg("/win32icon:windows/batto.ico")
         .arg("/resource:windows/batto.ico,BattoIcon")
         .args(["github.com", "www.reddit.com", "www.wikipedia.org", "www.youtube.com"].map(|host| format!("/resource:windows/icons/{host}.ico,{host}")))

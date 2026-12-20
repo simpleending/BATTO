@@ -21,7 +21,7 @@ namespace Batto {
         void Settings(Item selected = null);
         void ShowResults(string input, bool spoken = false);
         void Library(Kind kind, string draft = "");
-        void OpenApp(Item item);
+        void OpenApp(Item item,string originalApp);
         Target TakeBrowser();
     }
 
