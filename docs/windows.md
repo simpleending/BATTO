@@ -33,7 +33,7 @@ Try **make the pill bigger**, **make the voice bar smaller**, **make the launche
 
 ## Voice bar and model
 
-Under Voice, scroll down to **Voice bar** and choose **System**, **Light** or **Dark**. Save to apply. The bar uses a local light field and the hand symbols follow the theme. Thumbs up approves the named proposal. Thumbs down ends the listening session. The × on a finished result dismisses it.
+Under Voice, scroll down to **Appearance** and choose **System**, **Light** or **Dark**. Save to apply it to the launcher, settings, dialogs, bar and text notes. Their rims refract a local light pattern. The app never samples the desktop for this effect. High contrast uses system surfaces. Thumbs up approves the named proposal. Thumbs down ends the listening session. The × on a finished result dismisses it.
 
 The release archive contains [Needle 3](models.md). Exact commands bypass it. A suggestion always requires approval. **Inspect GGUF files** is a separate diagnostic after a successful microphone check. Choose a local folder to inspect top-level headers. Known Bonsai files can be checked against the trial fingerprint. This neither installs nor runs those files.
 

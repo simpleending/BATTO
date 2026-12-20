@@ -28,7 +28,7 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 | Listen continuously | Choose **Always listening** and start explicitly. Nearby voices can trigger commands. Opening apps and sites in this mode still asks. |
 | Dictate | Hold **Alt + N**. Edit and copy the draft. You choose where to paste it. |
 | Navigate by keyboard | **Alt + J** focuses the composer, **Alt + K** focuses search and **Alt + Page Up / Down** scrolls. |
-| Change the voice bar | Choose System, Light or Dark in Voice settings. The lens effect uses a local light field. It does not capture the screen. |
+| Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. The lens effect uses a local light field. It does not capture the screen. |
 
 Voice, Auto and copy history start off. BATTO never starts a listening session at launch. **Alt + L** toggles a saved hands-free mode. **Esc** or the tray's **Stop** ends it. Use **Quit** in the tray to exit.
 

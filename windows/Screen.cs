@@ -87,13 +87,14 @@ namespace Batto {
             double x=anchor.X, y=anchor.Y;
             if (text!=null) {
                 var note=new Border {
-                    Background=hud.NotePaper, CornerRadius=new CornerRadius(12),
+                    CornerRadius=new CornerRadius(12),
                     BorderBrush=hud.NoteEdge, BorderThickness=new Thickness(1), Padding=new Thickness(16,10,16,11),
                     MaxWidth=Math.Min(390,area.Width), Child=new TextBlock { Text=text, TextWrapping=TextWrapping.Wrap,
                     Foreground=hud.NoteText,FontFamily=new FontFamily("Segoe UI"),FontSize=19,FontWeight=FontWeights.Medium }
                 };
                 note.Measure(new Size(area.Width,area.Height));
                 window.Width=Math.Ceiling(note.DesiredSize.Width); window.Height=Math.Ceiling(note.DesiredSize.Height);
+                note.Background=hud.NotePaper(window.Width,window.Height);
                 window.Content=note; x+=12; y+=16;
             } else {
                 var ink=new SolidColorBrush(Color.FromRgb(221,68,26));

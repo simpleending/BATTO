@@ -319,6 +319,18 @@ namespace Batto {
             try {
                 launcher.view.Show();
                 await Task.Delay(180);
+                var sheet=launcher.Get<Border>("PanelSurface");
+                if (!SystemParameters.HighContrast) {
+                    launcher.Prefs.Theme=1;
+                    launcher.voice.RefreshTheme();
+                    var day=sheet.Background;
+                    launcher.Prefs.Theme=2;
+                    launcher.voice.RefreshTheme();
+                    Require(day is System.Windows.Media.ImageBrush && sheet.Background is System.Windows.Media.ImageBrush &&
+                        day!=sheet.Background,"launcher switches between two refracted surfaces");
+                    launcher.Prefs.Theme=0;
+                    launcher.voice.RefreshTheme();
+                }
                 var initialWidth=launcher.view.Width;
                 DesktopFlowVerify.Drag(launcher.view,-85);
                 Require(launcher.view.Width<initialWidth,"launcher grip scales the real panel");

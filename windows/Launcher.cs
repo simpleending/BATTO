@@ -34,9 +34,10 @@ namespace Batto {
         readonly string[] panels = { "Voice", "Alias", "Privacy", "Shortcuts" };
         void Accent(string id, bool selected) {
             var b = Get<Button>(id);
-            b.Background = selected ? new SolidColorBrush(Color.FromRgb(237,235,230)) : Brushes.Transparent;
+            if (selected) b.SetResourceReference(Control.BackgroundProperty,"Selected");
+            else b.Background=Brushes.Transparent;
             b.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
-            b.Foreground = (Brush)view.FindResource(selected ? "Ink" : "Grey");
+            b.SetResourceReference(Control.ForegroundProperty,selected ? "Ink" : "Grey");
         }
         void Category(string value) {
             category = value;
@@ -86,6 +87,8 @@ namespace Batto {
                     WindowStartupLocation = WindowStartupLocation.CenterOwner,
                     FontFamily = view.FontFamily, FontSize = 14
                 };
+                dialog.Resources.MergedDictionaries.Add(view.Resources);
+                dialog.Foreground=view.Foreground;
                 var panel = new StackPanel();
                 var heading = new DockPanel();
                 var crest = new Image { Source = view.Icon, Width = 28, Height = 28, Margin = new Thickness(0,0,10,0) };
@@ -97,11 +100,11 @@ namespace Batto {
                 panel.Children.Add(new TextBlock { Text = detail, Style = (Style)view.FindResource("Small"), Margin = new Thickness(0,10,0,24) });
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
                 var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true, Style = (Style)view.FindResource(typeof(Button)), Margin = new Thickness(0,0,10,0) };
-                var accept = new Button { Content = action, Style = (Style)view.FindResource("Primary"), Background = (Brush)view.FindResource("Seal") };
+                var accept = new Button { Content = action, Style = (Style)view.FindResource("Primary"), Foreground=Brushes.White, Background = (Brush)view.FindResource("Seal") };
                 accept.Click += (s, e) => dialog.DialogResult = true;
                 actions.Children.Add(cancel); actions.Children.Add(accept); panel.Children.Add(actions);
                 dialog.Content = new Border {
-                    CornerRadius = new CornerRadius(16), Background = Brushes.White, Padding = new Thickness(23),
+                    CornerRadius = new CornerRadius(16), Background = (Brush)view.FindResource("DialogGlass"), Padding = new Thickness(23),
                     BorderThickness = new Thickness(1), BorderBrush = (Brush)view.FindResource("Line"), Child = panel
                 };
                 dialog.ContentRendered += (s, e) => cancel.Focus();

@@ -22,7 +22,9 @@ namespace Batto {
         bool dictation;
         internal bool Active { get { return turn != null || handsFree; } }
 
+        readonly Window panel;
         internal Voice(IVoiceHost parent, Window launcher=null) {
+            panel=launcher;
             pillSize=new WindowScale(hud.View,true);
             if (launcher!=null) launcherSize=new WindowScale(launcher,false);
             app = parent;
@@ -31,7 +33,10 @@ namespace Batto {
             tick.Tick += (s, e) => Tick();
         }
 
-        internal void RefreshTheme() { hud.Theme(app.Prefs.Theme); }
+        internal void RefreshTheme() {
+            hud.Theme(app.Prefs.Theme);
+            if (panel!=null) hud.PanelTheme(panel);
+        }
 
         void Forget() {
             if (lastScroll != null) lastScroll.Dispose();

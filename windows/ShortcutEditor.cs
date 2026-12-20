@@ -47,7 +47,7 @@ namespace Batto {
             bool waiting = recorder == button;
             string label = waiting ? "Press keys…" : draftKeys[id].ToString();
             button.Content = label;
-            button.Background = waiting ? (Brush)view.FindResource("Seal") : Brushes.WhiteSmoke;
+            button.Background = waiting ? (Brush)view.FindResource("Seal") : (Brush)view.FindResource("Inset");
             button.Foreground = waiting ? Brushes.White : (Brush)view.FindResource("Ink");
             button.BorderBrush = (Brush)view.FindResource("Line");
             AutomationProperties.SetName(button, Shortcuts.Names[id] + "   " + label);
