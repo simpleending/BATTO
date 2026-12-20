@@ -1,6 +1,6 @@
 # BATTO on Windows
 
-The first view introduces hands-free Windows control. A single motion graphic moves from the spoken launcher to sites and browser actions. The last two turns show a new address waiting for spoken approval and the microphone switching off.
+The first view introduces hands-free Windows control. A single motion graphic moves from the spoken launcher to GitHub, Reddit, r/codex and browser actions. The film uses the Segoe UI family throughout. It pairs the app’s charcoal #202023 and light #ECECF0 surfaces with its peach #FFAE90 and rust #983919 accents. The last two turns show a new address waiting for spoken approval and the microphone switching off.
 
 ## Concept
 
