@@ -13,7 +13,7 @@ const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
 mkdirSync(dir,{recursive:true});
 const assets = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","preview.mjs","../README.md"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
-const media=["scroll","launcher"].flatMap(n=>["jpg","mp4"].map(ext=>n+"."+ext));
+const media=["launcher.jpg","launcher.mp4"];
 const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
 const report = {seal, bytes:data.slice(0,6).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
@@ -35,7 +35,7 @@ try {
   page.setDefaultTimeout(2500);
   page.on("pageerror", e=>report.errors.push(e.message));
   page.on("console", m=>{ if(m.type()==="error" || m.type()==="warning")report.errors.push(m.text().slice(0,160)); });
-  page.on("requestfailed",r=>report.errors.push("asset failed: "+r.url().slice(0,85)));
+  page.on("requestfailed",r=>report.errors.push("asset failed: "+r.url().slice(0,85)+" "+r.failure()?.errorText));
   await page.addInitScript(()=>{
     window.tests={};
     for(const type of ["largest-contentful-paint","layout-shift"]) {
@@ -77,7 +77,7 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
   const el=s=>page.locator(s);
-  check("two native players",await el("video").count()===2 && await el("#phrase").count()===0);
+  check("one keyboard-led film",await el("video").count()===1 && await el("video").getAttribute("poster")==="./launcher.jpg" && await el("source").getAttribute("src")==="./launcher.mp4");
   check("no autoplay or loop",await page.evaluate(()=>[...document.querySelectorAll("video")].every(v=>v.nextElementSibling?.matches("button.play") && v.paused && !v.autoplay && !v.loop && v.preload==="none")));
   await page.keyboard.press("Tab");
   check("skip focus first",await page.evaluate(()=>document.activeElement.classList.contains("skip")));
@@ -94,7 +94,14 @@ try {
       return [v.videoWidth,v.videoHeight,v.duration,v.currentTime,v.currentSrc.split("/").at(-1)];
     });
     report.playback.push(info);
-    check("keyboard playback and seek "+info[4],info[0]===1440 && info[1]===900 && Math.abs(info[2]-10)<.02 && info[3]>4);
+    check("keyboard playback and seek "+info[4],info[0]===1440 && info[1]===900 && Math.abs(info[2]-13)<.02 && info[3]>8);
+    await video.evaluate(async v=>{v.currentTime=v.duration-.15; await v.play()});
+    await page.waitForFunction(()=>!document.querySelector(".play").hidden);
+    check("replay restores keyboard focus",await page.evaluate(()=>document.activeElement===document.querySelector(".play") && document.querySelector("video").paused));
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(v=>v.controls && !v.paused && v.currentTime>.05,await video.elementHandle(),{timeout:6000});
+    report.replay=await video.evaluate(v=>{v.pause();return {at:v.currentTime,error:v.error?.message};});
+    check("keyboard replay from start",report.replay.at<2 && !report.replay.error);
   }
   // Test the failure path without writing the system clipboard.
   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async()=>{throw Error("Denied in test");}}}));
@@ -117,15 +124,15 @@ try {
   await mobile.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   report.mobile=await mobile.evaluate(()=>window.battoMetrics);
   await mobile.locator("#try").tap();
-  check("touch film link",mobile.url().endsWith("#example") && await mobile.locator("video").count()===2);
+  check("touch film link",mobile.url().endsWith("#example") && await mobile.locator("video").count()===1);
   await mobile.locator(".play").first().tap();
   await mobile.waitForFunction(()=>document.querySelector("video").currentTime>0);
-  check("touch starts the requested film only",await mobile.evaluate(()=>!document.querySelector("video").paused && document.querySelectorAll("video")[1].paused));
+  check("touch starts the film",await mobile.evaluate(()=>!document.querySelector("video").paused && document.querySelector("video").controls));
   await mobile.close();
   const plain=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844},serviceWorkers:"block"});
   await plain.route("**/*",route=>new URL(route.request().url()).origin===HOST ? route.continue():route.abort());
   await plain.goto(HOST+"/");
-  check("HTML fallback",await plain.locator("video[controls]").count()===2 && await plain.locator("figcaption").count()===2);
+  check("HTML fallback",await plain.locator("video[controls]").count()===1 && await plain.locator("#example p").count()===2);
   await plain.close();
 } catch(e) { report.errors.push(String(e).slice(0,400)); }
 finally {

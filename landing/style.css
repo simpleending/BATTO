@@ -71,22 +71,19 @@ nav a:active, .link:active, #copy:active { color: var(--seal); }
 h2 { font-size: clamp(1.42rem, 2vw, 1.88rem); font-weight: 550; line-height: 1.18; letter-spacing: -.036em; }
 .row p { text-wrap: pretty; color: var(--ash); line-height: 1.52; font-size: 1rem; }
 .explain p { margin-top: .7rem; max-width: 34ch; }
-.films { border-top: 1px solid var(--line); padding-block: clamp(2rem, 3vw, 3rem); }
-.reels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(1.4rem,2.4vw,2.25rem); margin-top:1.55rem; }
-figure { margin:0; min-width:0; }
 .player { position:relative; }
-.play { position:absolute; bottom:4%; right:3%; width:clamp(2.8rem,4.5vw,3.65rem); aspect-ratio:1;
-  display:grid; place-items:center; border-radius:50%; background:#171815e8; color:#fff;
-  border:1px solid #ffffff70; box-shadow:0 2px 12px #1718151a; }
-.play::before { content:""; margin-left:8%; width:31%; aspect-ratio:.88; background:currentColor; clip-path:polygon(0 0,100% 50%,0 100%); }
-.play:hover, .play:focus-visible { background:var(--seal); }
+.play { position:absolute; bottom:6%; left:5%; min-height:44px; padding:.65rem 1rem;
+  display:flex; align-items:center; gap:.65rem; border-radius:3rem; background:var(--paper); color:var(--ink);
+  font-size:.94rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.play::before { content:""; width:.72rem; height:.86rem; background:currentColor; clip-path:polygon(0 0,100% 50%,0 100%); }
+.play:hover, .play:focus-visible { background:var(--seal); color:white; }
 .play:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 video { display:block; width:100%; height:auto; aspect-ratio:8/5; background:#262724; border-radius:.5rem; }
 video:focus-visible { outline:3px solid var(--seal); outline-offset:4px; }
-figcaption { color:var(--ash); font-size:1rem; letter-spacing:-.01em; line-height:1.5; max-width:52ch; }
-figcaption strong { display:block; color:var(--ink); margin:1rem 0 .22rem; font-weight:600; font-size:1.15rem; letter-spacing:-.025em; }
-@media(max-width:50rem) { .reels { grid-template-columns: 1fr; gap:2rem; } }
-.copy span { white-space: nowrap; }
+@media(max-width:36rem) {
+  .play { left:auto; right:4%; bottom:5%; width:44px; padding:0; justify-content:center; font-size:0; gap:0; }
+  .play::before { margin-left:3px; }
+}
 .readme { margin-top: .2rem; }
 .code-line { font-size: clamp(1rem, 1.33vw, 1.2rem); gap: 1rem; background: #e9e9e1; padding: .55rem 1.45rem; border-radius: 2px; }
 .code-line code { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }

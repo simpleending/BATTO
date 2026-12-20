@@ -8,7 +8,7 @@ const pages = new Map();
 for (const [path, type] of [
   ["index.html", "text/html"], ["style.css", "text/css"], ["example.js", "text/javascript"],
   ["crest.svg", "image/svg+xml"], ["wordmark.svg", "image/svg+xml"], ["shakuhachi.webp", "image/webp"],
-  ...["scroll","launcher"].flatMap(name=>[[name+".jpg","image/jpeg"],[name+".mp4","video/mp4"]]),
+  ["launcher.jpg","image/jpeg"], ["launcher.mp4","video/mp4"],
   ["../README.md", "text/plain"]
 ]) {
   const key = path === "../README.md" ? "/README.md" : "/" + path;

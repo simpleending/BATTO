@@ -1,6 +1,6 @@
 # BATTO on Windows
 
-This page introduces people who move between a keyboard and voice to one short command. Keep the existing static HTML, CSS and JavaScript. Both the short films and the native launcher should make the next step clear without a tutorial.
+This page introduces people who move between a keyboard and voice to one short command. Keep the existing static HTML, CSS and JavaScript. The keyboard demo and native launcher should make the next step clear without a tutorial.
 
 ## Concept
 
@@ -10,7 +10,7 @@ This page introduces people who move between a keyboard and voice to one short c
 | A transcript on paper. An unfinished name remains a preview. | A cropped command fills the screen and resolves into a short line of type. Intimate, but hard to scan. | 3 / 4 / 5 / 4 |
 | Two distances. A page scroll and a small correction use different steps. | Two fine ink horizons advance by different amounts on input. Precise, but less recognizable. | 4 / 4 / 4 / 3 |
 
-The first direction connects breath, the Japanese instrument and BATTO’s lettering. Lower portability means a closer match to this product. The name and the flute share the first frame. The player supplies the breath. The two short films play only on request. At rest the page stays still, just as the launcher stays quiet when the microphone is off.
+The first direction connects breath, the Japanese instrument and BATTO’s lettering. Lower portability means a closer match to this product. The name and the flute share the first frame. The player supplies the breath. One film opens directly on the keyboard launcher and finishes on the voice bar. It plays on request. The hero artwork stays above the player. At rest the page stays still, just as the launcher stays quiet when the microphone is off.
 
 ## System
 
@@ -21,7 +21,7 @@ Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b8
     purpose and shortcut                               wind
     local setup      try it
     -----------------------------------------------------------------
-    voice bar film                    keyboard launcher film
+    keyboard and voice guide           single native UI film
     -----------------------------------------------------------------
     Windows setup            split, copyable local command
 
@@ -31,4 +31,4 @@ The native window uses the same ink, warm surface and burnt orange, rounded edge
 
 Read-only Awwwards MCP 1.23.0 search and detail results for [Sakazuki](https://www.awwwards.com/sites/sakazuki), [PP Neue Montreal](https://www.awwwards.com/sites/pp-neue-montreal), [Fauna Robotics](https://www.awwwards.com/sites/fauna-robotics) and [Monet 100](https://www.awwwards.com/sites/monet-100) informed the limited palette, display lettering, use of icons and single illustration. These are design interpretations of public metadata. The artwork was generated for BATTO and encoded locally as a transparent WebP. No reference code or site screenshots are included.
 
-Both films are served from the same origin as the page. No audio, analytics, remote embeds or cloud services. The old visual studies stay in their original folders.
+The film is served from the same origin as the page. No audio, analytics, remote embeds or cloud services. The old visual studies stay in their original folders.

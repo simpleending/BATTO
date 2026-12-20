@@ -1,35 +1,28 @@
-// The two films use native video controls and remain paused until played.
+// Keep the native player available when JavaScript is disabled.
 (() => {
   "use strict";
   const byId = id => document.getElementById(id);
-  const videos = document.querySelectorAll("video");
-  for (const video of videos) {
-    const play = document.createElement("button");
-    play.className = "play";
-    play.setAttribute("aria-label", "Play " + video.getAttribute("aria-label"));
+  const video = document.querySelector("video");
+  const play = document.createElement("button");
+  play.className = "play";
+  play.textContent = "Play · 0:13";
+  play.setAttribute("aria-label", "Play the 13-second keyboard and voice demo");
+  video.controls = false;
+  video.after(play);
+  play.addEventListener("click", async () => {
+    try { await video.play(); }
+    catch { /* Native controls let the viewer retry. */ }
+    video.controls = true;
+    play.hidden = true;
+    video.focus({preventScroll:true});
+  });
+  video.addEventListener("ended", () => {
+    const returnFocus = document.activeElement === video;
     video.controls = false;
-    video.after(play);
-    play.addEventListener("click", async () => {
-      for (const other of videos) if (other !== video) other.pause();
-      try {
-        await video.play();
-        video.controls = true;
-        play.hidden = true;
-        video.focus({preventScroll:true});
-      } catch {
-        video.controls = true;
-        play.hidden = true;
-      }
-    });
-    video.addEventListener("play", () => {
-      for (const other of videos) if (other !== video) other.pause();
-    });
-    video.addEventListener("ended", () => {
-      video.controls = false;
-      play.hidden = false;
-      video.load();
-    });
-  }
+    play.hidden = false;
+    video.currentTime = 0;
+    if (returnFocus) play.focus({preventScroll:true});
+  });
 
   const copy = byId("copy");
   const command = byId("command");

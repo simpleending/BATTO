@@ -48,23 +48,18 @@
       </div>
     </section>
 
-    <section class="films" id="example" aria-labelledby="example-title">
-      <h2 id="example-title">Voice or keyboard.</h2>
-      <div class="reels">
-        <figure>
-          <div class="player"><video width="1440" height="900" controls playsinline muted preload="none" poster="./scroll.jpg" aria-label="Scroll by voice" aria-describedby="scroll-description">
-            <source src="./scroll.mp4" type="video/mp4">
-            <a href="./scroll.mp4">Watch scroll by voice</a>
-          </video></div>
-          <figcaption id="scroll-description"><strong>Scroll by voice</strong> With Auto on, say “scroll down,” then “a little more.”</figcaption>
-        </figure>
-        <figure>
-          <div class="player"><video width="1440" height="900" controls playsinline muted preload="none" poster="./launcher.jpg" aria-label="Find a destination" aria-describedby="launcher-description">
-            <source src="./launcher.mp4" type="video/mp4">
-            <a href="./launcher.mp4">Watch the launcher demo</a>
-          </video></div>
-          <figcaption id="launcher-description"><strong>Find a destination</strong> Press Ctrl + Space, type “open pull requests” and hit Enter.</figcaption>
-        </figure>
+    <section class="film row" id="example" aria-labelledby="example-title">
+      <div class="explain">
+        <h2 id="example-title">From keys to voice</h2>
+        <p id="keyboard-description">Press <kbd>Ctrl + Space</kbd> to find your GitHub pull requests or open r/codex.</p>
+        <p id="voice-description">With Auto on, hold <kbd>Alt + B</kbd> and say “scroll down.” Release, then hold again for “a little more.”</p>
+      </div>
+      <div class="player">
+        <video width="1440" height="900" controls playsinline muted preload="none" poster="./launcher.jpg"
+          aria-labelledby="example-title" aria-describedby="keyboard-description voice-description">
+          <source src="./launcher.mp4" type="video/mp4">
+          <a href="./launcher.mp4">Watch the keyboard and voice demo</a>
+        </video>
       </div>
     </section>
 
