@@ -204,7 +204,19 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             }
         } finally { Hwnd=IntPtr.Zero; peer.Close(); }
     }
+    async Task VerifyCommand(string state) {
+        var count=launches.Count;
+        await Say("open calculator");
+        await Until(()=>launches.Count>count && Label()=="Always listening",state);
+        Check(launches.Count==count+1 && launches.Last()=="Calculator" && recording.Live,
+              "Auto accepted synthetic command once while "+state);
+    }
     async Task Run() {
+        var background=new DesktopFlowVerify {
+            Prefs=new Preferences(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"background-"+Guid.NewGuid().ToString("N")+".dat")){Voice=true,Mode=ListenMode.Always,Auto=true},
+            Active=true
+        };
+        await Launcher.CheckBackground(background,background.VerifyCommand);
         Prefs=new Preferences("unused-fixture-profile"){Voice=true,Auto=false};
         Active=true;
         var panel=Overlay.Load("Launcher");
@@ -402,6 +414,63 @@ namespace Batto {
             public bool Finish(bool keep) { Live=false; return false; }
             public void Dispose() { Live=false; }
         }
+        // A transparent WPF bitmap alone misses a rectangular system backdrop underneath it.
+        static void CheckCorners(Window view) {
+            view.UpdateLayout();
+            var hwnd=new System.Windows.Interop.WindowInteropHelper(view).Handle;
+            Require(view.AllowsTransparency && (Win.GetWindowLong(hwnd,-20)&0x80000)!=0,
+                    view.Title+" uses per-pixel transparency on its native window");
+            int w=(int)Math.Ceiling(view.ActualWidth*1.5), h=(int)Math.Ceiling(view.ActualHeight*1.5);
+            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(w,h,144,144,System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(view);
+            var pixels=new byte[w*h*4];
+            bitmap.CopyPixels(pixels,w*4,0);
+            Require(pixels[((h/2)*w+w/2)*4+3]>0 &&
+                    new[]{0,w-1,w*(h-1),w*h-1}.All(i=>pixels[4*i+3]==0),
+                    view.Title+" has four clear corners at 150% with a visible center");
+        }
+        internal static async Task CheckBackground(IVoiceHost host, Func<string,Task> command) {
+            if(Win.GetForegroundWindow()!=IntPtr.Zero) throw new Exception("Private desktop required");
+            var launcher=new Launcher(host.Prefs,host);
+            try {
+                launcher.view.Show();
+                await Task.Delay(100);
+                CheckCorners(launcher.view);
+                Require(launcher.tray.Icon!=null && launcher.view.Icon==launcher.Get<Image>("Crest").Source,
+                        "tray has an icon and the taskbar uses the panel crest");
+                launcher.ToggleListening();
+                Require(!launcher.view.IsVisible && launcher.voice.Active,"explicit start hides launcher and keeps listening");
+                await command("hidden");
+                CheckCorners(Application.Current.Windows.OfType<Window>().Single(w=>w.IsVisible && w.FindName("State")!=null));
+                launcher.ShowResults("");
+                Require(launcher.view.IsVisible && launcher.voice.Active,"opening the launcher preserves active listening");
+                launcher.view.WindowState=WindowState.Minimized;
+                await Task.Delay(120);
+                Require(launcher.view.WindowState==WindowState.Minimized && launcher.voice.Active,"minimize keeps listening");
+                await command("minimized");
+                launcher.ShowResults("");
+                Require(launcher.view.WindowState==WindowState.Normal,"tray restores a minimized launcher");
+                launcher.Tap("Hide");
+                Require(!launcher.view.IsVisible && launcher.voice.Active,"manual tray hide preserves listening");
+                await command("hidden again");
+                Require(launcher.tray.Text.Contains("Mic on") && launcher.Get<TextBlock>("TalkLabel").Text=="Stop listening","live state in tray and launcher");
+                Require(!launcher.tray.ContextMenu.MenuItems[2].Visible,"only one Stop choice while listening");
+                launcher.tray.ContextMenu.MenuItems[3].PerformClick();
+                Require(!launcher.voice.Active && launcher.tray.ContextMenu.MenuItems[2].Visible,"tray Stop ends background listening");
+                launcher.ShowResults(""); launcher.Tap("Hide");
+                Require(!launcher.voice.Active && !launcher.tray.Text.Contains("Mic on"),"hide cannot restart stopped microphone");
+                launcher.ShowResults("");
+                launcher.Tap("Talk");
+                Require(launcher.voice.Active && !launcher.view.IsVisible,"mic button starts saved hands-free mode");
+                launcher.ShowResults("");
+                launcher.Press(System.Windows.Input.Key.Escape);
+                Require(!launcher.voice.Active,"Esc ends reopened session");
+                launcher.ToggleListening();
+                bool handled=false;
+                launcher.Hotkey(launcher.handle,0x02B1,IntPtr.Zero,IntPtr.Zero,ref handled);
+                Require(!launcher.voice.Active,"session change retires capture");
+            } finally {launcher.view.Close();}
+        }
         internal static async Task CheckVoiceSetup(string path) {
             if(File.Exists(path) || Win.GetForegroundWindow()!=IntPtr.Zero) throw new Exception("Private desktop required");
             var launcher=new Launcher(new Preferences(path));
@@ -422,6 +491,7 @@ namespace Batto {
                 }
                 var initialWidth=launcher.view.Width;
                 DesktopFlowVerify.Drag(launcher.view,-85);
+                CheckCorners(launcher.view);
                 Require(launcher.view.Width<initialWidth,"launcher grip scales the real panel");
                 launcher.voice.ZoomLauncher(0);
                 Require(launcher.view.Width==initialWidth,"launcher zoom resets");

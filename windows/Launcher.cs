@@ -57,7 +57,11 @@ namespace Batto {
         }
         const string SaveError = "Couldn’t save. Your previous settings are intact.";
 
+        [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true)]
+        static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
         [STAThread] static int Main(string[] args) {
+            SetCurrentProcessExplicitAppUserModelID("BATTO.Windows.Launcher");
             if (!BrowserPipe.Configure(args)) return 2;
             bool first;
             using (var instance = new Mutex(true, @"Local\Batto.Windows.Launcher.1", out first)) {
@@ -107,7 +111,6 @@ namespace Batto {
                     CornerRadius = new CornerRadius(16), Background = (Brush)view.FindResource("DialogGlass"), Padding = new Thickness(23),
                     BorderThickness = new Thickness(1), BorderBrush = (Brush)view.FindResource("Line"), Child = panel
                 };
-                Backdrop.Attach(dialog,16);
                 dialog.ContentRendered += (s, e) => cancel.Focus();
                 return dialog.ShowDialog() == true;
             } finally { asking = false; }
@@ -118,15 +121,15 @@ namespace Batto {
         public void Status(string text) { Text("Status", text); }
 
         Launcher() : this(Preferences.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BATTO", "desktop.v1"))) {}
-        Launcher(Preferences prefs) {
+        Launcher(Preferences prefs) : this(prefs,null) {}
+        Launcher(Preferences prefs, IVoiceHost host) {
             Prefs = prefs;
-            Backdrop.Attach(view,23);
             handle = new WindowInteropHelper(view).EnsureHandle();
             HwndSource.FromHwnd(handle).AddHook(Hotkey);
             query = Get<TextBox>("Query");
             rows = Get<ListBox>("Results");
             SessionEvents = Win.WTSRegisterSessionNotification(handle, 0);
-            voice = new Voice(this,view,moves);
+            voice = new Voice(host ?? this,view,moves);
             shortcuts = new KeyRegistry(k => Win.RegisterHotKey(handle, k.Id, (uint)(0x4000 | k.Mod), (uint)k.Code),
                 id => Win.UnregisterHotKey(handle,id));
             string startupError;
@@ -137,10 +140,11 @@ namespace Batto {
             var menu = tray.ContextMenu = new Forms.ContextMenu();
             menu.MenuItems.Add("Open BATTO", (s, e) => ShowResults(""));
             menu.MenuItems.Add("Settings", (s, e) => Settings());
-            menu.MenuItems.Add("Start or stop listening", (s, e) => ToggleListening());
+            menu.MenuItems.Add("Start listening", (s, e) => ToggleListening());
             menu.MenuItems.Add("Stop", (s, e) => voice.Stop());
             menu.MenuItems.Add("Quit", (s, e) => view.Close());
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowResults(""); };
+            voice.ListeningChanged=UpdateHints;
             ConnectShortcuts();
             UpdateHints();
             tray.Visible = true;
@@ -188,9 +192,13 @@ namespace Batto {
             };
             var talk = Get<Button>("Talk");
             talk.PreviewMouseLeftButtonDown += (s, e) => {
-                if (Prefs.Voice) { e.Handled = true; voice.Start(1, false); }
+                if (Prefs.Voice && Prefs.Mode==ListenMode.Hold) { e.Handled = true; voice.Start(1, false); }
             };
-            Click("Talk", () => { if (!Prefs.Voice) Settings(); else Status("Hold " + Prefs.Keys[2] + " to speak."); });
+            Click("Talk", () => {
+                if (!Prefs.Voice) Settings();
+                else if(Prefs.Mode!=ListenMode.Hold) ToggleListening();
+                else Status("Hold " + Prefs.Keys[2] + " to speak.");
+            });
             query.TextChanged += (s, e) => Refresh();
             rows.SelectionChanged += (s, e) => Get<Button>("Alias").IsEnabled = Selected != null && Selected.Kind != Kind.Answer;
             rows.MouseDoubleClick += (s, e) => {
@@ -223,9 +231,9 @@ namespace Batto {
             UpdateKeyButtons();
             Text("ListenHint", !ambient ? "Hold your shortcut and speak. Release to finish. The mic stays off between holds." :
                 (wake ? "Say your phrase with a command, or wait for Ready. " :
-                "Speak a command without a wake word. Nearby speech can trigger actions. ") +
+                "Keeps listening in the tray. Nearby voices can trigger actions. ") +
                 "Thumbs down or Esc stops listening.");
-            Text("AutoHint","Skip approval for clear scrolling, focus, window moves and known apps or sites. Nearby voices can trigger these while listening.");
+            Text("AutoHint","Skip approval for clear scrolling, focus and known apps or sites. Always listening asks before moving windows.");
             RefreshVoiceSetup();
         }
 
@@ -249,7 +257,7 @@ namespace Batto {
         // the palette opened. Only our own foreground transition is expected.
         async void OpenHere() {
             ForgetMenu();
-            voice.Stop();
+            voice.PaletteChanged();
             var original = Owner.Current();
             Target bound = null;
             if (original != null && !original.Self && (original.Browser || Intent.Available)) {
@@ -320,18 +328,19 @@ namespace Batto {
             Status(ShortcutStatus());
         }
         void Present() {
+            if(view.WindowState==WindowState.Minimized) view.WindowState=WindowState.Normal;
             if (!view.IsVisible) view.Show();
             view.Activate();
         }
         void Hide() {
             ResetVoiceSetup();
             CancelRecording();
-            voice.Stop(); ForgetMenu();
+            voice.PaletteChanged(); ForgetMenu();
             if (!DiscardChanges()) return;
             view.Hide(); query.Clear(); ClearEditor();
         }
         public void ShowResults(string input, bool spoken = false) {
-            voice.Stop();
+            voice.PaletteChanged();
             if (!DiscardChanges()) return;
             ClearEditor();
             Switch("Home");
@@ -378,7 +387,7 @@ namespace Batto {
                 else if (active != "Home") ShowResults("");
                 else if (query.Text != "") { query.Clear(); query.Focus(); Status(ShortcutStatus()); }
                 else Hide();
-            } else if (voice.Active) return;
+            } else if (voice.Busy) return;
             else if (ctrl && e.Key == Key.OemComma) { e.Handled = true; Settings(); }
             else if (active == "Library" && ctrl && e.Key == Key.S) { e.Handled = true; SaveText(); }
             else if (active == "Home") {
@@ -402,7 +411,7 @@ namespace Batto {
 
         void Run() {
             var item = Selected;
-            if (voice.Active || !view.IsActive) return;
+            if (voice.Busy || !view.IsActive) return;
             if (item == null) {
                 if(rows.Items.Count==0 && category=="All" && Intent.Available && Intent.Eligible(Catalog.Clean(query.Text)))
                     voice.Start(0,false,query.Text);

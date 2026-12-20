@@ -48,6 +48,7 @@ try {
       }).observe({type,buffered:true});
     }
   });
+  await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto(HOST+"/");
   const frame=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   const save=async name=>await page.screenshot({path:dir+tag+"-"+name+".png",fullPage:true,animations:"disabled"});
@@ -57,13 +58,11 @@ try {
     const result=await page.evaluate(()=>{
       const rect=(q)=>document.querySelector(q).getBoundingClientRect();
       const tagline=rect(".tagline").height/parseFloat(getComputedStyle(document.querySelector(".tagline")).lineHeight);
-      const hero=rect(".hero"), print=rect(".print"),copy=rect(".copy");
-      const cmd=document.querySelector("#command"); const flags=cmd.textContent==="cargo run --locked --offline -- app" && cmd.children.length===2 && [...cmd.children].every(word=>word.clientHeight<parseFloat(getComputedStyle(cmd).fontSize)*1.7 && word.scrollWidth<=cmd.clientWidth+1);
+      const hero=rect(".hero"), print=rect(".print");
       const small=[...document.querySelectorAll("button:not([hidden]), a:not(.skip), input")].filter(n=>n.getClientRects().length && (n.offsetWidth<24 || n.offsetHeight<44)).map(n=>n.id||n.innerText);
-      return {flags,width:innerWidth, overflow:document.documentElement.scrollWidth-innerWidth, tagline:Math.round(tagline), heroBottom:Math.round(hero.bottom), art:Math.round(print.width),small, assets:[...document.querySelectorAll("img")].every(i=>i.naturalWidth>0)};
+      return {width:innerWidth, overflow:document.documentElement.scrollWidth-innerWidth, tagline:Math.round(tagline), heroBottom:Math.round(hero.bottom), art:Math.round(print.width),small, assets:[...document.querySelectorAll("img")].every(i=>i.naturalWidth>0)};
     });
     report.sizes.push(result);
-    check("no broken command flags at "+width,result.flags);
     check("frame "+width,result.overflow===0 && !result.small.length && result.assets);
     if([1440,1280,390,320].includes(width))await save(String(width));
   }
@@ -77,36 +76,47 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
   const el=s=>page.locator(s);
-  check("one keyboard-led film",await el("video").count()===1 && await el("video").getAttribute("poster")==="./launcher.jpg" && await el("source").getAttribute("src")==="./launcher.mp4");
-  check("no autoplay or loop",await page.evaluate(()=>[...document.querySelectorAll("video")].every(v=>v.nextElementSibling?.matches("button.play") && v.paused && !v.autoplay && !v.loop && v.preload==="none")));
+  const film=el("video");
+  const button=el(".film button");
+  check("single silent film without player or loop",await film.count()===1 && await film.evaluate(v=>v.muted && !v.controls && !v.autoplay && !v.loop && v.paused && v.preload==="none"));
   await page.keyboard.press("Tab");
   check("skip focus first",await page.evaluate(()=>document.activeElement.classList.contains("skip")));
   await el("#try").click();
-  check("film anchor",page.url().endsWith("#example"));
+  await frame();
+  check("motion preference holds poster",page.url().endsWith("#example") && await film.evaluate(v=>v.paused && v.currentTime===0));
   report.playback=[];
-  for (const video of await el("video").all()) {
-    await video.locator("..").locator(".play").focus();
-    await page.keyboard.press("Space");
-    await page.waitForFunction(v=>v.controls && v.currentTime>0 && !v.paused, await video.elementHandle(),{timeout:6000});
-    const info=await video.evaluate(async v=>{
-      v.pause();
-      await new Promise((ok,bad)=>{v.onseeked=ok;v.onerror=bad;v.currentTime=v.duration*.75;});
-      return [v.videoWidth,v.videoHeight,v.duration,v.currentTime,v.currentSrc.split("/").at(-1)];
-    });
-    report.playback.push(info);
-    check("keyboard playback and seek "+info[4],info[0]===1440 && info[1]===900 && Math.abs(info[2]-13)<.02 && info[3]>8);
-    await video.evaluate(async v=>{v.currentTime=v.duration-.15; await v.play()});
-    await page.waitForFunction(()=>!document.querySelector(".play").hidden);
-    check("replay restores keyboard focus",await page.evaluate(()=>document.activeElement===document.querySelector(".play") && document.querySelector("video").paused));
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(v=>v.controls && !v.paused && v.currentTime>.05,await video.elementHandle(),{timeout:6000});
-    report.replay=await video.evaluate(v=>{v.pause();return {at:v.currentTime,error:v.error?.message};});
-    check("keyboard replay from start",report.replay.at<2 && !report.replay.error);
-  }
-  // Test the failure path without writing the system clipboard.
-  await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async()=>{throw Error("Denied in test");}}}));
-  await el("#copy").click();
-  check("copy denied selects command",await page.evaluate(()=>window.getSelection().toString()===document.querySelector("#command").textContent));
+  await button.focus();
+  await page.keyboard.press("Space");
+  const playing=()=>page.waitForFunction(()=>{const v=document.querySelector("video");return v.currentTime>0&&!v.paused;},null,{timeout:8000});
+  await playing();
+  await page.keyboard.press("Enter");
+  check("keyboard pauses",await film.evaluate(v=>v.paused&&!v.controls));
+  await page.evaluate(()=>scrollTo(0,0));
+  await frame();
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(()=>history.replaceState(null, "", "/"));
+  await page.reload();
+  await frame();
+  check("no early play",await film.evaluate(v=>v.paused && !v.currentTime));
+  await el("#try").click();
+  await playing();
+  const info=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
+  report.playback.push(info);
+  check("media dimensions and duration",info[0]===1440 && info[1]===900 && Math.abs(info[2]-13)<.02);
+  await page.evaluate(()=>scrollTo(0,0));
+  await page.waitForFunction(()=>document.querySelector("video").paused);
+  await el("#try").click();
+  await playing();
+  await film.evaluate(v=>{v.currentTime=v.duration-.2;});
+  await page.waitForFunction(()=>document.querySelector("video").ended);
+  await page.evaluate(()=>scrollTo(0,0));
+  await frame();
+  await el("#try").click();
+  await frame();
+  check("no auto replay",await film.evaluate(v=>v.ended&&v.paused&&!v.controls));
+  await button.click();
+  await playing();
+  check("manual replay",await film.evaluate(v=>v.currentTime<2));
   check("public guide",await el(".readme").getAttribute("href")==="https://github.com/simpleending/batto#readme");
   check("release archive",await el(".actions a.primary").getAttribute("href")==="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip");
   await context.close();
@@ -125,14 +135,15 @@ try {
   report.mobile=await mobile.evaluate(()=>window.battoMetrics);
   await mobile.locator("#try").tap();
   check("touch film link",mobile.url().endsWith("#example") && await mobile.locator("video").count()===1);
-  await mobile.locator(".play").first().tap();
+
   await mobile.waitForFunction(()=>document.querySelector("video").currentTime>0);
-  check("touch starts the film",await mobile.evaluate(()=>!document.querySelector("video").paused && document.querySelector("video").controls));
+  await mobile.locator("video").tap();
+  check("tap pauses the film",await mobile.evaluate(()=>document.querySelector("video").paused && !document.querySelector("video").controls));
   await mobile.close();
   const plain=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844},serviceWorkers:"block"});
   await plain.route("**/*",route=>new URL(route.request().url()).origin===HOST ? route.continue():route.abort());
   await plain.goto(HOST+"/");
-  check("HTML fallback",await plain.locator("video[controls]").count()===1 && await plain.locator("#example p").count()===2);
+  check("HTML fallback",await plain.locator("video[poster]:not([controls])").count()===1 && await plain.locator("#description").count()===1);
   await plain.close();
 } catch(e) { report.errors.push(String(e).slice(0,400)); }
 finally {

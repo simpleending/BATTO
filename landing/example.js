@@ -1,45 +1,38 @@
-// Keep the native player available when JavaScript is disabled.
-(() => {
-  "use strict";
-  const byId = id => document.getElementById(id);
-  const video = document.querySelector("video");
-  const play = document.createElement("button");
-  play.className = "play";
-  play.textContent = "Play · 0:13";
-  play.setAttribute("aria-label", "Play the 13-second keyboard and voice demo");
-  video.controls = false;
-  video.after(play);
-  play.addEventListener("click", async () => {
-    try { await video.play(); }
-    catch { /* Native controls let the viewer retry. */ }
-    video.controls = true;
-    play.hidden = true;
-    video.focus({preventScroll:true});
-  });
-  video.addEventListener("ended", () => {
-    const returnFocus = document.activeElement === video;
-    video.controls = false;
-    play.hidden = false;
-    video.currentTime = 0;
-    if (returnFocus) play.focus({preventScroll:true});
-  });
+// Run once in view. A deliberate pause survives scrolling and tab switches.
+const film = document.querySelector("video");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let visible = false;
+let manual = false;
+let paused = false;
 
-  const copy = byId("copy");
-  const command = byId("command");
-  const notice = byId("notice");
-  if (!navigator.clipboard?.writeText) return;
-  copy.hidden = false;
-  copy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(command.textContent);
-      notice.textContent = "Command copied.";
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(command);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      notice.textContent = "Copy the selected command manually.";
-    }
-  });
-})();
+function update() {
+  if (!visible || document.hidden || paused || (reduced.matches && !manual)) {
+    film.pause();
+  } else if (!film.ended) {
+    film.play().catch(() => {}); // The poster remains available when autoplay is blocked.
+  }
+}
+function toggle() {
+  manual = true;
+  paused = !film.paused;
+  if (film.ended) film.currentTime = 0;
+  if (paused) film.pause();
+  else film.play().catch(() => {});
+}
+const toggleFilm = document.createElement("button");
+toggleFilm.type = "button";
+toggleFilm.setAttribute("aria-describedby", "description");
+film.replaceWith(toggleFilm);
+toggleFilm.append(film);
+function label() {
+  toggleFilm.setAttribute("aria-label", (film.ended ? "Replay" : film.paused ? "Play" : "Pause") + " the hands-free demo");
+}
+label();
+for (const event of ["play", "pause", "ended"]) film.addEventListener(event, label);
+toggleFilm.addEventListener("click", toggle);
+document.addEventListener("visibilitychange", update);
+reduced.addEventListener("change", () => { manual = false; update(); });
+new IntersectionObserver(([entry]) => {
+  visible = entry.intersectionRatio >= 0.75 || entry.intersectionRect.height >= innerHeight * 0.6;
+  update();
+}, {threshold: Array.from({length: 21}, (_, i) => i / 20)}).observe(film);

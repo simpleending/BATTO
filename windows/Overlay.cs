@@ -38,7 +38,6 @@ namespace Batto {
             stop = (Button)View.FindName("Stop");
             Theme(0);
             stop.Click += (s, e) => { if (Cancel != null) Cancel(); };
-            Backdrop.Attach(View,32);
             var h = new WindowInteropHelper(View).EnsureHandle();
             Win.SetWindowLong(h, -20, Win.GetWindowLong(h, -20) | 0x08000000 | 0x80); // NOACTIVATE | TOOLWINDOW
             HwndSource.FromHwnd(h).AddHook(NoActivate);

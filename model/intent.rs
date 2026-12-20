@@ -77,7 +77,7 @@ fn select(input: &str) -> Option<(usize, f32)> {
             second = score;
         }
     }
-    (first >= 0.47 && first - second >= 0.075).then_some((winner, first))
+    (first >= 0.38 && first - second >= 0.125).then_some((winner, first))
 }
 
 fn main() -> io::Result<()> {
@@ -117,4 +117,13 @@ fn live_labels_only() {
         None
     );
     assert_eq!(select("zoom out a bit\nzoom\nzoom out"), None);
+    assert_eq!(
+        select("open the team calendar\ndesign team calendar\nsales team calendar\nhome\nsettings"),
+        None
+    );
+    assert_eq!(
+        select("where do i pick a different microphone\naudio input\nspeakers\ncamera\nkeyboard")
+            .map(|v| v.0),
+        Some(0)
+    );
 }

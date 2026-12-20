@@ -10,8 +10,9 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
-3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. You need ordinary Windows microphone permission and the US English desktop recognizer. Keyboard control works without them.
-4. Return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. Hold again and say **yes** or **no** to answer the displayed question. Thumbs up or **Alt + Y** also approves. Thumbs down or **Esc** stops the turn. Try “focus composer” on a page with one visible message box.
+3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. We recommend the default **Windows Speech** recognizer with **Potion** for matching control names. You need ordinary Windows microphone permission and the US English desktop recognizer. Keyboard control works without them.
+4. For hands-free control, choose **Always listening**, enable **Auto**, then **Save and listen**. Focus a page and say “scroll down”. The voice bar stays visible when you hide or minimize the launcher. Nearby speech can trigger commands. Stop with **Esc** or the tray menu. The app starts with the microphone off each time.
+5. For push to talk instead, return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. Hold again and say **yes** or **no** to answer the displayed question. Thumbs up or **Alt + Y** also approves. Thumbs down or **Esc** stops the turn. Try “focus composer” on a page with one visible message box.
 
 ![BATTO voice approval in light mode](docs/light.png)
 ![BATTO voice approval in dark mode](docs/dark.png)
@@ -31,7 +32,7 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 | Listen continuously | Choose **Always listening** and start explicitly. With Auto enabled, nearby voices can open known apps and sites. Ambient single-word directions and window moves still ask. |
 | Dictate | Hold **Alt + N**. Edit and copy the draft. You choose where to paste it. |
 | Navigate by keyboard | **Alt + J** focuses the composer, **Alt + K** focuses search and **Alt + Page Up / Down** scrolls. |
-| Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. Windows 11 can blur the backdrop. The rim uses a local light field without capturing the screen. |
+| Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. The translucent glass uses a local light field and leaves the desktop visible around the rounded corners. |
 
 Voice, Auto and copy history start off. BATTO never starts a listening session at launch. **Alt + L** toggles a saved hands-free mode. **Esc** or the tray's **Stop** ends it. Use **Quit** in the tray to exit.
 
@@ -47,7 +48,7 @@ Preferences, aliases and snippets use Windows per-user protection. Copy history 
 
 ## Build and test
 
-Use x64 Windows, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and the .NET Framework 4.8 SDK with x64 TlbImp. From the repository root, build the core app without any model downloads.
+Use x64 Windows, Rust with the MSVC toolchain, Visual Studio C++ Build Tools, the Windows SDK with x64 resource compiler and the .NET Framework 4.8 SDK with x64 TlbImp. From the repository root, build the core app without any model downloads.
 
 ```powershell
 cargo run --locked --offline -- app
@@ -62,14 +63,14 @@ cargo clippy --locked --offline --all-targets -- -D warnings
 .\windows\tests\check.ps1 -Flow
 ```
 
-For the release package with the local model, use Zig 0.16.0 and PowerShell 7. The explicit pack command downloads pinned Cactus files on the first run and verifies their hashes. Use a fresh output folder.
+For the release package with the local model, use Zig 0.16.0 and PowerShell 7. The explicit pack command downloads pinned Potion and Cactus files on the first run and verifies their hashes. Use a fresh output folder.
 
 ```powershell
 .\model\pack.ps1 -Output .\target\package
 .\model\test.ps1 .\target\package
 ```
 
-The [isolated browser tests and Linux experiment](docs/navigation.md) are separate from the Windows release. The [Rust command fixture](docs/architecture.md) exercises routing independently. The [landing page](landing/README.md) shows the Windows interface in short, silent videos.
+The [isolated browser tests and Linux experiment](docs/navigation.md) are separate from the Windows release. The [Rust command fixture](docs/architecture.md) exercises routing independently. The [landing page](landing/README.md) shows the Windows interface in one short, silent film.
 
 ## Contributing
 

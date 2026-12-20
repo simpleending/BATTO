@@ -93,10 +93,19 @@ namespace Batto {
 
         void UpdateHints() {
             Prefs.Catalog.ShowKeys(Prefs.Keys);
-            tray.Text = shortcuts.Has(1) ? "BATTO · " + Prefs.Keys[1] : "BATTO";
-            Text("Mode", Prefs.Auto ? "Auto on" : Prefs.Voice ? "Mic idle" : "Mic off");
-            Text("TalkLabel", Prefs.Voice ? "Hold to talk" : "Set up voice");
-            Text("VoiceHint", shortcuts.Has(8) ? Prefs.Keys[8] + "   ·   Listen" :
+            bool live=voice.ListeningNow;
+            tray.Text = live ? "BATTO · Mic on" : shortcuts.Has(1) ? "BATTO · " + Prefs.Keys[1] : "BATTO";
+            tray.ContextMenu.MenuItems[2].Visible=!live;
+            tray.ContextMenu.MenuItems[3].Text=live ? "Stop listening" : "Stop";
+            Text("Mode", live ? "Mic on" : Prefs.Auto ? "Auto on" : Prefs.Voice ? "Mic idle" : "Mic off");
+            string label=!Prefs.Voice ? "Set up voice" : live ? "Stop listening" :
+                Prefs.Mode==ListenMode.Hold ? "Hold to talk" : "Start listening";
+            Text("TalkLabel",label);
+            Get<Button>("Talk").ToolTip=label;
+            AutomationProperties.SetName(Get<Button>("Talk"),label);
+            Text("VoiceHint", live ? "Esc   ·   Stop listening" :
+                Prefs.Voice && Prefs.Mode!=ListenMode.Hold && !shortcuts.Has(8) ? "Click Start listening" :
+                shortcuts.Has(8) ? Prefs.Keys[8] + "   ·   Listen" :
                 shortcuts.Has(2) ? "Hold  " + Prefs.Keys[2] : Prefs.Voice ? "Hold the mic button" : "Local speech  ·  Off");
         }
 

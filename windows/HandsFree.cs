@@ -8,6 +8,17 @@ namespace Batto {
     sealed partial class Voice {
         readonly SoundGate gate = new SoundGate();
         bool handsFree, armed, afterWake, badBlock;
+        internal bool ListeningNow { get { return handsFree; } }
+        internal bool Busy { get { return turn!=null; } }
+        internal Action ListeningChanged;
+
+        // Retire the old target on a palette transition without reopening the microphone.
+        internal void PaletteChanged() {
+            if(!handsFree) { Stop(); return; }
+            ClearMark();
+            Forget();
+            End("");
+        }
         string[] localCommands, wakeCommands;
         Task<bool> wakeBinding;
         string Wake { get { return app.Prefs.Mode == ListenMode.Wake ? app.Prefs.Wake : ""; } }
@@ -29,11 +40,12 @@ namespace Batto {
             });
             if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
             tick.Start();
+            if(ListeningChanged!=null) ListeningChanged();
         }
 
         void Ready(string note) {
             hud.Show(Wake == "" ? "Always listening" : "Say “" + Wake + "”",
-                "Mic on   ·   " + (note == "" ? "Local commands only" : note));
+                "Mic on   ·   " + (note == "" ? (app.Prefs.Auto ? "Auto on" : "Ask before acting") : note));
             elapsed.Restart();
             limit = note == "" ? Int32.MaxValue : 1800;
         }

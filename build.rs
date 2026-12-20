@@ -35,6 +35,26 @@ fn main() {
     let intent = output.with_file_name("intent.txt");
     std::fs::write(&intent, intent_pin).expect("Write intent model manifest");
     let out = output.parent().unwrap();
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        let sdk =
+            PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join(r"Windows Kits\10\bin");
+        let rc = std::fs::read_dir(sdk)
+            .expect("Install the Windows SDK")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path().join(r"x64\rc.exe"))
+            .filter(|path| path.is_file())
+            .max()
+            .expect("Install the Windows SDK x64 resource compiler");
+        let icon = out.join("launcher.res");
+        let compiled = Command::new(rc)
+            .args(["/nologo", "/fo"])
+            .arg(&icon)
+            .arg("windows/launcher.rc")
+            .status()
+            .expect("Run rc.exe");
+        assert!(compiled.success(), "Could not compile the BATTO icon");
+        println!("cargo:rustc-link-arg-bin=batto={}", icon.display());
+    }
     let baked = Command::new(root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
         .args([
             "-NoProfile",

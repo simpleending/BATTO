@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/">
-  <title>BATTO · A voice and keyboard launcher for Windows</title>
-  <meta name="description" content="Hold to speak, then release. Search apps, move through a page or dictate a draft with BATTO for Windows.">
+  <title>BATTO · Hands-free control for Windows</title>
+  <meta name="description" content="Open apps, scroll pages and focus search by voice on Windows. Choose hands-free control with Auto, or use the keyboard. Speech stays on your PC.">
   <link rel="icon" type="image/svg+xml" href="./crest.svg">
   <link rel="stylesheet" href="./style.css">
   <script src="./example.js" defer></script>
@@ -34,7 +34,7 @@
       <div class="intro">
         <h1 id="name"><img src="./wordmark.svg" width="568" height="124" alt="BATTO"></h1>
         <p class="tagline">Control Windows by voice.</p>
-        <p class="copy">Hold <kbd>Alt + B</kbd> to speak. Open an app, scroll a page or dictate a draft.</p>
+        <p class="copy">Turn on Always listening and Auto. Say “open GitHub” or “scroll down” and BATTO does it hands-free.</p>
       </div>
       <img class="print" src="./shakuhachi.webp" width="960" height="960" fetchpriority="high" alt="An ink print of a bamboo shakuhachi crossing a vermilion sun, framed by windblown leaves.">
       <div class="actions">
@@ -48,35 +48,25 @@
       </div>
     </section>
 
-    <section class="film row" id="example" aria-labelledby="example-title">
-      <div class="explain">
-        <h2 id="example-title">From keys to voice</h2>
-        <p id="keyboard-description">Press <kbd>Ctrl + Space</kbd> to find your GitHub pull requests or open r/codex.</p>
-        <p id="voice-description">With Auto on, hold <kbd>Alt + B</kbd> and say “scroll down.” Release, then hold again for “a little more.”</p>
-      </div>
-      <div class="player">
-        <video width="1440" height="900" controls playsinline muted preload="none" poster="./launcher.jpg"
-          aria-labelledby="example-title" aria-describedby="keyboard-description voice-description">
-          <source src="./launcher.mp4" type="video/mp4">
-          <a href="./launcher.mp4">Watch the keyboard and voice demo</a>
-        </video>
-      </div>
+    <section class="film" id="example" aria-labelledby="example-title">
+      <h2 class="visually-hidden" id="example-title">Hands-free control in action</h2>
+      <p id="description" class="visually-hidden">The Windows voice bar shows Always listening and Auto. “Scroll down” moves an example page. “A little more” nudges it further. “Focus search” puts the cursor in the search field. You can also type “open pull requests” in the launcher.</p>
+      <video width="1440" height="900" playsinline muted preload="none" poster="./launcher.jpg"
+        aria-labelledby="example-title" aria-describedby="description" disablepictureinpicture>
+        <source src="./launcher.mp4" type="video/mp4">
+        <a href="./launcher.mp4">Watch the hands-free demo</a>
+      </video>
     </section>
 
     <section class="repository row" id="repository" aria-labelledby="repo-title">
       <div class="explain">
-        <h2 id="repo-title">Set up on Windows</h2>
-        <p>Unzip and open Batto.Windows.exe. Test your mic in Settings → Voice, then enable voice and save. Requires US English speech recognition.</p>
+        <h2 id="repo-title">Go hands-free</h2>
+        <p>Windows x64 · US English speech</p>
         <a class="link readme" href="https://github.com/simpleending/batto#readme">Read the guide on GitHub</a>
       </div>
       <div>
-        <p>Building from source? Run this in the repository root.</p>
-        <div class="code-line">
-          <code id="command"><span>cargo run --locked</span> <span>--offline -- app</span></code>
-          <button type="button" id="copy" hidden>Copy</button>
-        </div>
-        <p role="status" class="notice" id="notice"></p>
-        <p class="details">Choose your own shortcut in Voice settings. Use <kbd>Ctrl + Space</kbd> for the keyboard launcher or hold <kbd>Alt + N</kbd> for a draft. Press <kbd>Esc</kbd> to stop.</p>
+        <p>Unzip BATTO and open Batto.Windows.exe. In <strong>Settings → Voice</strong>, test your microphone and enable voice. Choose <strong>Always listening</strong> and <strong>Auto</strong>, then <strong>Save and listen</strong>.</p>
+        <p>Clear commands run right away. The voice bar stays visible while the mic is on. Nearby voices can trigger actions. Press <strong>Esc</strong> to stop.</p>
       </div>
     </section>
   </main>

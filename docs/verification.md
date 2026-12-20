@@ -1,3 +1,23 @@
+# Windows release verification · 0.2.0
+
+These checks used synthetic English audio, private Windows desktops and local test pages. They do not measure a physical microphone, room noise or a person’s browser session.
+
+- The launcher accepted one command with the panel hidden, one minimized and one after reopening and hiding again. The bar remained visible. Tray Stop, Escape and simulated session change stopped capture. Hiding the launcher did not restart it.
+- The Windows shell returned the same icon for the Rust entry point and portable launcher. The layered panel and voice bar retained transparent corner pixels in both themes at 150% render scale. The test checks the window style and WPF output. It does not photograph a physical display.
+- Chrome and Edge each ran “scroll down”, “a little more” and “focus search” in Always listening with Auto. The second scroll moved 40 pixels on each local page. Switching tabs during speech left both pages unchanged. The fixture detected no edits or sends.
+- Rust tests, Windows voice and settings checks and both local helpers passed. The ZIP includes third-party notices and a separate SHA-256 checksum is published alongside it. The portable build is unsigned.
+
+## Potion selection
+
+The comparison alternated fresh local processes with the same requests and ordered labels. The first 24 cases informed the tuning. The next 30 were reserved for the comparison. The held-out set contained 20 targets and 10 cases without a unique answer.
+
+| Threshold and minimum lead | Correct targets | Correct abstentions | Wrong selections | Missed targets | Median helper time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.47 and 0.075 | 14 | 8 | 3 | 5 | 39.4 ms |
+| 0.38 and 0.125 | 14 | 9 | 2 | 5 | 39.5 ms |
+
+One additional abstention is a small improvement on a small sample. The updated selector still made two wrong choices. Inferred matches stay subject to the [control checks](models.md). Helper time includes process startup but excludes speech, UI discovery and focus. Clear navigation commands bypass these models.
+
 # Baseline verification · 0.1.0-dev
 
 **Windows x86_64 · 2026-12-16 09:39 +07 · AMD Ryzen AI MAX+ 392.** Rust 1.100.1 (20ddd0171), Cargo 1.100.1, stable MSVC target. Single Cargo build job. The commands in the [README](../README.md) ran offline with no third-party crates. No model, microphone, desktop, network or browser was opened.

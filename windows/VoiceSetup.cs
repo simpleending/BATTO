@@ -15,9 +15,9 @@ namespace Batto {
         bool checkingModel;
 
         void ConnectVoiceSetup() {
-            Text("NeedleStatus", Needle.Available ?
-                "Needle 3  ·  On this PC. Suggestions for push-to-talk navigation always ask first." :
-                "Local speech  ·  Exact commands work without Needle 3.");
+            Text("NeedleStatus", Intent.Available ?
+                "Windows Speech + Potion  ·  Recommended for local voice and control matching." :
+                "Windows Speech  ·  Local commands work without the optional Potion model.");
             micCheck=new MicrophoneCheck(((IVoiceHost)this).Recorder);
             Click("TestMicrophone",()=>{
                 if(micCheck.Running) { CancelMicCheck(); return; }

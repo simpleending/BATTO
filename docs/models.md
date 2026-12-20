@@ -2,19 +2,21 @@
 
 ## Windows bundle
 
-The installed Windows recognizer transcribes speech. Exact commands and aliases skip both models. The [packaging script](../model/pack.ps1) downloads pinned artifacts only when explicitly run. A regular Cargo build stays offline and works without the helpers. Remove either model folder to disable that helper.
+**Recommended setup** — Windows Speech for local transcription and Potion for matching control names. Voice and Auto are opt-in. Exact commands and aliases skip both models. The [packaging script](../model/pack.ps1) downloads pinned artifacts only when explicitly run. A regular Cargo build stays offline and works without the helpers. Remove either model folder to disable that helper.
 
 ### Find a control by meaning
 
 For a request BATTO cannot resolve directly, a Rust helper uses [Potion-base-8M](https://huggingface.co/minishlab/potion-base-8M/tree/bf8b056651a2c21b8d2565580b8569da283cab23) to compare the words with known launcher destinations and visible, enabled, focusable controls in the original window. Use hold-to-talk, a command after a separate recognized wake phrase, or Enter on an unmatched launcher query. Continuous background speech does not trigger this fallback.
 
-The helper receives the request and short English labels over a local pipe. Labels can include private text. BATTO excludes password fields, reads no text values for this lookup and sends no screenshots or audio. It checks the helper hash before starting a process and closes it after one request. The model returns a candidate number and a similarity score, or abstains. It cannot supply a path, keystroke or script.
+The helper receives the request and short English labels over a local pipe. Labels can include private text. BATTO excludes password fields, reads no text values for this lookup and sends no screenshots or audio. It checks the helper hash before starting a process and closes it after one request. Potion embeds the request and labels without a generative prompt. The Rust selector requires cosine similarity of at least 0.38 and a lead of at least 0.125 over the next label. Otherwise it returns no suggestion. It cannot supply a path, keystroke or script.
 
 An inferred destination needs approval. Auto can focus a unique explicitly named control with high similarity. Focus never clicks the button. BATTO checks the same window, tab and control again before focus. Unsupported UI, long or non-English labels and large or ambiguous control lists may yield no result. Similarity can be wrong. This is single-action matching, without visual reasoning or multi-step planning.
 
 ### Browser navigation
 
 [Needle 3](https://huggingface.co/Cactus-Compute/needle3) and its [Cactus Windows runtime](https://huggingface.co/Cactus-Compute/cactus) can suggest scrolling, search or composer focus when the first lookup misses. Both the model and helper are verified. The navigation request must agree with the direction or field, the original tab must still match and the user must confirm. See [package checks](../model/test.cs).
+
+See the [Windows release checks](verification.md) for measured results and limitations.
 
 ## Separate research fixtures
 

@@ -48,6 +48,7 @@ namespace Batto {
 
         internal void Stop(string message = "", bool keepDirection = false) {
             ClearMark();
+            bool listening=handsFree;
             handsFree = armed = afterWake = false;
             wakeBinding = null;
             gate.Clear(false);
@@ -65,6 +66,7 @@ namespace Batto {
                 mic = null;
             }
             hud.Hide();
+            if(listening && ListeningChanged!=null) ListeningChanged();
             if (message != "") {
                 app.Status(message);
                 hud.Receipt(message);

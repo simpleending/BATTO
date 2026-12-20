@@ -1,29 +1,29 @@
 # BATTO on Windows
 
-This page introduces people who move between a keyboard and voice to one short command. Keep the existing static HTML, CSS and JavaScript. The keyboard demo and native launcher should make the next step clear without a tutorial.
+The first view introduces hands-free Windows control. A single motion graphic shows the result of each voice command and ends on keyboard search.
 
 ## Concept
 
 | Direction and anchor | Signature frame and feeling | Originality / fit / feasibility / portability |
 | --- | --- | --- |
-| Breath through bamboo. A held shortcut starts each utterance. | A cut wordmark beside a single shakuhachi and vermilion disc. Quiet and decisive. | 5 / 5 / 5 / 1 |
+| Breath through bamboo. The voice bar shows the active listening session. | A cut wordmark beside a single shakuhachi and vermilion disc. Quiet and decisive. | 5 / 5 / 5 / 1 |
 | A transcript on paper. An unfinished name remains a preview. | A cropped command fills the screen and resolves into a short line of type. Intimate, but hard to scan. | 3 / 4 / 5 / 4 |
 | Two distances. A page scroll and a small correction use different steps. | Two fine ink horizons advance by different amounts on input. Precise, but less recognizable. | 4 / 4 / 4 / 3 |
 
-The first direction connects breath, the Japanese instrument and BATTO’s lettering. Lower portability means a closer match to this product. The name and the flute share the first frame. The player supplies the breath. One film opens directly on the keyboard launcher and finishes on the voice bar. It plays on request. The hero artwork stays above the player. At rest the page stays still, just as the launcher stays quiet when the microphone is off.
+The first direction connects breath, the Japanese instrument and BATTO’s lettering. Lower portability means a closer match to this product. The name and the flute share the first frame. The film starts on the voice bar, follows two scroll distances and search focus on an illustrated page, and ends on the native Windows launcher. The hero stays above the film.
 
 ## System
 
-Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b82e1e. Use the supplied cut vector wordmark as display type. Segoe UI carries text and Consolas carries commands. Align the heading, actions, example and build guide to one margin. Twelve columns at wide sizes, a single reading order on phones. Keep the title broad, the illustration clear of letters, controls at least 44 pixels tall and the demo in document flow. Use clear keyboard focus and native playback controls. Disable decorative motion when the user requests reduced motion.
+Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b82e1e. Use the supplied cut vector wordmark as display type. Segoe UI carries text and Consolas carries commands. Align the heading, actions, example and voice setup to one margin. Twelve columns at wide sizes, a single reading order on phones. Keep the title broad, the illustration clear of letters, controls at least 44 pixels tall and the demo in document flow. Use clear keyboard focus and tap or keyboard pause. Disable decorative motion when the user requests reduced motion.
 
     crest + platform                                      demo   setup
     BATTO                                        bamboo / disc
-    purpose and shortcut                               wind
+    voice and Auto                               wind
     local setup      try it
     -----------------------------------------------------------------
-    keyboard and voice guide           single native UI film
+    full-width film with native captures
     -----------------------------------------------------------------
-    Windows setup            split, copyable local command
+    Windows setup            local microphone and Auto
 
 The native window uses the same ink, warm surface and burnt orange, rounded edges and a waveform mark. Keep the result icon, action and shortcut aligned. Nimbus Quick’s arrow wraparound and brand icon sizing informed the Windows navigation. A lightweight switch and a keyboard list replace the settings form on a single page.
 
