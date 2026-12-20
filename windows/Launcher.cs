@@ -200,7 +200,7 @@ namespace Batto {
                 else Status("Hold " + Prefs.Keys[2] + " to speak.");
             });
             query.TextChanged += (s, e) => Refresh();
-            rows.SelectionChanged += (s, e) => Get<Button>("Alias").IsEnabled = Selected != null && Selected.Kind != Kind.Answer;
+            rows.SelectionChanged += (s, e) => Get<Button>("Alias").IsEnabled = Selected != null && Prefs.Catalog.Items.Contains(Selected);
             rows.MouseDoubleClick += (s, e) => {
                 if (ItemsControl.ContainerFromElement(rows, e.OriginalSource as DependencyObject) is ListBoxItem) Run();
             };
@@ -339,20 +339,22 @@ namespace Batto {
             if (!DiscardChanges()) return;
             view.Hide(); query.Clear(); ClearEditor();
         }
-        public void ShowResults(string input, bool spoken = false) {
+        public void ShowResults(string input, bool spoken = false, bool sites = false) {
             voice.PaletteChanged();
+            if(spoken) ForgetMenu();
             if (!DiscardChanges()) return;
             ClearEditor();
             Switch("Home");
             Present();
-            Category("All");
+            Category(sites ? "Websites" : "All");
             query.Text = input.Length > 128 ? "" : input;
             Refresh();
             query.Focus();
             query.SelectAll();
             if (spoken) {
                 rows.SelectedIndex = -1;
-                Status(rows.Items.Count == 0 ? "Try a shorter name or type a new command." : "Choose with ↓, then press Enter.");
+                if(input=="" && voice.ListeningNow) Status(sites ? "Say a site name, or say “open example dot com”." : "Say an app or website name, or type to search.");
+                else Status(rows.Items.Count == 0 ? "Try a shorter name or type a new command." : "Choose with ↓, then press Enter.");
             }
         }
 
@@ -360,8 +362,8 @@ namespace Batto {
         void Refresh() {
             var result = Prefs.Catalog.Search(query.Text);
             if (category == "Apps") result.RemoveAll(x => x.Kind != Kind.App);
-            if (category == "Websites") result.RemoveAll(x => x.Kind != Kind.Website);
-            if (category == "Actions") result.RemoveAll(x => x.Kind == Kind.App || x.Kind == Kind.Website);
+            if (category == "Websites") result.RemoveAll(x => x.Kind != Kind.Website && x.Kind != Kind.Address);
+            if (category == "Actions") result.RemoveAll(x => x.Launchable);
             rows.ItemsSource = result;
             rows.SelectedIndex = result.Count > 0 ? 0 : -1;
             if (Selected != null) rows.ScrollIntoView(Selected);
@@ -418,6 +420,8 @@ namespace Batto {
                 return;
             }
             switch (item.Kind) {
+                case Kind.Launcher: case Kind.Sites: ShowResults("",false,item.Kind==Kind.Sites); break;
+                case Kind.Address: voice.Start(0,false,query.Text); break;
                 case Kind.Scroll: case Kind.SearchField: case Kind.Focus: case Kind.ReviewClose:
                     if (browserTurn == null) Status(item.Kind == Kind.ReviewClose ? "Open a GitHub pull request in Chrome or Edge first." : "Press " + item.Hint + " in the target window.");
                     else voice.Start(0, false, Catalog.Clean(item.Name));
@@ -436,19 +440,24 @@ namespace Batto {
                 x.Name=="Firefox" || x.Name=="Brave")).OrderByDescending(x=>x.Name==preferred).FirstOrDefault();
         }
 
+        internal static ProcessStartInfo Destination(Catalog catalog,Item item,string originalApp) {
+            if(!catalog.CanOpen(item))return null;
+            var host=item.Kind==Kind.App ? item : BrowserHost(catalog,originalApp);
+            return host==null ? null : new ProcessStartInfo(host.Path,host==item ? "" : item.Path) {
+                UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(host.Path)
+            };
+        }
+
         public void OpenApp(Item item,string originalApp) {
-            if (!item.Launchable || !Prefs.Catalog.Items.Contains(item)) return;
-            var host = item.Kind == Kind.App ? item : BrowserHost(Prefs.Catalog,originalApp);
-            if (host == null) { voice.Stop("Install a supported browser to open a site."); return; }
+            var start=Destination(Prefs.Catalog,item,originalApp);
+            if (start==null) { voice.Stop("Install a supported browser to open a site."); return; }
             try {
-                using (Process.Start(new ProcessStartInfo(host.Path, host == item ? "" : item.Path) {
-                    UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(host.Path)
-                })) { }
+                using (Process.Start(start)) { }
                 if (view.IsVisible) Hide();
             } catch (Exception) { voice.Stop("App unavailable. Check its installation."); }
         }
 
-        void EditAlias() { if (Selected != null && Selected.Kind != Kind.Answer) Settings(Selected); }
+        void EditAlias() { if (Selected != null && Prefs.Catalog.Items.Contains(Selected)) Settings(Selected); }
         public void Settings(Item selected = null) {
             voice.Stop();
             if (!DiscardChanges()) return;

@@ -18,7 +18,7 @@ sealed partial class Private : IVoiceHost {
     public void Status(string text) { Console.WriteLine("Status "+text); }
     public void Settings(Item item) { throw new Exception("Unexpected settings"); }
     public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
-    public void ShowResults(string message,bool spoken) { throw new Exception("Unexpected results"); }
+    public void ShowResults(string message,bool spoken,bool sites) { throw new Exception("Unexpected results"); }
     public void OpenApp(Item item,string originalApp) { throw new Exception("Launch blocked in test"); }
     public Target TakeBrowser() { throw new Exception("Unexpected palette"); }
     public bool Down(int key) { return key==27 ? escape : held && (key==Prefs.Keys[2].Code || key==17); }

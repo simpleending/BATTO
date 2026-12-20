@@ -1,4 +1,13 @@
-# Windows release verification · 0.2.0
+# Windows release verification · 0.2.1
+
+The tests use generated US English audio. They do not measure live microphone quality or guarantee recognition of an unfamiliar domain.
+
+- On a private Windows desktop, speech opened BATTO, then showed Websites with no row selected. The test selected Chrome from “open Chrome”, “launch Chrome”, “open Google Chrome” and “Chrome”. It also selected GitHub, YouTube and the pull request list. A test receiver recorded the launch requests. Separate checks verified the executable and arguments without opening personal browser profiles.
+- With Auto on, “open example dot com” waited for approval. “No” opened nothing. A new request followed by “yes” selected exactly one HTTPS destination. Ambiguous addresses, unexpected arguments and stale approvals failed the checks for opening.
+- The speech suite passed 888 assertions. The Windows workflow also covered focus changes, corrections, microphone shutdown and tray controls. All 42 Rust tests, 118 Linux routing checks and the bundled helper checks passed.
+- The 37-second film combines captures of BATTO’s native panels and voice bar with illustrated web pages and transitions. The browser checks used local fixture pages with disposable profiles.
+
+## Previous Windows release · 0.2.0
 
 These checks used synthetic English audio, private Windows desktops and local test pages. They do not measure a physical microphone, room noise or a person’s browser session.
 

@@ -19,7 +19,7 @@ namespace Batto {
             Forget();
             End("");
         }
-        string[] localCommands, wakeCommands;
+        string[] localCommands, wakeCommands, launcherCommands, launcherWake;
         Task<bool> wakeBinding;
         string Wake { get { return app.Prefs.Mode == ListenMode.Wake ? app.Prefs.Wake : ""; } }
 
@@ -27,8 +27,11 @@ namespace Batto {
             if (Active || !app.Prefs.Voice || app.Prefs.Mode == ListenMode.Hold) return;
             if (!app.SessionEvents) { Stop("Can’t detect screen lock. Use push to talk."); return; }
             Stop();
+            dictation=false;
             localCommands = Speech.Commands(app.Prefs.Catalog);
             wakeCommands = Listening.Grammar(localCommands, Wake);
+            launcherCommands=Speech.Commands(app.Prefs.Catalog,false,true);
+            launcherWake=Listening.Grammar(launcherCommands,Wake);
             badBlock = false;
             handsFree = true;
             Ready("");
@@ -54,13 +57,16 @@ namespace Batto {
             if (pending!=null) return BeginApprovalAudio(pending);
             if (turn == null) {
                 var owner = app.Foreground();
-                if (owner == null || owner.Self) return null;
+                if (owner == null || (owner.Self && (panel==null || !panel.IsVisible ||
+                    owner.Hwnd!=new System.Windows.Interop.WindowInteropHelper(panel).Handle))) return null;
                 pointer=System.Windows.Forms.Cursor.Position;
                 turn = new Target(owner);
             }
             if (!turn.Valid || (armed && elapsed.ElapsedMilliseconds > limit)) return null;
             var current = turn;
-            speech = new SpeechTurn(armed ? localCommands : wakeCommands, current.Cancellation,
+            var grammar=current.IsLauncher ? (armed ? launcherCommands : launcherWake) :
+                (armed ? localCommands : wakeCommands);
+            speech = new SpeechTurn(grammar, current.Cancellation,
                 current.Pin, armed ? wakeBinding : null);
             afterWake = armed;
             armed = false;
@@ -110,8 +116,12 @@ namespace Batto {
                 return;
             }
             phrase=Catalog.CommandText(phrase);
-            if (ScreenCommand(current,phrase)) return;
+            if (!current.IsLauncher && ScreenCommand(current,phrase)) return;
             var item = app.Prefs.Catalog.Exact(phrase);
+            if(current.IsLauncher) {
+                if(item==null) item=app.Prefs.Catalog.Exact("open "+phrase);
+                if(item!=null && !item.Launchable && !item.OpensPanel) item=null;
+            }
             if (item == null) { End(""); return; }
             Route(current, item, Listening.MayAuto(item, phrase, Wake == ""));
         }

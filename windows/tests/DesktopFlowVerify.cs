@@ -25,7 +25,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
     public int Pid { get { return 0; } }
     public string App { get { return "batto-fixture"; } }
     public bool Active { get; private set; }
-    public bool Self { get { return false; } }
+    public bool Self { get; private set; }
     public bool Browser { get { return false; } }
     public bool Focused(IUIAutomationElement document,IUIAutomationElement editor) { return Active && editor.CurrentHasKeyboardFocus!=0; }
     public IWindowScope Foreground() { return this; }
@@ -36,7 +36,14 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
     public void Status(string text) { }
     public void Settings(Item item) { throw new Exception("Unexpected settings"); }
     public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
-    public void ShowResults(string message,bool spoken) { if (!spoken) throw new Exception("Unexpected palette"); }
+    internal Launcher Palette;
+    public void ShowResults(string message,bool spoken,bool sites) {
+        if (!spoken) throw new Exception("Unexpected palette");
+        if (Palette!=null) {
+            Palette.ShowResults(message,spoken,sites);
+            Self=true;
+        }
+    }
     public Target TakeBrowser() { return null; }
     public void OpenApp(Item item,string originalApp) {
         if (originalApp!=App) throw new Exception("Launch lost the original window");
@@ -203,6 +210,39 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
                 }
             }
         } finally { Hwnd=IntPtr.Zero; peer.Close(); }
+    }
+    internal async Task VerifyLauncher(Launcher palette,IntPtr handle) {
+        Palette=palette;
+        await Say("open launcher");
+        await Until(()=>Self && Label()=="Always listening","spoken launcher");
+        Hwnd=handle;
+        var count=launches.Count;
+        foreach(var phrase in new[]{"open chrome","launch chrome","open google chrome","chrome","open a website","git hub","open git hub","open pull requests","go to you tube"}) {
+            if(phrase.Contains("chrome") && Prefs.Catalog.Exact("open chrome")==null)continue;
+            await Say(phrase);
+            var item=Prefs.Catalog.Exact(phrase) ?? Prefs.Catalog.Exact("open "+phrase);
+            if(item.Kind==Kind.Sites) {
+                await Until(()=>Label()=="Always listening","websites view");
+                continue;
+            }
+            await Until(()=>launches.Count==count+1 && Label()=="Always listening",phrase+" in launcher");
+            Check(launches.Last()==item.Name,"launcher exact selection for "+phrase);
+            count++;
+        }
+        await Say("open example dot com");
+        await Until(()=>Label()=="example.com?","domain review");
+        Check(launches.Count==count,"Auto never visits a new host without approval");
+        await Say("no");
+        await Until(()=>Label()=="Always listening","declined domain");
+        Check(launches.Count==count,"no cancels a new address");
+        await Say("open example dot com");
+        await Until(()=>Label()=="example.com?","new address ticket");
+        await Say("yes");
+        await Until(()=>launches.Count==count+1 && Label()=="Always listening","confirmed domain");
+        Check(launches.Last()=="example.com","confirmed host once");
+        Self=false;
+        Hwnd=IntPtr.Zero;
+        Palette=null;
     }
     async Task VerifyCommand(string state) {
         var count=launches.Count;
@@ -371,7 +411,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             if(desk==IntPtr.Zero) throw new Win32Exception();
             try {
                 using(var child=Private.StartPrivate(typeof(DesktopFlowVerify).Assembly.Location,name,name)) {
-                    if(!child.WaitForExit(160000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
+                    if(!child.WaitForExit(225000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
                     string log=Path.Combine(root,name+".log");
                     if(File.Exists(log)) Console.WriteLine(File.ReadAllText(log));
                     string status=Path.Combine(root,name+".status");
@@ -429,7 +469,7 @@ namespace Batto {
                     new[]{0,w-1,w*(h-1),w*h-1}.All(i=>pixels[4*i+3]==0),
                     view.Title+" has four clear corners at 150% with a visible center");
         }
-        internal static async Task CheckBackground(IVoiceHost host, Func<string,Task> command) {
+        internal static async Task CheckBackground(DesktopFlowVerify host, Func<string,Task> command) {
             if(Win.GetForegroundWindow()!=IntPtr.Zero) throw new Exception("Private desktop required");
             var launcher=new Launcher(host.Prefs,host);
             try {
@@ -453,6 +493,9 @@ namespace Batto {
                 launcher.Tap("Hide");
                 Require(!launcher.view.IsVisible && launcher.voice.Active,"manual tray hide preserves listening");
                 await command("hidden again");
+                await host.VerifyLauncher(launcher,launcher.handle);
+                Require(launcher.view.IsVisible && launcher.category=="Websites" && launcher.rows.SelectedIndex==-1,
+                        "voice opens the website chooser without picking a row");
                 Require(launcher.tray.Text.Contains("Mic on") && launcher.Get<TextBlock>("TalkLabel").Text=="Stop listening","live state in tray and launcher");
                 Require(!launcher.tray.ContextMenu.MenuItems[2].Visible,"only one Stop choice while listening");
                 launcher.tray.ContextMenu.MenuItems[3].PerformClick();

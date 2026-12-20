@@ -1,6 +1,6 @@
 # BATTO on Windows
 
-The first view introduces hands-free Windows control. A single motion graphic shows the result of each voice command and ends on keyboard search.
+The first view introduces hands-free Windows control. A single motion graphic moves from the spoken launcher to sites and browser actions. The last two turns show a new address waiting for spoken approval and the microphone switching off.
 
 ## Concept
 

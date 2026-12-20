@@ -70,6 +70,28 @@ class Verify {
         Check(c.Search("ntpd").First() == pad, "subsequence");
         Check(c.Search("notepad or calculator").Count == 2, "ambiguous preview");
         Check(c.Exact("open np") == pad && c.Exact("Open Notepad") == pad, "exact open");
+        Check(c.Exact("open launcher").Kind==Kind.Launcher && c.Exact("show the launcher").Kind==Kind.Launcher,"open the launcher by voice");
+        Check(c.Search("open example.com").Single().Kind==Kind.Address,"typed website requires review");
+        Check(c.Exact("open a website").Kind==Kind.Sites && c.Exact("show websites").Kind==Kind.Sites,"website chooser");
+        Check(c.Exact("open git hub dot com")==c.Exact("open github") && c.Exact("go to you tube").Name=="YouTube","spoken host names");
+        foreach(var query in new[]{"open example dot com","go to example.com","open website example dot com"})
+            Check(Catalog.Address(query).Path=="https://example.com/","confirmed domain "+query);
+        foreach(var query in new[]{"open example.com/next","open https://example.com","open example.com:443","open a@b.com",
+            "open -bad.com","open 127.0.0.1","open example.com and send","open example.com or reddit","open localhost","open example.exe",
+            "never open example.com","open example dot com actually reddit","open example.com --new-window","open example.com?query"})
+            Check(Catalog.Address(query)==null && c.Exact(query)==null,"no ambiguous domain "+query);
+        var browser=c.Exact("open chrome");
+        if(browser!=null) {
+            foreach(var request in new[]{"launch chrome","open google chrome","open chrome"}) {
+                var launch=Launcher.Destination(c,c.Exact(request),"");
+                Check(launch.FileName==browser.Path && launch.Arguments=="" && !launch.UseShellExecute,"launch installed Chrome "+request);
+            }
+            var known=Launcher.Destination(c,c.Exact("open github"),"chrome");
+            var custom=Launcher.Destination(c,Catalog.Address("open example dot com"),"chrome");
+            Check(known.FileName==browser.Path && known.Arguments=="https://github.com/" && !known.UseShellExecute,"exact known website");
+            Check(custom.FileName==browser.Path && custom.Arguments=="https://example.com/" && !custom.UseShellExecute,"exact reviewed address");
+            Check(Launcher.Destination(c,new Item(Kind.Address,"example.com","","","https://example.com/ --flag"),"chrome")==null,"altered destination rejected");
+        }
         Check(c.Exact("write this").Kind == Kind.Focus, "focus only");
         Check(c.Exact("scroll down") != null, "scroll down is a first-class command");
         Check(c.Exact("a little more up") != null, "up a little");
@@ -110,7 +132,7 @@ class Verify {
         Check(!key.Same(new PageKey(new[] { 11, 1 }, new[] { 2 }, new[] { 103 }, null)), "search field disappeared");
         Check(!key.Same(null), "window lost");
         Check(c.Search("github").Any(x => x.Name == "GitHub"), "website shortcuts");
-        Check(c.Exact("open github").Kind == Kind.Website && c.Exact("open unknown.example") == null, "fixed websites only");
+        Check(c.Exact("open github").Kind == Kind.Website && c.Exact("open unknown.example") == null, "only known sites are exact commands");
         Check(!c.CanShow("send") && !c.CanShow("Senate") && c.CanShow("search for notes"), "unknown stays passive");
         Check(c.Items.Count(x => x.Kind == Kind.Website && x.Picture != null) == 6, "bundled site icons");
         foreach (string phrase in new[]{"open pull requests","open my pull requests","show github pull requests"})
@@ -242,6 +264,11 @@ class Verify {
         }
         Console.WriteLine("{0} offline scroll phrases, 10,000 matches in {1:F2} ms", c.Gestures.Count, timer.Elapsed.TotalMilliseconds);
         if (!speech) return;
+        foreach(var phrase in new[]{"open launcher","open the launcher","open a website","open git hub","go to youtube"})
+            Check(ListenSample(phrase,"",c)==phrase,"spoken destination "+phrase);
+        if(c.Exact("open chrome")!=null)
+            foreach(var phrase in new[]{"launch chrome","open chrome","open google chrome"})
+                Check(ListenSample(phrase,"",c)==phrase,"installed browser "+phrase);
         var failed = false;
         foreach (var q in new[] { "focus composer", "write this", "open notepad", "scroll down", "a little more up", "up", "a little more", "send it", "open notepad and send", "a quiet morning" }) {
             byte[] audio = Spoken(q);

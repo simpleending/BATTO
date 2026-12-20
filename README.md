@@ -11,7 +11,7 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
 3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. We recommend the default **Windows Speech** recognizer with **Potion** for matching control names. You need ordinary Windows microphone permission and the US English desktop recognizer. Keyboard control works without them.
-4. For hands-free control, choose **Always listening**, enable **Auto**, then **Save and listen**. Focus a page and say “scroll down”. The voice bar stays visible when you hide or minimize the launcher. Nearby speech can trigger commands. Stop with **Esc** or the tray menu. The app starts with the microphone off each time.
+4. For hands-free control, choose **Always listening**, enable **Auto**, then **Save and listen**. Say “open launcher”, wait for the panel, then name an app or site. Or say “launch Chrome” directly. The voice bar stays visible when you hide or minimize the launcher. Nearby speech can trigger commands. Stop with **Esc** or the tray menu. The app starts with the microphone off each time.
 5. For push to talk instead, return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. Hold again and say **yes** or **no** to answer the displayed question. Thumbs up or **Alt + Y** also approves. Thumbs down or **Esc** stops the turn. Try “focus composer” on a page with one visible message box.
 
 ![BATTO voice approval in light mode](docs/light.png)
@@ -21,6 +21,9 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 | I want to… | What to do |
 | --- | --- |
+| Open an app | Say “open Chrome”, “launch Chrome” or “open Notepad”. BATTO must recognize the installed app. |
+| Choose a website | Say “open a website”. With the launcher in front and Always listening on, say “GitHub”. |
+| Visit a new address | Say “open example dot com”. Check the exact address before saying “yes”. Say “no” to cancel. |
 | Open a site | Say “open Git Hub”, “open pull requests” or “open the Codex Reddit”. The launcher understands the same phrases. |
 | Move a window | Say “move this window left”, “snap window right” or “restore window” over a resizable, non-maximized window. |
 | Focus a field | Try “jump to the search field” or “put the cursor in the reply box”. The field must have a unique, accessible label. |
@@ -38,7 +41,7 @@ Voice, Auto and copy history start off. BATTO never starts a listening session a
 
 ## What runs locally
 
-The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher works with its catalog of installed apps and six fixed destinations across four sites. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
+The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher recognizes a catalog of installed apps and six shortcuts across four sites. Other [supported web addresses](docs/windows.md#open-apps-and-websites-by-voice) always need confirmation. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
 
 Common commands like **scroll down** run without an AI lookup. With the local model bundle, hold **Alt + B** and describe a control in the active window, or press **Enter** on an unmatched launcher query. “Get me the weekly report” can find a button named **Weekly reports**. Confirm to focus it. You choose whether to press it.
 

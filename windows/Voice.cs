@@ -139,13 +139,15 @@ namespace Batto {
                 if (current != turn) return;
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
                 var action=app.Prefs.Catalog.Exact(keyboardAction);
-                if(action==null) await Suggest(current,keyboardAction);
+                var address=Catalog.Address(keyboardAction);
+                if(address!=null) OfferApproval(current,address);
+                else if(action==null) await Suggest(current,keyboardAction);
                 else Execute(current,action);
                 return;
             }
             hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
             if (!Held() || !current.Valid || !hud.Visible) { Stop("Hold to speak."); return; }
-            speech = new SpeechTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog,true), current.Cancellation,
+            speech = new SpeechTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog,true,current.IsLauncher), current.Cancellation,
                 current.Pin, saved == null ? null : Task.FromResult(true));
             mic = app.Recorder((block, size) => speech.Audio.Write(block, 0, size));
             if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
@@ -177,6 +179,14 @@ namespace Batto {
                 return;
             }
             if (!current.Valid) { End("The target changed. Try again."); return; }
+            if (!dictation && result!=null && result.Website && (!handsFree || afterWake || Wake=="") &&
+                (result.Text.Contains(".") || result.Text.IndexOf(" dot ",StringComparison.OrdinalIgnoreCase)>=0)) {
+                var address=Catalog.Address(result.Text);
+                if(address!=null && (!result.Clear || app.Prefs.Catalog.Exact(result.Text)==null)) {
+                    OfferApproval(current,address);
+                    return;
+                }
+            }
             if (handsFree) {
                 // A verified standalone wake grants one free-form request. Unclear ambient speech is ignored.
                 if (afterWake && result!=null && !result.Clear && Intent.Available) await Suggest(current,result.Text);
@@ -193,7 +203,16 @@ namespace Batto {
                 if(scroll!=null) { Route(current,scroll,true); return; }
             }
             if (!dictation && ScreenCommand(current,result.Clear ? Catalog.Clean(phrase) : "",phrase)) return;
+            if (!dictation && result.Clear && current.IsLauncher && app.Prefs.Catalog.Exact(phrase)==null) {
+                var named=app.Prefs.Catalog.Exact("open "+phrase);
+                if(named!=null && named.Launchable) { Route(current,named,true); return; }
+            }
             var intent=dictation ? null : SpokenIntents.Resolve(app.Prefs.Catalog,result);
+            if(intent!=null && intent.Item!=null && intent.Item.OpensPanel) {
+                if(result.Clear && !intent.Corrected) Route(current,intent.Item,true);
+                else End("Say “open launcher” to show BATTO.");
+                return;
+            }
             if (!dictation && intent.Decision==SpokenDecision.Cancelled) { Stop("Listening stopped."); return; }
             if (!dictation && intent.Decision==SpokenDecision.ConfirmationWord) { Stop("Nothing is waiting for confirmation."); return; }
             if (!dictation && intent.Decision==SpokenDecision.Candidate &&
@@ -231,6 +250,12 @@ namespace Batto {
         }
 
         void Route(Target current, Item item, bool clear) {
+            if(item.OpensPanel) {
+                if(current!=turn || !current.Claim()) { End(""); return; }
+                End("");
+                app.ShowResults("",true,item.Kind==Kind.Sites);
+                return;
+            }
             if (item.Kind == Kind.Scroll && (item.Step == 0 || item.Step == 3)) {
                 item.Step = Catalog.FollowUp(item.Step, direction, current.SameDocument(lastScroll), sinceScroll.ElapsedMilliseconds);
                 if (item.Step == 0) {
@@ -242,7 +267,7 @@ namespace Batto {
         }
 
         async void Execute(Target current,Item item,bool approved=false) {
-            if (item==null || (item.Launchable && (!approved || !app.Prefs.Catalog.Items.Contains(item)))) {
+            if (item==null || (item.Launchable && (!approved || !app.Prefs.Catalog.CanOpen(item)))) {
                 End("Choose a known action first."); return;
             }
             Phase(3000);

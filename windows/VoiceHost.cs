@@ -19,7 +19,7 @@ namespace Batto {
         void Unregister(int id);
         void Status(string text);
         void Settings(Item selected = null);
-        void ShowResults(string input, bool spoken = false);
+        void ShowResults(string input, bool spoken = false, bool sites = false);
         void Library(Kind kind, string draft = "");
         void OpenApp(Item item,string originalApp);
         Target TakeBrowser();

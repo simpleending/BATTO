@@ -24,6 +24,7 @@ namespace Batto {
         internal string AppName { get { return owner.App; } }
         internal Owner Window { get { return owner as Owner; } }
         internal bool HasPage { get { return page!=null || direct!=null; } }
+        internal bool IsLauncher { get { return owner.Self; } }
         internal bool IsBrowser { get { return owner.Browser; } }
         internal void AllowPalette(IntPtr hwnd) { palette = hwnd; }
         internal void Resume() { palette = IntPtr.Zero; }

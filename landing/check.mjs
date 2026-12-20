@@ -35,7 +35,15 @@ try {
   page.setDefaultTimeout(2500);
   page.on("pageerror", e=>report.errors.push(e.message));
   page.on("console", m=>{ if(m.type()==="error" || m.type()==="warning")report.errors.push(m.text().slice(0,160)); });
-  page.on("requestfailed",r=>report.errors.push("asset failed: "+r.url().slice(0,85)+" "+r.failure()?.errorText));
+  let reloading=false;
+  page.on("requestfailed",r=>{
+    // Reloading the paused reduced-motion demo cancels its in-flight media range.
+    if(reloading && r.url()===HOST+"/launcher.mp4" && r.failure()?.errorText==="net::ERR_ABORTED"){
+      report.cancelledRange=r.headers().range || "video";
+      return;
+    }
+    report.errors.push("asset failed: "+r.url().slice(0,85)+" "+r.failure()?.errorText);
+  });
   await page.addInitScript(()=>{
     window.tests={};
     for(const type of ["largest-contentful-paint","layout-shift"]) {
@@ -76,6 +84,9 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
   const el=s=>page.locator(s);
+  const copy=await el(".copy").textContent();
+  check("spoken launcher and direct launch",copy.includes("open launcher") && copy.includes("launch Chrome") && !/type a name/i.test(copy));
+  check("site choice and confirmation",/open a website.*example\.com.*Yes/i.test(await el("#description").textContent()));
   const film=el("video");
   const button=el(".film button");
   check("single silent film without player or loop",await film.count()===1 && await film.evaluate(v=>v.muted && !v.controls && !v.autoplay && !v.loop && v.paused && v.preload==="none"));
@@ -95,20 +106,22 @@ try {
   await frame();
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.evaluate(()=>history.replaceState(null, "", "/"));
+  reloading=true;
   await page.reload();
+  reloading=false;
   await frame();
   check("no early play",await film.evaluate(v=>v.paused && !v.currentTime));
   await el("#try").click();
   await playing();
   const info=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
   report.playback.push(info);
-  check("media dimensions and duration",info[0]===1440 && info[1]===900 && Math.abs(info[2]-13)<.02);
+  check("media dimensions and duration",info[0]===1440 && info[1]===900 && Math.abs(info[2]-37)<.02);
   await page.evaluate(()=>scrollTo(0,0));
   await page.waitForFunction(()=>document.querySelector("video").paused);
   await el("#try").click();
   await playing();
-  await film.evaluate(v=>{v.currentTime=v.duration-.2;});
-  await page.waitForFunction(()=>document.querySelector("video").ended);
+  await page.waitForFunction(()=>document.querySelector("video").ended,null,{timeout:48000});
+  check("complete playback without error",await film.evaluate(v=>!v.error && v.currentTime>=36.98));
   await page.evaluate(()=>scrollTo(0,0));
   await frame();
   await el("#try").click();

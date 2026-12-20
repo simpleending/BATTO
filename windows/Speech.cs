@@ -101,8 +101,8 @@ namespace Batto {
 
     sealed class Transcript {
         internal readonly string Text;
-        internal readonly bool Clear;
-        internal Transcript(string text, bool clear) { Text = text; Clear = clear; }
+        internal readonly bool Clear, Website;
+        internal Transcript(string text, bool clear, bool website=false) { Text = text; Clear = clear; Website=website; }
     }
 
     static class Speech {
@@ -134,7 +134,25 @@ namespace Batto {
                         grammar.Append(new Choices(commands));
                         if(requests) grammar.Append("please",0,1);
                         engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
+                        if(requests) {
+                            var address = new GrammarBuilder { Culture = info.Culture };
+                            address.Append(new Choices("open","go to","visit"));
+                            address.AppendDictation();
+                            address.Append("dot");
+                            address.Append(new Choices(Catalog.Endings));
+                            engine.LoadGrammar(new Grammar(address) { Name = "address" });
+                        }
                         if (commands.Contains("write on screen")) {
+                            // Give corrections a complete parse beside free-form domain dictation.
+                            // This grammar only proposes a new name and can never produce a clear action.
+                            var names=commands.Where(x=>x.StartsWith("open ",StringComparison.Ordinal))
+                                .Select(x=>x.Substring(5)).ToArray();
+                            var correction=new GrammarBuilder { Culture=info.Culture };
+                            correction.Append(new Choices("open","launch","start"));
+                            correction.Append(new Choices(names));
+                            correction.Append(new Choices("actually","i mean"));
+                            correction.Append(new Choices(names));
+                            engine.LoadGrammar(new Grammar(correction) { Name="correction" });
                             var note = new GrammarBuilder { Culture = info.Culture };
                             note.Append("write on screen");
                             note.AppendDictation();
@@ -142,16 +160,18 @@ namespace Batto {
                         }
                     }
                     var parts = new List<string>();
-                    bool clear = true, error = false;
+                    bool clear = true, website = true, error = false;
                     engine.SpeechRecognized += (s, e) => {
                         parts.Add(e.Result.Text);
-                        // Only the explicit, reversible two-word scroll requests have a
-                        // relaxed threshold. Short directions and app/focus keep the higher one.
                         var q = Catalog.Clean(e.Result.Text);
-                        float threshold = q == "scroll down" || q == "scroll up" ? .70f : .80f;
+                        // Calibrate only explicit multiword navigation from the local grammar.
+                        // Bare names, focus and approval words still require the higher confidence.
+                        float threshold = q == "scroll down" || q == "scroll up" ? .70f :
+                            (q.StartsWith("launch ",StringComparison.Ordinal) || q.StartsWith("go to ",StringComparison.Ordinal)) ? .77f : .80f;
+                        website &= e.Result.Confidence>=.65f && (e.Result.Grammar.Name=="address" || e.Result.Grammar.Name=="local");
                         clear &= e.Result.Confidence >= threshold && e.Result.Grammar.Name == "local";
                     };
-                    engine.SpeechRecognitionRejected += (s, e) => clear = false;
+                    engine.SpeechRecognitionRejected += (s, e) => clear = website = false;
                     engine.RecognizeCompleted += (s, e) => {
                         error = e.Error != null || e.Cancelled || !e.InputStreamEnded;
                         done.Set();
@@ -163,14 +183,14 @@ namespace Batto {
                         return null;
                     }
                     if (error || cancel.IsCancellationRequested || parts.Count == 0) return null;
-                    return new Transcript(string.Join(" ", parts), clear && parts.Count == 1);
+                    return new Transcript(string.Join(" ", parts), clear && parts.Count == 1, website && parts.Count == 1);
                 }
             } catch (Exception) { return null; }
             finally { Monitor.Exit(gate); }
         }
 
-        internal static string[] Commands(Catalog catalog, bool allowNotes=false) {
-            var list = new List<string>(catalog.Commands.Keys) { "cancel", "stop" };
+        internal static string[] Commands(Catalog catalog, bool allowNotes=false, bool launcher=false) {
+            var list = new List<string>(catalog.Commands.Keys.Where(q=>!q.Contains("."))) { "cancel", "stop" };
             list.AddRange(catalog.Gestures.Keys);
             list.AddRange(Voice.Sizes.Keys);
             list.AddRange(Voice.Marks);
@@ -180,6 +200,11 @@ namespace Batto {
                 list.Add("launch " + x.Name);
                 list.Add("start " + x.Name);
                 if (x.Alias != "") list.Add("open " + x.Alias);
+                if (launcher) {
+                    list.Add(x.Name);
+                    if(x.Kind==Kind.Website && x.Name=="YouTube")list.Add("you tube");
+                    if(x.Alias!="") list.Add(x.Alias);
+                }
             }
             foreach(string request in list.Where(q=>q.StartsWith("open ",StringComparison.Ordinal)).ToArray())
                 foreach(string verb in Catalog.OpenVerbs) list.Add(verb+request.Substring(4));

@@ -36,7 +36,7 @@ namespace Batto {
         void OfferApproval(Target current, Item item) {
             ClearApproval();
             if(current!=turn || !current.Valid ||
-                (item.Launchable && !app.Prefs.Catalog.Items.Contains(item))) {
+                (item.Launchable && !app.Prefs.Catalog.CanOpen(item))) {
                 End("Choose a known app and try again."); return;
             }
             if(item.Kind==Kind.ReviewClose && !current.IsBrowser) { End("Open a pull request on GitHub first."); return; }
@@ -54,7 +54,7 @@ namespace Batto {
             string answer=(handsFree ? "Mic on · Say yes or no" : "Hold " + app.Prefs.Keys[2] + " · Say yes or no");
             if (!item.Launchable) answer=offered.Target.BrowserName+" · "+answer;
             if (offered.Registered) answer+=" · Alt + Y";
-            hud.Show(item.Launchable ? "Open " + item.Name + "?" :
+            hud.Show(item.Kind==Kind.Address ? item.Name+"?" : item.Launchable ? "Open " + item.Name + "?" :
                 item.Kind==Kind.ReviewClose ? "Focus the Close pull request button?" :
                 item.Kind==Kind.Scroll ? ("Scroll " + (item.Step>0 ? "down" : "up") +
                 (Math.Abs(item.Step)==1 ? " a little?" : "?")) : item.Name + "?",answer,true);

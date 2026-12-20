@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Batto {
-    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose, Control }
+    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose, Control, Launcher, Sites, Address }
 
     sealed class Item {
         internal readonly Kind Kind;
@@ -17,7 +17,8 @@ namespace Batto {
         internal int Step;
         internal NativeUI.IUIAutomationElement Control;
         internal bool DirectFocus;
-        internal bool Launchable { get { return Kind == Kind.App || Kind == Kind.Website; } }
+        internal bool Launchable { get { return Kind == Kind.App || Kind == Kind.Website || Kind == Kind.Address; } }
+        internal bool OpensPanel { get { return Kind==Kind.Launcher || Kind==Kind.Sites; } }
         internal bool MovesWindow { get { return Kind==Kind.Left || Kind==Kind.Right || Kind==Kind.Restore; } }
         public ImageSource Picture { get; private set; }
         internal string Alias { get; set; }
@@ -126,6 +127,48 @@ namespace Batto {
                       catch (UnauthorizedAccessException) { }
                 }
             }
+            App("Chrome", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                @"Google\Chrome\Application\chrome.exe", "\uE774");
+            var home=new Item(Kind.Launcher,"Open launcher","BATTO","\uE721");
+            var sites=new Item(Kind.Sites,"Open a website","Browse websites","\uE774");
+            foreach(string verb in new[]{"open","show","launch"}) {
+                foreach(string name in new[]{"launcher","the launcher","batto","batto launcher"})
+                    Commands[verb+" "+name]=home;
+                foreach(string name in new[]{"a website","website","websites","a web site"})
+                    Commands[verb+" "+name]=sites;
+            }
+            foreach(var item in Items.Where(i=>i.Kind==Kind.Website && new Uri(i.Path).AbsolutePath=="/")) {
+                string host=new Uri(item.Path).Host.Replace("www.","");
+                string label=Clean(item.Name);
+                string spoken=label=="github" ? "git hub" : label=="youtube" ? "you tube" : label;
+                foreach(var verb in new[]{"open","launch","go to","take me to"}) {
+                    foreach(string name in new[]{label,spoken,host.Replace("."," dot "),spoken+" dot "+host.Split('.')[1]})
+                        Commands[verb+" "+name]=item;
+                    Commands[verb+" "+host]=item;
+                }
+            }
+            foreach(var item in Items.Where(i=>i.Kind==Kind.App && (i.Name=="Chrome" || i.Name=="Edge"))) {
+                string full=item.Name=="Chrome" ? "google chrome" : "microsoft edge";
+                foreach(var verb in new[]{"open","launch","start"}) Commands[verb+" "+full]=item;
+            }
+        }
+
+        // A new host is only a proposal. No paths, credentials, ports, flags or local addresses.
+        internal static readonly string[] Endings={"com","org","net","io","dev","app","ai","edu","gov","co"};
+        internal static Item Address(string input) {
+            var match=Regex.Match(CommandText(input),@"\A(?:open|go to|visit) (?:website )?([a-z][a-z0-9-]{0,16}[a-z0-9]|[a-z])(?: dot |\.)([a-z]{2,3})\z");
+            if(!match.Success || !Endings.Contains(match.Groups[2].Value))return null;
+            string label=match.Groups[1].Value;
+            if(label.Contains("--") || label=="localhost")return null;
+            string host=label+"."+match.Groups[2].Value;
+            return new Item(Kind.Address,host,"Confirm website","\uE774","https://"+host+"/");
+        }
+
+        internal bool CanOpen(Item item) {
+            if(item==null || !item.Launchable)return false;
+            if(item.Kind!=Kind.Address)return Items.Contains(item);
+            var site=Address("open "+item.Name);
+            return site!=null && item.Path==site.Path && item.Name==site.Name;
         }
 
         void App(string name, string root, string file, string icon) {
@@ -156,7 +199,7 @@ namespace Batto {
         internal bool SetAlias(Item item, string value) {
             string alias = Clean(value);
             if (alias.Length != 0 && (!Regex.IsMatch(alias, "^[a-z][a-z0-9]{0,17}$") ||
-                Regex.IsMatch(alias, "^(no|not|or|and|stop|cancel|never|send|submit|pay|buy|password|delete|remove|open|launch|start|search|find|focus|write|dictate|reply|run|undo)$") ||
+                Regex.IsMatch(alias, "^(no|not|or|and|stop|cancel|never|send|submit|pay|buy|password|delete|remove|open|launch|start|search|find|focus|write|dictate|reply|run|undo|launcher|batto|website|websites)$") ||
                 Gestures.ContainsKey(alias) || Commands.ContainsKey(alias) || Items.Any(x => Clean(x.Name) == alias || (x != item && x.Alias == alias)))) return false;
             item.Alias = alias;
             return true;
@@ -183,6 +226,8 @@ namespace Batto {
                 return new List<Item> { new Item(Kind.Answer, answer, "Copy result", "\uE8EF") };
             Item route;
             if (Commands.TryGetValue(query,out route)) return new List<Item> { route };
+            var address=Address(query);
+            if(address!=null)return new List<Item> { address };
             var terms = Regex.Replace(query, @"^(open|launch|start|find|search for|search) ", "")
                 .Split(new[] { " or " }, StringSplitOptions.RemoveEmptyEntries);
             return Items.Select(x => new { Row = x, Score = terms.Min(q => Rank(x, q)) })
