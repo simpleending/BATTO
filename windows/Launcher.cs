@@ -121,7 +121,7 @@ namespace Batto {
             query = Get<TextBox>("Query");
             rows = Get<ListBox>("Results");
             SessionEvents = Win.WTSRegisterSessionNotification(handle, 0);
-            voice = new Voice(this);
+            voice = new Voice(this,view);
             shortcuts = new KeyRegistry(k => Win.RegisterHotKey(handle, k.Id, (uint)(0x4000 | k.Mod), (uint)k.Code),
                 id => Win.UnregisterHotKey(handle,id));
             string startupError;
@@ -359,6 +359,11 @@ namespace Batto {
         void Keys(object sender, KeyEventArgs e) {
             if (recording != 0) { RecordPress(e); return; }
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+            if (ctrl && (e.Key==Key.OemPlus || e.Key==Key.Add || e.Key==Key.OemMinus || e.Key==Key.Subtract || e.Key==Key.D0)) {
+                e.Handled=true;
+                voice.ZoomLauncher(e.Key==Key.D0 ? 0 : e.Key==Key.OemMinus || e.Key==Key.Subtract ? -1 : 1);
+                return;
+            }
             if (e.Key == Key.Escape) {
                 e.Handled = true;
                 if (CancelMicCheck()) return;

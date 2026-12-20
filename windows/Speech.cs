@@ -130,6 +130,12 @@ namespace Batto {
                         var grammar = new GrammarBuilder { Culture = info.Culture };
                         grammar.Append(new Choices(commands));
                         engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
+                        if (commands.Contains("write on screen")) {
+                            var note = new GrammarBuilder { Culture = info.Culture };
+                            note.Append("write on screen");
+                            note.AppendDictation();
+                            engine.LoadGrammar(new Grammar(note) { Name = "note" });
+                        }
                     }
                     var parts = new List<string>();
                     bool clear = true, error = false;
@@ -159,9 +165,12 @@ namespace Batto {
             finally { Monitor.Exit(gate); }
         }
 
-        internal static string[] Commands(Catalog catalog) {
+        internal static string[] Commands(Catalog catalog, bool allowNotes=false) {
             var list = new List<string> { "write this", "focus composer", "focus search", "focus search box", "cancel", "stop" };
             list.AddRange(catalog.Gestures.Keys);
+            list.AddRange(Voice.Sizes.Keys);
+            list.AddRange(Voice.Marks);
+            if (allowNotes) list.Add("write on screen");
             foreach (var x in catalog.Items.Where(i => i.Launchable)) {
                 list.Add("open " + x.Name);
                 list.Add("launch " + x.Name);

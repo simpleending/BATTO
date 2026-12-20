@@ -11,7 +11,7 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
 3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. You need ordinary Windows microphone permission and the US English desktop recognizer. Keyboard control works without them.
-4. Return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. Choose thumbs up or **Alt + Y** to confirm. Thumbs down or **Esc** stops the turn. Try “focus composer” on a page with one visible message box.
+4. Return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. Hold again and say **yes** or **no** to answer the displayed question. Thumbs up or **Alt + Y** also approves. Thumbs down or **Esc** stops the turn. Try “focus composer” on a page with one visible message box.
 
 ![BATTO voice approval in light mode](docs/light.png)
 ![BATTO voice approval in dark mode](docs/dark.png)
@@ -20,6 +20,8 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 | I want to… | What to do |
 | --- | --- |
+| Mark the screen | Point at something and say “circle here”, “point here” or “underline here”. Hold the talk shortcut and say “write on screen hello world” to show a temporary note. **Esc** clears it. |
+| Resize BATTO | Drag the right grip on the pill or lower-right grip on the launcher. Try “make the pill bigger” or “make the launcher smaller”. Double-click the grip to reset. |
 | Use one key | Click the shortcut in Voice, press F8, then save. Shortcuts also accepts Ctrl, Alt or Shift plus one key. |
 | Skip routine prompts | Enable **Auto** for clear scroll and focus commands. Enable **Open by name** as well to open exact known apps and sites by hold or wake phrase. |
 | Use a wake word | Choose **Wake word**, enter a phrase and select **Save and listen**. Try “hello atlas scroll down”. |

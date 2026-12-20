@@ -20,8 +20,9 @@
       </Setter>
     </Style>
   </Window.Resources>
+  <Grid>
   <Border Name="Glass" Margin="9" CornerRadius="32"><Border.Effect><DropShadowEffect ShadowDepth="3" BlurRadius="12" Opacity=".18" Direction="270"/></Border.Effect>
-  <DockPanel Margin="17,0" VerticalAlignment="Center">
+  <DockPanel Margin="17,0,26,0" VerticalAlignment="Center">
     <Border Background="#F6F5EF" CornerRadius="17" Padding="1" Margin="0,0,13,0" VerticalAlignment="Center">
       <Image Name="Crest" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
     </Border>
@@ -41,4 +42,18 @@
       <TextBlock Name="Detail" Margin="0,4,0,0" Foreground="#D1D3CD" TextTrimming="CharacterEllipsis" FontSize="13"/>
     </StackPanel>
   </DockPanel></Border>
+    <Thumb Name="ScaleGrip" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Center"
+           Margin="0,0,9,0" Cursor="SizeWE" Focusable="False" AutomationProperties.Name="Resize pill"
+           ToolTip="Drag to resize the pill · Double-click to reset">
+      <Thumb.Template>
+        <ControlTemplate TargetType="Thumb">
+          <Grid Background="Transparent">
+            <Path Data="M2 1V13 M6 3V11" Stroke="{Binding Foreground, ElementName=Detail}"
+                  StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Opacity=".65" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          </Grid>
+        </ControlTemplate>
+      </Thumb.Template>
+    </Thumb>
+  </Grid>
 </Window>

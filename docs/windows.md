@@ -10,8 +10,26 @@ On x64 Windows, open the standalone **Batto.Windows.exe** or build with `cargo r
 2. In Voice, start with **Test microphone**. Speak normally during the three-second check. It only measures input level and closes the microphone on completion or **Esc**. Turn on **Enable voice**, choose **Push to talk** and optionally enable **Auto**, then choose **Save settings**. BATTO starts with voice and Auto off. Allow desktop microphone access in Windows and use an installed US English desktop recognizer (`MS-1033-80-DESK`). BATTO does not change system permissions.
 3. In a supported tab, hold **Alt + B**. Speak as you press and release within 20 seconds. The local tab lookup runs concurrently with microphone startup. Device startup latency varies. The command button can also be held. Thumbs down or **Esc** cancels pending work.
 4. Try “focus composer”, “focus search”, “scroll down”, “a little more up” or “open Notepad”. To continue the last successful scroll, hold again and say “a little more” within 10 seconds on the same document. “Again” requests a full page. A directionless follow-up needs a previously verified movement.
-5. **Auto** skips approval for clear supported focus and scroll commands. **Open by name** also allows direct launches of exact known app and site names by hold or wake phrase. This extra choice starts off. A correction such as “open Notepad, actually Calculator” still asks. Check the proposed name, then click thumbs up, use **Alt + Y** if offered, or hold the talk shortcut again and say “Yes”. The prompt expires after ten seconds. Use thumbs down or **Esc** to stop. A partial name can show a list with no selection. Choose with ↓ and Enter.
+5. **Auto** skips approval for clear supported focus and scroll commands. **Open by name** also allows direct launches of exact known app and site names by hold or wake phrase. This extra choice starts off. A correction such as “open Notepad, actually Calculator” still asks. Check the proposed name, then click thumbs up, use **Alt + Y** if offered, or hold the talk shortcut again and say “yes” or “no”. The prompt expires after ten seconds. Use thumbs down or **Esc** to stop. A partial name can show a list with no selection. Choose with ↓ and Enter.
 6. Hold **Alt + N** for dictation. Review, edit and copy a draft here. Pasting is up to you. Nothing is sent. Esc goes back, with a confirmation if you edited the draft.
+
+## Answer aloud
+
+App, website, scroll and focus prompts accept **yes** or **confirm** for the displayed action and **no** or **cancel** to dismiss it. In push to talk, hold the shortcut again while answering. While hands-free listening is on, answer directly within ten seconds, including after a wake phrase. “No” keeps the session listening. Say “stop” or use **Esc** to end it. Anyone nearby could answer a live prompt. No pending question means “yes” cannot authorize an action.
+
+## Write on the screen
+
+1. Place the pointer near the area you want to mark before speaking.
+2. Say **circle here**, **underline here** or **point here**. Use the configured wake phrase in wake mode. For a text note, hold the talk shortcut and say **write on screen hello world**. Release to show the words after “write on screen”. Notes are limited to 160 characters and require push to talk.
+3. Use **Esc** or **clear annotations** to remove the mark. One mark is visible at a time. It disappears when the target changes, the next push-to-talk turn starts, or the target expires within 35 seconds of the initial command.
+
+The temporary overlay lets clicks pass through. It stays at screen coordinates when the page scrolls. It can appear in a screen share. BATTO does not capture screen pixels, type the note in an app, save it, or copy it to the clipboard. For editable text use **Alt + N** and review the draft separately.
+
+## Resize the pill or launcher
+
+Drag horizontally using the grip at the pill’s right end or the launcher’s lower-right corner. Double-click a grip to reset it. With the pointer over the window, use **Ctrl + wheel**. The launcher also supports **Ctrl + plus**, **Ctrl + minus** and **Ctrl + 0**.
+
+Try **make the pill bigger**, **make the voice bar smaller**, **make the launcher bigger**, **make the interface smaller**, **reset pill size** or **reset launcher size**. The launcher and settings share a size. Changing it while hidden keeps it hidden. Zoom is limited to available screen space and resets on exit.
 
 ## Voice bar and model
 

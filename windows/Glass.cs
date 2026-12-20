@@ -23,6 +23,11 @@ namespace Batto {
         }
 
         bool? darkBar;
+        internal Brush NoteText { get { return state.Foreground; } }
+        internal Brush NotePaper { get { return SystemParameters.HighContrast ? (Brush)SystemColors.WindowBrush :
+            new SolidColorBrush(darkBar==true ? Color.FromRgb(36,36,38) : Color.FromRgb(249,249,250)); } }
+        internal Brush NoteEdge { get { return SystemParameters.HighContrast ? (Brush)SystemColors.WindowTextBrush :
+            new SolidColorBrush(darkBar==true ? Color.FromRgb(65,65,67) : Color.FromRgb(220,220,222)); } }
         internal void Theme(int choice) {
             bool dark = choice == 2;
             if (choice == 0) {

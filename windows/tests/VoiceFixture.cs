@@ -96,6 +96,15 @@ sealed partial class Private : IVoiceHost {
         try {
             var initial=await Task.Run(()=>Proof());
             voice.Listen();
+            await Say("circle here");
+            Func<bool> visible=()=>Application.Current.Windows.Cast<Window>().Any(w=>w.Title=="BATTO · Annotation" && w.IsVisible);
+            await Until(visible,"screen circle");
+            await Task.Run((Action)SwitchFixtureTab);
+            await Until(()=>!visible(),"annotation removed on tab change");
+            await Task.Run((Action)SwitchFixtureTab);
+            await Task.Delay(500);
+            if(initial!=await Task.Run(()=>Proof()))throw new Exception("Mark edited original page");
+            Console.WriteLine("PASS mark removed on tab change without editing");
             mic.Feed(Verify.Spoken("scroll down"));
             await Until(()=>Label()=="Listening for a command","onset");
             await Task.Run((Action)SwitchFixtureTab);
@@ -133,15 +142,34 @@ sealed partial class Private : IVoiceHost {
                 await CheckPage(phrase=="scroll down"?"blank":phrase=="focus search"?"search":"composer",
                     phrase=="scroll down"||phrase=="focus composer"?1:0);
             }
+            Prefs.Auto=false;
+            foreach (var reply in new[]{"no","yes"}) {
+                foreach (var text in new[]{"focus composer",reply}) {
+                    held=true; next=Verify.Spoken(text);
+                    var prior=mic;
+                    press.Restart();
+                    voice.Start(Prefs.Keys[2].Code,false);
+                    await Until(()=>mic!=prior && mic.Done,"held "+text);
+                    held=false;
+                    await Until(()=>!mic.Live,"released "+text);
+                    if (text=="focus composer") await Until(()=>Label()=="Focus composer?","focus preview");
+                }
+                await Until(()=>!voice.Active,"answered "+reply);
+                if(reply=="no" && Label()!="Canceled.")throw new Exception("Unexpected negative reply status: "+Label());
+                await CheckPage(reply=="yes"?"composer":"search",0);
+            }
+            Prefs.Auto=true;
             Prefs.Mode=ListenMode.Wake;
             voice.Listen();
             await Say("scroll down");
-            await CheckPage("search",0);
+            await CheckPage("composer",0);
             await Say("hello atlas scroll down");
-            await CheckPage("search",1);
+            await CheckPage("composer",1);
             await Say("hello atlas");
             if(!Label().StartsWith("Ready for one"))throw new Exception("Missing wake");
-            await Say("focus composer");
+            await Say("focus search");
+            await CheckPage("search",1);
+            await Say("hello atlas focus composer");
             await CheckPage("composer",1);
             await Say("scroll up");
             await CheckPage("composer",1);
@@ -165,8 +193,14 @@ sealed partial class Private : IVoiceHost {
             Prefs.Auto=false;
             await Say("focus search");
             await CheckPage("composer",0);
-            voice.Confirm();
-            await Task.Delay(500);
+            await Say("no");
+            await Until(()=>Label()=="Always listening","spoken no drops the preview");
+            await CheckPage("composer",0);
+            await Say("focus search");
+            await Until(()=>Label()=="Focus search?","new preview");
+            await Say("yes");
+            await Until(()=>Label()=="Always listening","spoken yes accepts preview");
+            await Task.Delay(250);
             await CheckPage("search",0);
             escape=true;
             await Until(()=>!voice.Active,"Escape");

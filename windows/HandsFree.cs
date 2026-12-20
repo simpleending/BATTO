@@ -24,7 +24,7 @@ namespace Batto {
             if (!hud.Visible) { Stop(); return; }
             mic = app.Recorder((block, size) => {
                 if (size != 640) { badBlock = true; return; }
-                if (!checkingApproval && (turn==null || gate.Speaking || armed || (pending!=null && pending.Item.Launchable)))
+                if (!checkingApproval && (turn==null || gate.Speaking || armed || pending!=null))
                     gate.Feed(block, BeginSegment, speech == null ? null : speech.Audio);
             });
             if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
@@ -43,6 +43,7 @@ namespace Batto {
             if (turn == null) {
                 var owner = app.Foreground();
                 if (owner == null || owner.Self) return null;
+                pointer=System.Windows.Forms.Cursor.Position;
                 turn = new Target(owner);
             }
             if (!turn.Valid || (armed && elapsed.ElapsedMilliseconds > limit)) return null;
@@ -96,6 +97,7 @@ namespace Batto {
                 hud.Show("Ready for one command", "Mic on   ·   Same window   ·   6 seconds");
                 return;
             }
+            if (ScreenCommand(current,phrase)) return;
             var item = app.Prefs.Catalog.Exact(phrase);
             if (item == null) { End(""); return; }
             Route(current, item, item.Launchable ? Wake != "" && app.Prefs.AutoOpen : Listening.MayAuto(item, phrase, Wake == ""));

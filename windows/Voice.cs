@@ -22,7 +22,9 @@ namespace Batto {
         bool dictation;
         internal bool Active { get { return turn != null || handsFree; } }
 
-        internal Voice(IVoiceHost parent) {
+        internal Voice(IVoiceHost parent, Window launcher=null) {
+            pillSize=new WindowScale(hud.View,true);
+            if (launcher!=null) launcherSize=new WindowScale(launcher,false);
             app = parent;
             RefreshTheme();
             hud.Cancel = () => Stop();
@@ -38,6 +40,7 @@ namespace Batto {
         }
 
         internal void Stop(string message = "", bool keepDirection = false) {
+            ClearMark();
             handsFree = armed = afterWake = false;
             wakeBinding = null;
             gate.Clear(false);
@@ -71,11 +74,12 @@ namespace Batto {
         }
 
         void Tick() {
+            if (annotated!=null && (!annotated.Valid || app.Down(27))) ClearMark();
             if (lastScroll != null && (sinceScroll.ElapsedMilliseconds > 10000 || !lastScroll.Valid)) Forget();
             if (!Active) {
                 if (elapsed.ElapsedMilliseconds > limit) {
                     hud.Hide();
-                    if (lastScroll == null) tick.Stop();
+                    if (lastScroll == null && annotated==null) tick.Stop();
                 }
                 return;
             }
@@ -100,7 +104,7 @@ namespace Batto {
         internal async void Start(int heldKey, bool draft, string keyboardAction = null) {
             if (handsFree) Stop();
             if (pending!=null) {
-                if (!draft && keyboardAction==null && pending.Item.Launchable) HoldApproval(heldKey);
+                if (!draft && keyboardAction==null) HoldApproval(heldKey);
                 return;
             }
             if (Active) return;
@@ -117,6 +121,7 @@ namespace Batto {
                 if (saved != null) saved.Dispose();
                 Stop("Esc unavailable. Check your shortcuts."); return;
             }
+            pointer=System.Windows.Forms.Cursor.Position;
             var current = turn = saved ?? new Target(owner);
             if (keyboardOnly) {
                 Phase(3200);
@@ -129,7 +134,7 @@ namespace Batto {
             }
             hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
             if (!Held() || !current.Valid || !hud.Visible) { Stop("Hold to speak."); return; }
-            speech = new SpeechTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog), current.Cancellation,
+            speech = new SpeechTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog,true), current.Cancellation,
                 current.Pin, saved == null ? null : Task.FromResult(true));
             mic = app.Recorder((block, size) => speech.Audio.Write(block, 0, size));
             if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
@@ -166,9 +171,10 @@ namespace Batto {
                 Stop("Try again or type a command."); return;
             }
             var phrase=result.Text.Trim();
+            if (!dictation && ScreenCommand(current,result.Clear ? Catalog.Clean(phrase) : "",phrase)) return;
             var intent=dictation ? null : SpokenIntents.Resolve(app.Prefs.Catalog,result);
             if (!dictation && intent.Decision==SpokenDecision.Cancelled) { Stop("Listening stopped."); return; }
-            if (!dictation && intent.Decision==SpokenDecision.ConfirmationWord) { Stop("No app is waiting for confirmation."); return; }
+            if (!dictation && intent.Decision==SpokenDecision.ConfirmationWord) { Stop("Nothing is waiting for confirmation."); return; }
             if (!dictation && intent.Decision==SpokenDecision.Candidate &&
                 (!intent.Item.Launchable || result.Clear || intent.Corrected)) {
                 Route(current,intent.Item,intent.AllowAuto || (intent.Item.Launchable && app.Prefs.AutoOpen && result.Clear && !intent.Corrected)); return;

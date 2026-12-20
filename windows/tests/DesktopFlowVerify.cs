@@ -115,10 +115,19 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         await Until(()=>recording.Done,"ambient "+phrase);
     }
 
+    internal static void Drag(Window window,double delta) {
+        var grip=(System.Windows.Controls.Primitives.Thumb)window.FindName("ScaleGrip");
+        grip.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(delta,0) {
+            RoutedEvent=System.Windows.Controls.Primitives.Thumb.DragDeltaEvent
+        });
+    }
+    Window Mark() { return Application.Current.Windows.Cast<Window>().SingleOrDefault(w=>w.Title=="BATTO · Annotation" && w.IsVisible); }
     async Task Run() {
         Prefs=new Preferences("unused-fixture-profile"){Voice=true,Auto=true};
         Active=true;
-        voice=new Voice(this);
+        var panel=Overlay.Load("Launcher");
+        new System.Windows.Interop.WindowInteropHelper(panel).EnsureHandle();
+        voice=new Voice(this,panel);
         try {
             Check(!voice.Active && recording==null,"native startup leaves microphone closed");
             voice.Confirm();
@@ -205,6 +214,43 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             await Say("open notepad");
             await Until(()=>Label()=="Open Notepad?","ambient proposal");
             Check(launches.Count==4,"ambient speech still asks before opening");
+            await Say("no");
+            await Until(()=>Label()=="Always listening","ambient no");
+            var bar=Application.Current.Windows.Cast<Window>().Single(w=>w.Title=="BATTO · Voice" && w.IsVisible);
+            double width=bar.Width;
+            await Say("make the pill bigger");
+            await Until(()=>bar.Width>width,"voice resize");
+            Check(!bar.IsActive && bar.Width>width,"larger bar stays inactive");
+            await Say("reset pill size");
+            await Until(()=>bar.Width==width,"restore size");
+            Drag(bar,35);
+            Check(bar.Width>width && !bar.IsActive,"pill grip enlarges without activation");
+            Drag(bar,-25);
+            Check(bar.Width<width*1.14,"pill grip shrinks");
+            double initial=panel.Width;
+            await Say("make the launcher smaller");
+            await Until(()=>panel.Width<initial,"voice launcher resize");
+            Check(!panel.IsVisible,"voice scale does not summon a hidden launcher");
+            await Say("reset launcher size");
+            await Until(()=>panel.Width==initial,"launcher default size");
+            await Say("circle here");
+            await Until(()=>Mark()!=null,"voice circle");
+            Check(!Mark().ShowActivated && !Mark().IsActive,"annotation never takes focus");
+            await Say("clear annotations");
+            await Until(()=>Mark()==null,"clear annotation");
+            voice.Stop();
+            await Hold("write on screen hello world");
+            await Until(()=>Mark()!=null,"voice note");
+            var card=(Border)Mark().Content;
+            Check(card.BorderThickness==new Thickness(1),"note has an even hairline on every edge");
+            var note=(TextBlock)card.Child;
+            Check(!recording.Live && !Mark().IsActive,"visible note after releasing the microphone");
+            Check(note.Text.TrimEnd('.').Equals("hello world",StringComparison.OrdinalIgnoreCase),"only dictated words appear on the screen");
+            int style=Win.GetWindowLong(new System.Windows.Interop.WindowInteropHelper(Mark()).Handle,-20);
+            Check((style & 0x08000020)==0x08000020,"nonactivating click-through window styles");
+            Active=false;
+            await Until(()=>Mark()==null,"annotation cleared on target loss");
+            Active=true;
         } finally { voice.Stop(); }
         Check(!recording.Live && !voice.Active,"Stop retires the ambient microphone and ticket");
         Check(!LocalModels.AvailableAttributes(FileAttributes.Offline) &&
@@ -224,7 +270,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             if(desk==IntPtr.Zero) throw new Win32Exception();
             try {
                 using(var child=Private.StartPrivate(typeof(DesktopFlowVerify).Assembly.Location,name,name)) {
-                    if(!child.WaitForExit(85000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
+                    if(!child.WaitForExit(125000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
                     string log=Path.Combine(root,name+".log");
                     if(File.Exists(log)) Console.WriteLine(File.ReadAllText(log));
                     string status=Path.Combine(root,name+".status");
@@ -273,6 +319,11 @@ namespace Batto {
             try {
                 launcher.view.Show();
                 await Task.Delay(180);
+                var initialWidth=launcher.view.Width;
+                DesktopFlowVerify.Drag(launcher.view,-85);
+                Require(launcher.view.Width<initialWidth,"launcher grip scales the real panel");
+                launcher.voice.ZoomLauncher(0);
+                Require(launcher.view.Width==initialWidth,"launcher zoom resets");
                 launcher.Settings();
                 long clock=0;
                 Probe probe=null;

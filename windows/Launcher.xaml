@@ -120,6 +120,7 @@
       <Setter Property="Margin" Value="0,0,0,6"/><Setter Property="Padding" Value="8,9"/>
     </Style>
   </Window.Resources>
+  <Grid>
   <Border CornerRadius="23" BorderBrush="#DAD8D3" BorderThickness="1" Background="#FDFCF9" Margin="12">
     <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity=".14"/></Border.Effect>
     <DockPanel>
@@ -261,7 +262,9 @@
                   </ComboBox>
                   <TextBlock Text="Voice bar" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TextBlock Name="NeedleStatus" Style="{StaticResource Small}" Margin="6,0,6,9"/>
+                <TextBlock Style="{StaticResource Small}" Margin="6,0,6,10" Text="Drag the right grip to resize, or say “make the pill bigger” or “make the launcher smaller”. Double-click the grip to reset."/>
+                  <TextBlock Style="{StaticResource Small}" Margin="6,0,6,12" Text="Point, then say “circle here”. Hold to say “write on screen hello”. Esc clears the mark."/>
+                  <TextBlock Name="NeedleStatus" Style="{StaticResource Small}" Margin="6,0,6,9"/>
                 <Border Background="#F6F4EF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="4,3,4,6">
                   <StackPanel>
                     <DockPanel>
@@ -345,4 +348,18 @@
       </Grid>
     </DockPanel>
   </Border>
+    <Thumb Name="ScaleGrip" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+           Margin="0,0,16,16" Cursor="SizeWE" Focusable="False" AutomationProperties.Name="Resize launcher"
+           ToolTip="Drag to resize the launcher · Double-click to reset">
+      <Thumb.Template>
+        <ControlTemplate TargetType="Thumb">
+          <Grid Background="Transparent">
+            <Path Data="M1 12L12 1 M7 12L12 7" Stroke="#706E69"
+                  StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Opacity=".65" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          </Grid>
+        </ControlTemplate>
+      </Thumb.Template>
+    </Thumb>
+  </Grid>
 </Window>

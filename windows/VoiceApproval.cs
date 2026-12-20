@@ -50,11 +50,9 @@ namespace Batto {
 
         void ShowApproval(Approval offered) {
             var item=offered.Item;
-            var answer=offered.Registered ? "Alt + Y" : "Thumbs up";
-            if(item.Launchable)
-                answer=(handsFree ? "Mic on · Say Yes or Confirm · " : "Hold " + app.Prefs.Keys[2] + " to say Yes · ") + answer;
-            else
-                answer=(handsFree ? "Mic on · " : "") + offered.Target.BrowserName + " · " + answer;
+            string answer=(handsFree ? "Mic on · Say yes or no" : "Hold " + app.Prefs.Keys[2] + " · Say yes or no");
+            if (!item.Launchable) answer=offered.Target.BrowserName+" · "+answer;
+            if (offered.Registered) answer+=" · Alt + Y";
             hud.Show(item.Launchable ? "Open " + item.Name + "?" :
                 item.Kind==Kind.Scroll ? ("Scroll " + (item.Step>0 ? "down" : "up") +
                 (Math.Abs(item.Step)==1 ? " a little?" : "?")) : item.Name + "?",answer,true);
@@ -84,7 +82,7 @@ namespace Batto {
         }
 
         LiveSpeech BeginApprovalAudio(Approval offered) {
-            if(!CurrentApproval(offered) || !offered.Item.Launchable || checkingApproval) return null;
+            if(!CurrentApproval(offered) || checkingApproval) return null;
             speech=new SpeechTurn(ApprovalWords,offered.Target.Cancellation,offered.Target.Pin,System.Threading.Tasks.Task.FromResult(true));
             approvalCapture=true;
             return speech.Audio;
@@ -98,7 +96,7 @@ namespace Batto {
             if(audio==null) return;
             mic=app.Recorder((block,size)=>audio.Write(block,0,size));
             if(!mic.Start()) { Stop("Check microphone access in Windows."); return; }
-            hud.Show("Confirm " + pending.Item.Name,"Say Yes or Confirm. Release to finish.");
+            hud.Show(pending.Item.Name + "?", "Mic on · Say yes or no, then release.");
         }
 
         void ApprovalResult(Approval offered, Transcript result) {
@@ -106,9 +104,9 @@ namespace Batto {
             checkingApproval=false;
             string words=result==null ? "" : Catalog.Clean(result.Text);
             if(words=="stop") { Stop("Listening stopped."); return; }
-            if(words=="no" || words=="cancel") { End("Open canceled."); return; }
             if(result!=null && result.Clear && (words=="yes" || words=="confirm")) { AcceptApproval(offered); return; }
-            End("No clear confirmation. Name the app again.");
+            // A short “no” can yield an empty transcript. Any non-affirmative reply retires the prompt.
+            End("Canceled.");
         }
     }
 }
