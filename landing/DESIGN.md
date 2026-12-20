@@ -16,7 +16,7 @@ The first direction connects breath, the Japanese instrument and BATTO’s lette
 
 Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b82e1e. Use the supplied cut vector wordmark as display type. Segoe UI carries text and Consolas carries commands. Align the heading, actions, example and voice setup to one margin. Twelve columns at wide sizes, a single reading order on phones. Keep the title broad, the illustration clear of letters, controls at least 44 pixels tall and the demo in document flow. Use clear keyboard focus and tap or keyboard pause. Disable decorative motion when the user requests reduced motion.
 
-    crest + platform                                      demo   setup
+    crest + platform                                           GitHub
     BATTO                                        bamboo / disc
     voice and Auto                               wind
     local setup      try it
@@ -31,4 +31,23 @@ The native window uses the same ink, warm surface and burnt orange, rounded edge
 
 Read-only Awwwards MCP 1.23.0 search and detail results for [Sakazuki](https://www.awwwards.com/sites/sakazuki), [PP Neue Montreal](https://www.awwwards.com/sites/pp-neue-montreal), [Fauna Robotics](https://www.awwwards.com/sites/fauna-robotics) and [Monet 100](https://www.awwwards.com/sites/monet-100) informed the limited palette, display lettering, use of icons and single illustration. These are design interpretations of public metadata. The artwork was generated for BATTO and encoded locally as a transparent WebP. No reference code or site screenshots are included.
 
-The film is served from the same origin as the page. No audio, analytics, remote embeds or cloud services. The old visual studies stay in their original folders.
+The film, poster and fonts require no third-party embeds. The site serves local media on Vercel and uses installed fonts.
+
+## About, Docs, Terms and Privacy
+
+The four reading pages use the same static HTML and CSS as the home page. People deciding whether to try BATTO need to see how listening, approval and local storage work. Someone using the launcher should be able to find the exact shortcut with the microphone off.
+
+Of the three concepts above, the breath through bamboo carries best from the landing page into a manual. The instrument gives way to fine, tapering ink lines crossing the sun. Its position changes between chapters. Keep the pages still while reading. The active page carries a vermilion dot. A short underline moves into place on hover and keyboard focus. Reduced motion keeps the change instant.
+
+The masthead pairs a fluid, tightly tracked Segoe UI title with the wind print. Below a hairline, the first four columns hold a chapter index and the remaining eight hold the text. On phones, put navigation on a separate row, move the index above the text and keep the print alongside the page title. Commands use the existing monospace stack. Keep key labels distinct from links.
+
+    crest + BATTO          About   Docs   Terms   Privacy       GitHub
+    page title                                      wind across sun
+    short introduction
+    -----------------------------------------------------------------
+    in this guide          heading and instructions
+                           short command examples or reading text
+    -----------------------------------------------------------------
+    BATTO                  four destinations             Windows x64
+
+The limited palettes in the saved Awwwards references above informed the two ink colors. The print and page layouts are original. Keep the GitHub header button alone on the home page. No additional motion library or page script is needed for reading.

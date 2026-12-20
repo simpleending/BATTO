@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://trybatto.vercel.app/sitemap.xml

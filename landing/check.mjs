@@ -17,7 +17,7 @@ const media=["launcher.jpg","launcher.mp4"];
 const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
 const report = {seal, bytes:data.slice(0,6).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
-const allowed = ["/", "/README.md", ...[...assets.slice(0,6),...media].map(a=>"/"+a)];
+const allowed = ["/", "/README.md", "/about", "/docs", "/terms", "/privacy", "/wind.svg", ...[...assets.slice(0,6),...media].map(a=>"/"+a)];
 function check(name, ok){ report.checks.push({name,ok}); if(!ok)report.errors.push(name); }
 let browser;
 const server=preview(4289);
@@ -91,6 +91,7 @@ try {
   const film=el("video");
   const button=el(".film button");
   check("single silent film without player or loop",await film.count()===1 && await film.evaluate(v=>v.muted && !v.controls && !v.autoplay && !v.loop && v.paused && v.preload==="none"));
+  check("separate video control",await button.getAttribute("aria-controls")==="demo" && await button.locator("video").count()===0);
   await page.keyboard.press("Tab");
   check("skip focus first",await page.evaluate(()=>document.activeElement.classList.contains("skip")));
   await page.keyboard.press("Tab");
@@ -135,8 +136,55 @@ try {
   await button.click();
   await playing();
   check("manual replay",await film.evaluate(v=>v.currentTime<2));
-  check("public guide",await el(".readme").getAttribute("href")==="https://github.com/simpleending/batto#readme");
+  check("public guide",await el(".readme").getAttribute("href")==="/docs");
   check("release archive",await el(".actions a.primary").getAttribute("href")==="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip");
+  const guides=["about","docs","terms","privacy"];
+  const paths=guides.map(s=>"/"+s);
+  check("footer links",JSON.stringify(await page.locator("footer nav a").evaluateAll(links=>links.map(a=>a.pathname)))===JSON.stringify(paths));
+  const reader=await context.newPage();
+  reader.on("pageerror",e=>report.errors.push(e.message));
+  reader.on("console",m=>{if(m.type()==="error")report.errors.push(m.text().slice(0,160));});
+  report.pages=[];
+  for(const path of paths) {
+    const response=await reader.goto(HOST+path);
+    check(path+" served",response.status()===200);
+    check(path+" structure",await reader.evaluate(path=>{
+      const one=q=>document.querySelectorAll(q).length===1;
+      return one("h1") && one("main") && one("header a[aria-current=page]") &&
+        document.querySelector("header a[aria-current=page]").pathname===path &&
+        document.querySelector("link[rel=canonical]").href==="https://trybatto.vercel.app"+path &&
+        document.querySelector("header .repo-link").href==="https://github.com/simpleending/batto" &&
+        [...document.querySelectorAll("a[href^='#']")].every(a=>document.getElementById(a.hash.slice(1)));
+    },path));
+    check(path+" metadata",await reader.evaluate(()=>document.title.includes(document.querySelector("h1").textContent)
+      && document.querySelector('meta[name="description"]').content.length>55
+      && document.querySelector('meta[property="og:image"]').content.startsWith("https://trybatto.vercel.app/")
+      && document.documentElement.lang==="en" && !!document.querySelector('link[rel="icon"]')));
+    if(path==="/docs")check("docs latest Windows release",
+      await reader.locator(".opening .primary").getAttribute("href")===await el(".actions .primary").getAttribute("href"));
+    for(const width of [1440,1024,768,390,320]) {
+      await reader.setViewportSize({width,height:width<600?844:900});
+      const ok=await reader.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+        [...document.querySelectorAll("a:not(.skip)")].every(a=>a.getBoundingClientRect().right<=innerWidth+1) &&
+        [...document.images].every(i=>i.naturalWidth>0));
+      check(path+" frame "+width,ok);
+      if([1440,390,320].includes(width))await reader.screenshot({path:dir+tag+path.replace("/","-")+"-"+width+".png",fullPage:true});
+    }
+    const topic=reader.locator(".index a").first();
+    await topic.hover();
+    check(path+" topic feedback",await topic.evaluate(a=>getComputedStyle(a, "::before").width==="6px"));
+    await reader.keyboard.press("Tab");
+    check(path+" skip",await reader.evaluate(()=>document.activeElement.classList.contains("skip")));
+    await reader.keyboard.press("Enter");
+    check(path+" skip target",reader.url().endsWith("#main"));
+    if(process.env.BATTO_AXE) {
+      await reader.evaluate(readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"));
+      const violations=await reader.evaluate(async()=> (await window.axe.run()).violations.map(v=>[v.id,v.impact,v.nodes.map(n=>n.target)]));
+      report.pages.push({path,violations});
+      check(path+" accessibility",!violations.some(v=>["critical","serious"].includes(v[1])));
+    }
+  }
+  await reader.close();
   await context.close();
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block"});
   await mobile.route("**/*",route=> new URL(route.request().url()).origin===HOST ? route.continue():route.abort());
@@ -155,13 +203,20 @@ try {
   check("touch film link",mobile.url().endsWith("#example") && await mobile.locator("video").count()===1);
 
   await mobile.waitForFunction(()=>document.querySelector("video").currentTime>0);
-  await mobile.locator("video").tap();
+  await mobile.locator(".film button").tap();
   check("tap pauses the film",await mobile.evaluate(()=>document.querySelector("video").paused && !document.querySelector("video").controls));
   await mobile.close();
   const plain=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844},serviceWorkers:"block"});
   await plain.route("**/*",route=>new URL(route.request().url()).origin===HOST ? route.continue():route.abort());
   await plain.goto(HOST+"/");
   check("HTML fallback",await plain.locator("video[poster]:not([controls])").count()===1 && await plain.locator("#description").count()===1);
+  await plain.locator("footer a[href='/docs']").click();
+  await plain.locator(".index a[href='#approval']").click();
+  check("docs section links without JavaScript",plain.url()===HOST+"/docs#approval");
+  await plain.locator("header nav a[href='/privacy']").click();
+  check("privacy from docs without JavaScript",plain.url()===HOST+"/privacy");
+  await plain.locator("header .signature").click();
+  check("return home without JavaScript",plain.url()===HOST+"/");
   await plain.close();
 } catch(e) { report.errors.push(String(e).slice(0,400)); }
 finally {

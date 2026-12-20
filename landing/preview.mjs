@@ -9,18 +9,23 @@ for (const [path, type] of [
   ["index.html", "text/html"], ["style.css", "text/css"], ["example.js", "text/javascript"],
   ["crest.svg", "image/svg+xml"], ["wordmark.svg", "image/svg+xml"], ["shakuhachi.webp", "image/webp"],
   ["launcher.jpg","image/jpeg"], ["launcher.mp4","video/mp4"],
+  ["wind.svg","image/svg+xml"], ["404.html","text/html"],
+  ["robots.txt","text/plain"], ["sitemap.xml","application/xml"],
   ["../README.md", "text/plain"]
 ]) {
   const key = path === "../README.md" ? "/README.md" : "/" + path;
   pages.set(key, { type, data: readFileSync(new URL(path, import.meta.url)) });
 }
 pages.set("/", pages.get("/index.html"));
+for(const name of ["about","docs","terms","privacy"]) {
+  pages.set("/"+name, {type:"text/html",data:readFileSync(new URL(name+".html",import.meta.url))});
+}
 
 export function preview(port = 4278) {
   const server = createServer((request, response) => {
     const page = request.headers.host === host + ":" + port ? pages.get(request.url) : undefined;
     if (!page || !["GET", "HEAD"].includes(request.method)) {
-      response.writeHead(404).end();
+      response.writeHead(404, {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}).end(request.method==="GET" ? pages.get("/404.html").data : undefined);
       return;
     }
     let data=page.data, status=200;

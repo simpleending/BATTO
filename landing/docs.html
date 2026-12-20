@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <link rel="canonical" href="https://trybatto.vercel.app/docs">
+  <title>Docs · BATTO for Windows</title>
+  <meta name="description" content="Install BATTO on Windows, turn on voice control, set a wake phrase and learn the shortcuts for apps, websites, scrolling and dictation.">
+  <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
+  <link rel="icon" type="image/svg+xml" href="/crest.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="guide docs" id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="frame mast">
+    <a href="/" class="signature" aria-label="BATTO home">
+      <img src="/crest.svg" width="40" height="40" alt="">
+      <img src="/wordmark.svg" width="88" height="19" alt="BATTO">
+    </a>
+    <nav aria-label="Pages">
+        <a href="/about">About</a>
+        <a href="/docs" aria-current="page">Docs</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+    <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
+      <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
+      GitHub
+    </a>
+  </header>
+  <main class="frame" id="main">
+    <div class="opening">
+      <div>
+        <h1>Docs</h1>
+        <p class="lead">Start with one command. Then choose when BATTO listens and what it can do without asking.</p>
+        <div class="get-app">
+          <a class="primary" href="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip">Download for Windows</a>
+          <span>Unsigned ZIP · x64</span>
+        </div>
+      </div>
+      <div class="wind" aria-hidden="true"></div>
+    </div>
+    <div class="reading">
+      <nav class="index" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#start">Get started</a>
+        <a href="#listening">Listening modes</a>
+        <a href="#commands">What to say</a>
+        <a href="#approval">Auto and approval</a>
+        <a href="#keyboard">Keyboard and dictation</a>
+        <a href="#help">Troubleshooting</a>
+      </nav>
+      <div class="chapters">
+        <section id="start">
+          <h2>Get started</h2>
+          <p>You’ll need Windows x64. For voice, install the US English desktop speech recognizer and allow desktop apps to use the microphone in Windows settings.</p>
+          <ol>
+          <li>Download the ZIP above. Compare the ZIP’s SHA-256 with the checksum on the <a href="https://github.com/simpleending/batto/releases/latest">release page</a>.</li>
+          <li>Extract the whole ZIP and open <code>Batto.Windows.exe</code>. Keep the model folders next to the app. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to bring up the launcher.</li>
+          <li>Open <strong>Settings → Voice</strong>. Select <strong>Test microphone</strong>, speak for three seconds, then turn on <strong>Enable voice</strong>.</li>
+          <li>Choose <strong>Push to talk</strong> and select <strong>Save settings</strong>. Hold <kbd>Alt</kbd> + <kbd>B</kbd>, say <q>open launcher</q> and release. Press <kbd>Esc</kbd> to hide the panel.</li>
+          </ol>
+          <p>Prefer the keyboard? Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to use the launcher without enabling voice.</p>
+        </section>
+        <section id="listening">
+          <h2>Listening modes</h2>
+          <dl>
+          <dt>Push to talk</dt><dd>Hold <kbd>Alt</kbd> + <kbd>B</kbd> while you speak. Release to finish one request.</dd>
+          <dt>Wake word</dt><dd>Choose one to three English words. Try <q>hello atlas, scroll down</q>. You can also say the phrase alone, wait for the bar to say it’s ready, then start one command within six seconds.</dd>
+          <dt>Always listening</dt><dd>Speak a command, pause briefly, then wait for the bar to show it’s listening again. Hiding or minimizing the launcher keeps the session running.</dd>
+          </dl>
+          <h3>Go hands-free</h3>
+          <p>Always listening can pick up voices around you. With Auto on, a nearby voice could open a known app or site immediately. Try this in a private space.</p>
+          <p>In <strong>Settings → Voice</strong>, select <strong>Always listening</strong>, turn on <strong>Auto</strong> and choose <strong>Save and listen</strong>. Say <q>open launcher</q>, then <q>GitHub</q>. The voice bar stays visible while the microphone is on.</p>
+          <p>Toggle the session with <kbd>Alt</kbd> + <kbd>L</kbd> or the tray menu. Press <kbd>Esc</kbd> to stop listening.</p>
+        </section>
+        <section id="commands">
+          <h2>What to say</h2>
+          <p>Keep the window you want to control in front. Try these requests one at a time.</p>
+          <dl class="examples">
+          <dt>“Launch Chrome”</dt><dd>Open an installed app.</dd>
+          <dt>“Open GitHub”</dt><dd>Follow with “open pull requests” for the list.</dd>
+          <dt>“Open the Python subreddit”</dt><dd>Go straight to a community. Try “open subreddit spelled R U S T” for a tricky name.</dd>
+          <dt>“Open example dot com slash about”</dt><dd>Review a specific page. Paste a full HTTPS link for exact capitalization.</dd>
+          <dt>“Search the web for red pandas”</dt><dd>Review a Google search before opening it.</dd>
+          <dt>“Scroll down”</dt><dd>Follow with “a little more” within ten seconds on the same page.</dd>
+          <dt>“Focus search”</dt><dd>Place the cursor in a search box. Try “focus composer” for a reply field.</dd>
+          </dl>
+        </section>
+        <section id="approval">
+          <h2>Auto and approval</h2>
+          <p>Auto also handles clear scroll and focus requests without a prompt. New web addresses still need your approval. Read the full destination before answering.</p>
+          <p>Say <q>yes</q> or use thumbs up to proceed. Say <q>no</q> to dismiss and stay in hands-free mode. In push to talk, hold the shortcut again to answer. Prompts expire after ten seconds. Changing tabs cancels a pending request.</p>
+          <p>Thumbs down, <kbd>Esc</kbd> or <strong>Stop</strong> in the tray ends listening.</p>
+        </section>
+        <section id="keyboard">
+          <h2>Keyboard and dictation</h2>
+          <p>Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> and type an app, a link, <code>r/askscience</code> or a calculation. Use the arrow keys to select a result and <kbd>Enter</kbd> to run it. Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to edit an alias.</p>
+          <p>Hold <kbd>Alt</kbd> + <kbd>N</kbd> to dictate a draft. Review the text, copy it and paste it yourself. BATTO never sends the message.</p>
+          <p>To change a shortcut, open <strong>Settings → Shortcuts</strong>, choose an action, press one key or a two-key combination and save.</p>
+        </section>
+        <section id="help">
+          <h2>Troubleshooting</h2>
+          <h3>The microphone is off after restarting</h3><p>BATTO starts with the microphone off every time. Check the input level in Voice settings, then start a session. A screen lock or interrupted audio can stop listening.</p>
+          <h3>BATTO heard the wrong name</h3><p>Say <q>no</q>, spell the name or paste the exact link in the launcher. If focusing a field fails, check that the intended tab is in front and only one matching field is visible.</p>
+          <p><a href="https://github.com/simpleending/batto/blob/main/docs/windows.md">Full Windows guide</a> · <a href="https://github.com/simpleending/batto/blob/main/docs/models.md">Local models</a> · <a href="/privacy">Privacy controls</a></p>
+        </section>
+        <a class="link" href="#top">Back to top ↑</a>
+      </div>
+    </div>
+  </main>
+  <footer class="frame">
+    <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
+    <nav aria-label="Footer">
+        <a href="/about">About</a>
+        <a href="/docs" aria-current="page">Docs</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+    <span>Windows x64 · Open source</span>
+  </footer>
+</body>
+</html>

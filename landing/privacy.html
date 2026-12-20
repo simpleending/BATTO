@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <link rel="canonical" href="https://trybatto.vercel.app/privacy">
+  <title>Privacy · BATTO for Windows</title>
+  <meta name="description" content="Learn when BATTO uses the microphone, what the Windows app stores, how to clear copy history and what happens when you open a website.">
+  <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
+  <link rel="icon" type="image/svg+xml" href="/crest.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="guide privacy" id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="frame mast">
+    <a href="/" class="signature" aria-label="BATTO home">
+      <img src="/crest.svg" width="40" height="40" alt="">
+      <img src="/wordmark.svg" width="88" height="19" alt="BATTO">
+    </a>
+    <nav aria-label="Pages">
+        <a href="/about">About</a>
+        <a href="/docs">Docs</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+      </nav>
+    <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
+      <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
+      GitHub
+    </a>
+  </header>
+  <main class="frame" id="main">
+    <div class="opening">
+      <div>
+        <h1>Privacy</h1>
+        <p class="lead">BATTO recognizes speech on your PC. You control when the microphone opens and when a request leaves your computer.</p>
+        <p class="date">Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+      </div>
+      <div class="wind" aria-hidden="true"></div>
+    </div>
+    <div class="reading">
+      <nav class="index" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#microphone">Microphone and speech</a>
+        <a href="#window">The active window</a>
+        <a href="#storage">Settings and snippets</a>
+        <a href="#clipboard">Drafts and clipboard</a>
+        <a href="#web">Websites and searches</a>
+        <a href="#site">This website</a>
+      </nav>
+      <div class="chapters">
+        <section id="microphone">
+          <h2>Microphone and speech</h2>
+          <p>The Windows app starts with the microphone off. Push to talk captures audio during a hold. Wake word and Always listening keep the microphone open until you stop the session, even if you minimize the launcher. A visible voice bar shows when the microphone is on.</p>
+          <p>In hands-free modes, BATTO keeps a short rolling audio buffer in memory. It uses the installed US English Windows recognizer locally. BATTO does not save audio recordings or a log of background transcripts.</p>
+          <p>A wake phrase cannot identify who spoke. Nearby voices can trigger commands or answer a prompt. Use <kbd>Esc</kbd>, thumbs down or <strong>Stop</strong> in the tray to turn off listening.</p>
+        </section>
+        <section id="window">
+          <h2>The active window</h2>
+          <p>To scroll a page or focus a field, BATTO checks the active window and, in supported browsers, the selected tab. Windows UI Automation supplies details such as control labels and focus state.</p>
+          <p>The optional Potion helper can compare your request with short labels from the window or launcher. The Needle helper can suggest a navigation action. Both run locally. Labels can include private text. The matching process uses no screenshots and excludes password fields.</p>
+          <p><a href="https://github.com/simpleending/batto/blob/main/docs/models.md">How the local models work</a></p>
+        </section>
+        <section id="storage">
+          <h2>Settings and snippets</h2>
+          <p>BATTO saves preferences, including your wake phrase, shortcuts, aliases and snippets, in <code>%LOCALAPPDATA%\BATTO\desktop.v1</code>. Windows protects this file for your user account. Other software running under the same account may still be able to read it.</p>
+          <p>To remove a snippet, delete it in BATTO. To reset all saved preferences and snippets, quit BATTO first, then remove that file. Save anything you need before doing so.</p>
+        </section>
+        <section id="clipboard">
+          <h2>Drafts and clipboard</h2>
+          <p>Dictation produces a draft for you to review. Copying puts plain text on the Windows clipboard, where other apps may read it. BATTO does not watch what you copy in other apps.</p>
+          <p>Copy history starts off. If enabled, it keeps up to ten texts copied through BATTO in memory. Entries expire from the list after 15 minutes. In <strong>Settings → Privacy</strong>, select <strong>Clear copy history</strong> or turn history off and save. Quitting BATTO also clears the list.</p>
+          <p>Clearing BATTO’s list leaves the Windows clipboard unchanged. Keep passwords and private links out of drafts and snippets.</p>
+        </section>
+        <section id="web">
+          <h2>Websites and searches</h2>
+          <p>Filtering the launcher and checking a typed address happen locally. Opening a site passes the address to your browser. Your browser and the destination can record the visit. With Auto on, a known site can open immediately.</p>
+          <p>When you say <q>search the web for</q> and approve the displayed search, your browser sends the query to Google. Review <a href="https://policies.google.com/privacy">Google’s privacy policy</a> for details.</p>
+        </section>
+        <section id="site">
+          <h2>This website</h2>
+          <p>This site has no account form, advertising scripts or analytics tags. The demo is a video. It cannot turn on your microphone or operate your computer.</p>
+          <p>Vercel serves these pages and may process request data such as your IP address, the requested path and browser information. GitHub handles repository visits, downloads and issue reports. Read the <a href="https://vercel.com/legal/privacy-notice">Vercel privacy notice</a> and <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</p>
+          <p>For general questions, use the <a href="https://github.com/simpleending/batto/issues">public issue tracker</a>. Leave out personal information, recordings, private URLs and clipboard contents.</p>
+        </section>
+        <a class="link" href="#top">Back to top ↑</a>
+      </div>
+    </div>
+  </main>
+  <footer class="frame">
+    <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
+    <nav aria-label="Footer">
+        <a href="/about">About</a>
+        <a href="/docs">Docs</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+      </nav>
+    <span>Windows x64 · Open source</span>
+  </footer>
+</body>
+</html>

@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/">
+  <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
   <title>BATTO · Hands-free control for Windows</title>
   <meta name="description" content="Open apps, scroll pages and focus search by voice on Windows. Choose hands-free control with Auto, or use the keyboard. Speech stays on your PC.">
   <link rel="icon" type="image/svg+xml" href="./crest.svg">
@@ -46,7 +47,7 @@
     <section class="film" id="example" aria-labelledby="example-title">
       <h2 class="visually-hidden" id="example-title">Hands-free control in action</h2>
       <p id="description" class="visually-hidden">“Open launcher” brings up BATTO. “Launch Chrome” opens the browser. “Open a website” shows sites to choose by voice. “GitHub” opens the site, then “open pull requests” goes to the pull request list. “Open Reddit” goes to reddit.com. “Open the Codex subreddit” opens r/codex. On an illustrated page, “scroll down”, “a little more” and “focus search” move the page and place the cursor. BATTO asks before opening example.com. “Yes” approves it. “Stop” turns off the microphone.</p>
-      <video width="1440" height="900" playsinline muted preload="none" poster="./launcher.jpg"
+      <video id="demo" width="1440" height="900" playsinline muted preload="none" poster="./launcher.jpg"
         aria-labelledby="example-title" aria-describedby="description" disablepictureinpicture>
         <source src="./launcher.mp4" type="video/mp4">
         <a href="./launcher.mp4">Watch the hands-free demo</a>
@@ -57,7 +58,7 @@
       <div class="explain">
         <h2 id="repo-title">Go hands-free</h2>
         <p>Windows x64 · US English speech</p>
-        <a class="link readme" href="https://github.com/simpleending/batto#readme">Read the guide on GitHub</a>
+        <a class="link readme" href="/docs">Read the docs</a>
       </div>
       <div>
         <p>Unzip BATTO and open Batto.Windows.exe. In <strong>Settings → Voice</strong>, test your microphone and enable voice. Choose <strong>Always listening</strong> and <strong>Auto</strong>, then <strong>Save and listen</strong>.</p>
@@ -66,7 +67,13 @@
     </section>
   </main>
   <footer class="frame">
-    <img width="79" height="17" src="./wordmark.svg" alt="BATTO">
+    <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
+    <nav aria-label="Footer">
+        <a href="/about">About</a>
+        <a href="/docs">Docs</a>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
     <span>Windows x64 · Open source</span>
   </footer>
 </body>

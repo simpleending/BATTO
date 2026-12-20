@@ -22,8 +22,8 @@ function toggle() {
 const toggleFilm = document.createElement("button");
 toggleFilm.type = "button";
 toggleFilm.setAttribute("aria-describedby", "description");
-film.replaceWith(toggleFilm);
-toggleFilm.append(film);
+film.after(toggleFilm);
+toggleFilm.setAttribute("aria-controls", film.id);
 function label() {
   toggleFilm.setAttribute("aria-label", (film.ended ? "Replay" : film.paused ? "Play" : "Pause") + " the hands-free demo");
 }
