@@ -38,6 +38,35 @@ class Verify {
     }
 
     static void Run(bool speech) {
+        var guideCommands = Speech.Commands(new Catalog());
+        foreach(var command in new[]{"show numbers","show grid","focus two","what can i say here","go back","next match","scroll to top","practice commands"})
+            Check(guideCommands.Contains(command),"missing command: "+command);
+        var second=Guided.Parse("focus the second reply under Alex");
+        Check(second.Role==50004 && second.Verb=="focus" && second.Scope=="alex" && second.Index==2,"scope plus ordinal");
+        Check(Guided.Parse("open the Python subreddit")==null && Guided.Parse("open chrome")==null,"preserve destination routes");
+        Check(Guided.Parse("no, the one under Alex").Scope=="alex","spoken correction");
+        Check(Guided.Parse("show the second one").Reference && Guided.Parse("show the second one").Index==2,"ordinal hint");
+        Check(Guided.Parse("switch to the GitHub tab").Label=="github","tab name");
+        Check(Guided.Parse("find installation on this page").Label=="installation","find phrase");
+        Check(Guided.Parse("open three in a new tab").Index==3,"open numbered link");
+        Check(Guided.Parse("focus the reply or send")==null && Guided.Parse("don't focus reply")==null,"refuse disjunction and negation");
+        Check(Guided.Parse("scroll sidebar down").Verb=="pane" && Guided.Parse("scroll down a little")==null,"preserve fast route");
+        Check(!Hit.Safe("Password") && !Hit.Safe("Enter PIN") && !Hit.Safe("Send") && Hit.Safe("Reply"),"sensitive exclusion");
+        Check(Hit.Matches("Reply box","reply") && !Hit.Matches("Replying","reply"),"whole words");
+        Check(Personal.Steps("scroll down then focus reply").Length==2,"local routine");
+        foreach(var badStep in new[]{"scroll down then send","open github then focus two","scroll up then scroll up then scroll down then show links","scroll up then open one","scroll down then focus it"})
+            Check(Personal.Steps(badStep)==null,"unsafe workflow "+badStep);
+        const string profile="chrome | word | russ | Rust\n* | site | docs | https://docs.rs/releases/search?query={q}\n* | routine | browse | scroll down then show links";
+        Check(Personal.Valid(profile) && Personal.Valid("chrome | scroll | size | small"),"profile options");
+        Check(Personal.Words(profile,"chrome","find russ")=="find Rust" && Personal.Words(profile,"notepad","russ")=="russ","app isolation");
+        foreach(var bad in new[]{"https://{q}.org/test","http://example.org/q={q}","https://example.org/?a={q}&b={q}","file://a/{q}","https://example.org@elsewhere.net/x={q}"})
+            Check(Personal.Quick(bad,"one")==null,"template host rejected "+bad);
+        Check(Personal.Quick("https://example.org/?q={q}","one & two").Path=="https://example.org/?q=one%20%26%20two","fixed host and URL encoding");
+        Check(Personal.Revise("I just wanted to say that I really agree.","make it shorter")=="I agree.","shorter preview");
+        Check(Personal.Draft("Thursday actually Friday comma thanks full stop")=="Friday, thanks.","spoken corrections");
+        Check(Personal.Revise("I will review this afternoon.","make that tomorrow morning")=="I will review tomorrow morning.","contextual correction");
+        Check(Personal.Revise("Use Russ","spell it r u s t")=="Use rust","spell without executing");
+        Check(!SoundGate.Short("open example dot") && !SoundGate.Short("scroll down and") && SoundGate.Short("scroll down"),"short endpoint eligibility");
         foreach (string name in new[] { "Launcher", "Overlay" }) {
             var window = Overlay.Load(name);
             var crest = window.FindName("Crest") as System.Windows.Controls.Image;
@@ -250,6 +279,14 @@ class Verify {
             p.Snippets.Add("test", "harmless text");
             p.Auto = true;
             Check(p.Save() && !Preferences.Load(path).Auto, "voice off gates auto");
+            p.Profile=profile;
+            Check(p.Save() && Preferences.Load(path).Profile==profile,"encrypted profile round trip");
+            p.Profile="";
+            Check(p.Save() && Preferences.Load(path).Profile=="","explicit profile deletion");
+            p.ScrollBy=2;p.PreferredBrowser=1;p.PreviewTargets=true;
+            Check(p.Save() && Preferences.Load(path).ScrollBy==2 && Preferences.Load(path).PreferredBrowser==1 &&
+                Preferences.Load(path).PreviewTargets,"guidance preferences round trip");
+            p.ScrollBy=p.PreferredBrowser=0;p.PreviewTargets=false;
             p.Voice = true;
             p.Catalog.SetAlias(p.Catalog.Items.First(x => x.Name == "Notepad"), "np");
             Check(p.Save(), "save");
@@ -338,7 +375,7 @@ class Verify {
             var pair=sample.Split('|');
             var recognized=Speech.Decode(Spoken(pair[0]),Speech.Commands(c),CancellationToken.None);
             var web=recognized==null || !recognized.Website ? null : Catalog.Address(recognized.Text,true);
-            Check(web!=null && web.Path=="https://"+pair[1] && c.CanOpen(web),"spoken web route "+sample);
+            Check(web!=null && web.Path=="https://"+pair[1] && c.CanOpen(web),"spoken web route "+sample+" recognized "+(recognized==null?"nothing":recognized.Text+" web="+recognized.Website));
         }
         foreach(var phrase in new[]{"open launcher","open the launcher","open a website","open git hub","go to youtube"})
             Check(ListenSample(phrase,"",c)==phrase,"spoken destination "+phrase);
@@ -357,6 +394,23 @@ class Verify {
         }
         Check(!failed, "recognized known commands");
         var commands = Speech.Commands(c);
+        foreach (bool withdrawn in new[]{false,true}) {
+            var gate = new SoundGate();
+            var stream = new LiveSpeech(commands,CancellationToken.None);
+            var tone = Enumerable.Repeat((byte)12,640).ToArray();
+            var silence = new byte[640];
+            for(int i=0;i<2;i++) gate.Feed(tone,()=>stream,stream);
+            stream.Hypothesis("scroll","",true);
+            for(int i=0;i<11;i++) gate.Feed(silence,()=>stream,stream);
+            Check(!gate.Finished,"keep brief hesitation inside one turn");
+            if(withdrawn) stream.Hypothesis("scroll down in","",true);
+            gate.Feed(silence,()=>stream,stream);
+            Check(gate.Finished!=withdrawn,"240 ms requires a current short command hypothesis");
+            while(!gate.Finished && gate.SilenceMs<420) gate.Feed(silence,()=>stream,stream);
+            Check(gate.Finished && gate.SilenceMs==(withdrawn?420:240),"short and normal speech boundaries");
+            stream.Abort();
+            Check(stream.Completed.Wait(3000) && stream.Completed.Result==null,"hypothesis cannot act");
+        }
         using (var cancelled = new CancellationTokenSource()) {
             var live = new LiveSpeech(commands, cancelled.Token);
             var sample = Spoken("scroll down");
@@ -406,6 +460,52 @@ class Verify {
         Console.WriteLine("{0} assertions passed including synthesized speech", total);
     }
     [STAThread] static int Main(string[] args) {
+        if(args.SequenceEqual(new[]{"samples"})) {
+            string samples=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"generated");
+            Directory.CreateDirectory(samples);
+            var requests=new[]{"scroll down","scroll up","show numbers","show grid","focus two","focus search",
+                "what can I say here","scroll down a little","open the python subreddit","open example dot com",
+                "hey batto","hey batto scroll down","hey batto open launcher","hey batto focus search",
+                "hello atlas","hello atlas scroll down","hello atlas focus search","hello atlas open launcher",
+                "I will review this afternoon","Please check the second figure","Thursday actually Friday",
+                "this is an ordinary conversation","send it","scroll down no scroll up","stop","focus the second reply under Alex"};
+            File.WriteAllLines(Path.Combine(samples,"samples.txt"),requests);
+            var catalog=new Catalog();
+            foreach(var phrase in requests) {
+                byte[] pcm=Spoken(phrase);
+                File.WriteAllBytes(Path.Combine(samples,Array.IndexOf(requests,phrase)+".pcm"),pcm);
+                string wake=phrase.StartsWith("hey batto") ? "hey batto" : phrase.StartsWith("hello atlas") ? "hello atlas" : "";
+                var grammar=Listening.Grammar(Speech.Commands(catalog),wake);
+                var result=Speech.DecodeStream(new MemoryStream(pcm),grammar,CancellationToken.None,8000,wake);
+                Console.WriteLine("Synthesized "+phrase+" -> "+(result==null ? "no match" : result.Text+" clear="+result.Clear+" guided="+result.Guided));
+                if(Array.IndexOf(requests,phrase)<10 || phrase=="stop" || phrase.Contains("no scroll")) {
+                    var stage=new Stopwatch();
+                    var gate=new SoundGate();
+                    var block=new byte[640];
+                    LiveSpeech live=null;
+                    string partial="";
+                    stage.Start();
+                    for(int offset=0;offset<pcm.Length+19200 && !gate.Finished;offset+=640) {
+                        int wait=offset/32-(int)stage.ElapsedMilliseconds;
+                        if(wait>0)Thread.Sleep(wait);
+                        Array.Clear(block,0,block.Length);
+                        if(offset<pcm.Length)Buffer.BlockCopy(pcm,offset,block,0,Math.Min(block.Length,pcm.Length-offset));
+                        gate.Feed(block,()=>live=new LiveSpeech(grammar,CancellationToken.None),live);
+                        if(live!=null && gate.SilenceMs==240)partial=live.Partial;
+                    }
+                    Check(live!=null && gate.Finished,"endpoint");
+                    stage.Restart();
+                    var final=live.Finish().Result;
+                    Console.WriteLine("End "+phrase+" silence="+gate.SilenceMs+" final="+stage.ElapsedMilliseconds+"ms "+(final==null?"ignored":final.Text)+" partial="+partial);
+                    if(phrase=="scroll down no scroll up")Check(final==null || !final.Clear,"reversal abstains");
+                    if(phrase=="scroll down" || phrase=="scroll up" || phrase=="focus two" || phrase=="show numbers")
+                        Check(Listening.Match(final,"")==phrase,"clear short command after silence: "+phrase);
+                    if(phrase.StartsWith("open ") || phrase.Contains("no scroll"))
+                        Check(gate.SilenceMs==420,"full window for longer requests");
+                }
+            }
+            return 0;
+        }
         try { Run(args.SequenceEqual(new[] { "speech" })); return 0; }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }

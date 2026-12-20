@@ -61,7 +61,7 @@ try {
   await page.goto(HOST+"/");
   const frame=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   const save=async name=>await page.screenshot({path:dir+tag+"-"+name+".png",fullPage:true,animations:"disabled"});
-  for(const [width,height] of [[1440,900],[1920,1080],[1280,800],[1024,768],[1009,720],[930,740],[768,1024],[737,970],[736,970],[640,900],[430,932],[390,844],[375,812],[361,780],[352,744],[320,640]]){
+  for(const [width,height] of [[1440,900],[1920,1080],[1280,720],[1024,768],[1009,720],[930,740],[768,1024],[737,970],[736,970],[640,900],[430,932],[390,844],[375,812],[361,780],[352,744],[320,640]]){
     await page.setViewportSize({width,height});
     await frame();
     const result=await page.evaluate(()=>{
@@ -73,6 +73,8 @@ try {
     });
     report.sizes.push(result);
     check("frame "+width,result.overflow===0 && !result.small.length && result.assets);
+    if(width===1280 || width===390 || width===320)
+      check("first command above fold "+width,await page.locator(".first").evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
     if([1440,1280,390,320].includes(width))await save(String(width));
   }
   if (process.env.BATTO_AXE) {
@@ -102,6 +104,11 @@ try {
   check("single keyboard-accessible GitHub header link",await el("header a").count()===1 &&
     await el("header a").evaluate(a=>a===document.activeElement && a.href==="https://github.com/simpleending/batto" &&
       a.textContent.trim()==="GitHub" && !!a.querySelector('svg[aria-hidden="true"] path')));
+  const version=readFileSync(new URL("../Cargo.toml",import.meta.url),"utf8").match(/^version = "([^"]+)"/m)[1];
+  await page.keyboard.press("Tab");
+  check("latest release above wordmark",await el(".release").evaluate((a,v)=>
+    a===document.activeElement && a.href==="https://github.com/simpleending/batto/releases/latest" &&
+    a.textContent.startsWith("v"+v+" ") && a.getBoundingClientRect().bottom<=document.querySelector("#name").getBoundingClientRect().top,version));
   await page.evaluate(()=>document.querySelector("#example").scrollIntoView());
   await frame();
   check("motion preference holds poster", await film.evaluate(v=>v.paused && v.currentTime===0));

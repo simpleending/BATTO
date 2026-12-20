@@ -8,6 +8,8 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 ## Start in a minute
 
+In [v0.3.0](https://github.com/simpleending/batto/releases/tag/v0.3.0), open **Settings → Voice → Practice commands** for a short, offline walkthrough. [Guided control](docs/guided-control.md) covers numbered choices, the grid, corrections, drafts and site shortcuts.
+
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
 3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. We recommend the default **Windows Speech** recognizer with **Potion** for matching control names. You need ordinary Windows microphone permission and the US English desktop recognizer. Keyboard control works without them.
@@ -35,7 +37,7 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 | Skip routine prompts | Enable **Auto** once for clear scroll, focus, window positioning and named app or site requests. Corrections and model suggestions still ask. |
 | Use a wake word | Choose **Wake word**, enter a phrase and select **Save and listen**. Try “hello atlas scroll down”. |
 | Listen continuously | Choose **Always listening** and start explicitly. With Auto enabled, nearby voices can open known apps and sites. Ambient single-word directions and window moves still ask. |
-| Dictate | Hold **Alt + N**. Edit and copy the draft. You choose where to paste it. |
+| Dictate | Hold **Alt + N**. Review, shorten, undo or copy. Only a verified classic Windows text field offers an explicit Insert button. |
 | Navigate by keyboard | **Alt + J** focuses the composer, **Alt + K** focuses search and **Alt + Page Up / Down** scrolls. |
 | Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. The translucent glass uses a local light field and leaves the desktop visible around the rounded corners. |
 

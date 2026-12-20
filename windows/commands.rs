@@ -1,6 +1,78 @@
 //! Compile whole utterances to fixed catalog entries, never to user-supplied URLs.
 use std::collections::BTreeMap;
 
+// Speech seeds only. Free-form labels, ordinals and scopes resolve against the live window.
+pub fn guided() -> String {
+    let mut words: Vec<String> = [
+        "show numbers",
+        "show all numbers",
+        "show grid",
+        "show links",
+        "show headings",
+        "show reply boxes",
+        "show inputs",
+        "show buttons",
+        "show results",
+        "more numbers",
+        "clear numbers",
+        "hide numbers",
+        "show the second one",
+        "the second one",
+        "point there",
+        "that one",
+        "focus it",
+        "open it",
+        "read this area",
+        "next heading",
+        "next match",
+        "previous match",
+        "find on page",
+        "go back",
+        "go forward",
+        "zoom in",
+        "zoom out",
+        "reset zoom",
+        "next tab",
+        "previous tab",
+        "show tabs",
+        "scroll to top",
+        "scroll to bottom",
+        "scroll back",
+        "scroll down half a page",
+        "scroll up half a page",
+        "scroll sidebar down",
+        "scroll sidebar up",
+        "again",
+        "what can i say",
+        "what can i say here",
+        "practice commands",
+        "only this app",
+        "all apps again",
+        "rewrite this",
+        "make it shorter",
+        "undo that change",
+        "spell it",
+        "remember that spelling",
+        "show timings",
+        "voice preferences",
+        "circle it",
+        "mark that",
+        "what does this do",
+        "review my pull requests",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    for n in [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    ] {
+        for verb in ["show", "focus", "open", "number", "monitor", "grid"] {
+            words.push(format!("{verb} {n}"));
+        }
+    }
+    words.join("\n")
+}
+
 pub fn command_table() -> String {
     let mut routes = BTreeMap::new();
     let mut add = |phrase: String, item: &'static str| {

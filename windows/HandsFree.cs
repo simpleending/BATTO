@@ -38,6 +38,11 @@ namespace Batto {
             if (!hud.Visible) { Stop(); return; }
             mic = app.Recorder((block, size) => {
                 if (size != 640) { badBlock = true; return; }
+                if(interruptible && turn!=null && pending==null) {
+                    // New speech interrupts uncommitted work without queuing a second action.
+                    interruption.Feed(block,()=>{turn.Interrupt();return null;},null);
+                    return;
+                }
                 if (!checkingApproval && (turn==null || gate.Speaking || armed || pending!=null))
                     gate.Feed(block, BeginSegment, speech == null ? null : speech.Audio);
             });
@@ -57,6 +62,7 @@ namespace Batto {
             if (pending!=null) return BeginApprovalAudio(pending);
             if (turn == null) {
                 var owner = app.Foreground();
+                if(owner!=null && !Allowed(owner,null))return null;
                 if (owner == null || (owner.Self && (panel==null || !panel.IsVisible ||
                     owner.Hwnd!=new System.Windows.Interop.WindowInteropHelper(panel).Handle))) return null;
                 pointer=System.Windows.Forms.Cursor.Position;
@@ -92,6 +98,8 @@ namespace Batto {
 
         async void FinishSegment() {
             var current = turn;
+            endpoint=gate.SilenceMs;
+            completionClock.Restart();
             if (approvalCapture) {
                 gate.Clear(false);
                 hud.Show("Checking confirmation.","Mic on");
@@ -118,6 +126,7 @@ namespace Batto {
             phrase=Catalog.CommandText(phrase);
             if (!current.IsLauncher && ScreenCommand(current,phrase)) return;
             var item = app.Prefs.Catalog.Exact(phrase);
+            if(item!=null && item.Kind==Kind.Scroll)item=ScrollSize(item,phrase,current.AppName);
             if(current.IsLauncher) {
                 if(item==null) item=app.Prefs.Catalog.Exact("open "+phrase);
                 if(item!=null && !item.Launchable && !item.OpensPanel) item=null;
@@ -127,6 +136,11 @@ namespace Batto {
         }
 
         void End(string message, bool keepDirection = false) {
+            interruptible=false;interruption.Clear(false);
+            if(completionClock.IsRunning) {
+                timing=(endpoint==0 ? "Release" : "Quiet "+endpoint+" ms")+" → result "+completionClock.ElapsedMilliseconds+" ms";
+                completionClock.Stop();
+            }
             if (!handsFree) { Stop(message, keepDirection); return; }
             if (speech != null) speech.Audio.Abort();
             speech = null;

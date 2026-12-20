@@ -260,7 +260,7 @@ namespace Batto {
             voice.PaletteChanged();
             var original = Owner.Current();
             Target bound = null;
-            if (original != null && !original.Self && (original.Browser || Intent.Available)) {
+            if (original != null && !original.Self) {
                 int generation = opening;
                 // Opening our own palette deliberately blurs the page. Capture
                 // Windows tab identities for this path before changing focus.
@@ -297,6 +297,7 @@ namespace Batto {
             int token = w.ToInt32();
             if (token == 10) { voice.Stop(); return IntPtr.Zero; }
             if (voice.ConfirmHotkey(token,l.ToInt64())) return IntPtr.Zero;
+            if (voice.HintKey(token,l.ToInt64())) return IntPtr.Zero;
             int action = shortcuts.Resolve(token,l.ToInt64());
             if (action!=0) CancelMicCheck();
             if (recording != 0) {
@@ -361,6 +362,18 @@ namespace Batto {
         Item Selected { get { return rows.SelectedItem as Item; } }
         void Refresh() {
             var result = Prefs.Catalog.Search(query.Text);
+            if(category=="All" || category=="Actions") {
+                var typed=Catalog.Clean(query.Text);
+                foreach(string example in new[]{"Practice commands","What can I say here","Show numbers","Show grid","Show reply boxes",
+                    "Show tabs","Go back","Go forward","Next tab","Previous tab","Scroll to top","Scroll to bottom","Scroll back",
+                    "Find on page","Next match","Show timings","Voice preferences","Only this app","All apps again"}) {
+                    if(typed=="" || (example.IndexOf(typed,StringComparison.OrdinalIgnoreCase)>=0 && !example.Equals(typed,StringComparison.OrdinalIgnoreCase)))
+                        result.Add(new Item(Kind.Control,example,"Voice action · Enter","\uE721"));
+                }
+            }
+            if((category=="All" || category=="Actions") && (Guided.Parse(query.Text)!=null || Voice.PersonalRequest(query.Text)) &&
+                Prefs.Catalog.Exact(query.Text)==null)
+                result.Insert(0,new Item(Kind.Control,query.Text,"Voice action · Enter","\uE721"));
             if (category == "Apps") result.RemoveAll(x => x.Kind != Kind.App);
             if (category == "Websites") result.RemoveAll(x => x.Kind != Kind.Website && x.Kind != Kind.Address);
             if (category == "Actions") result.RemoveAll(x => x.Launchable);
@@ -423,6 +436,7 @@ namespace Batto {
             switch (item.Kind) {
                 case Kind.Launcher: case Kind.Sites: ShowResults("",false,item.Kind==Kind.Sites); break;
                 case Kind.Address: voice.Start(0,false,query.Text); break;
+                case Kind.Control: voice.Start(0,false,item.Name); break;
                 case Kind.Scroll: case Kind.SearchField: case Kind.Focus: case Kind.ReviewClose:
                     if (browserTurn == null) Status(item.Kind == Kind.ReviewClose ? "Open a GitHub pull request in Chrome or Edge first." : "Press " + item.Hint + " in the target window.");
                     else voice.Start(0, false, Catalog.Clean(item.Name));
@@ -450,7 +464,7 @@ namespace Batto {
         }
 
         public void OpenApp(Item item,string originalApp) {
-            var start=Destination(Prefs.Catalog,item,originalApp);
+            var start=Destination(Prefs.Catalog,item,Preferred(originalApp));
             if (start==null) { voice.Stop("Install a supported browser to open a site."); return; }
             try {
                 using (Process.Start(start)) { }
@@ -458,6 +472,9 @@ namespace Batto {
             } catch (Exception) { voice.Stop("App unavailable. Check its installation."); }
         }
 
+        internal string Preferred(string app) {
+            return Prefs.PreferredBrowser==1 ? "chrome" : Prefs.PreferredBrowser==2 ? "msedge" : app;
+        }
         void EditAlias() { if (Selected != null && Prefs.Catalog.Items.Contains(Selected)) Settings(Selected); }
         public void Settings(Item selected = null) {
             voice.Stop();
@@ -471,6 +488,9 @@ namespace Batto {
             Get<CheckBox>("EnableVoice").IsChecked = Prefs.Voice;
             Get<CheckBox>("EnableAuto").IsChecked = Prefs.Auto;
             Get<ComboBox>("BarTheme").SelectedIndex = Prefs.Theme;
+            Get<ComboBox>("PreferredBrowser").SelectedIndex=Prefs.PreferredBrowser;
+            Get<ComboBox>("ScrollBy").SelectedIndex=Prefs.ScrollBy;
+            Get<CheckBox>("PreviewTargets").IsChecked=Prefs.PreviewTargets;
             Get<ScrollViewer>("VoicePanel").ScrollToTop();
             Get<CheckBox>("EnableClips").IsChecked = Prefs.History;
             var list = Get<ListBox>("AliasItem");
@@ -502,6 +522,11 @@ namespace Batto {
             Prefs.Auto = Prefs.Voice && Get<CheckBox>("EnableAuto").IsChecked == true;
             Prefs.History = Get<CheckBox>("EnableClips").IsChecked == true;
             byte oldTheme = Prefs.Theme;
+            byte oldBrowser=Prefs.PreferredBrowser,oldScroll=Prefs.ScrollBy;
+            bool oldPreview=Prefs.PreviewTargets;
+            Prefs.PreferredBrowser=(byte)Get<ComboBox>("PreferredBrowser").SelectedIndex;
+            Prefs.ScrollBy=(byte)Get<ComboBox>("ScrollBy").SelectedIndex;
+            Prefs.PreviewTargets=Get<CheckBox>("PreviewTargets").IsChecked==true;
             Prefs.Theme = (byte)Get<ComboBox>("BarTheme").SelectedIndex;
             var previousKeys = Prefs.Keys;
             Prefs.Keys = draftKeys.Copy();
@@ -509,6 +534,7 @@ namespace Batto {
             if (!shortcuts.Apply(Prefs,true,out error)) {
                 Prefs.Keys = previousKeys;
                 Prefs.Theme = oldTheme;
+                Prefs.PreferredBrowser=oldBrowser;Prefs.ScrollBy=oldScroll;Prefs.PreviewTargets=oldPreview;
                 Prefs.Mode = oldMode; Prefs.Wake = oldWake;
                 Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
                 Status(error); return;

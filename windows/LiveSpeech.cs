@@ -13,6 +13,14 @@ namespace Batto {
         bool sealedInput, aborted;
         internal bool Failed { get { lock (buffer) return aborted; } }
         internal Task<Transcript> Completed { get { return result; } }
+        internal volatile string Partial = "";
+        internal volatile bool ShortCommand;
+        internal void Hypothesis(string text,string wake,bool local) {
+            var words=Catalog.Clean(text);
+            if(wake!="") words=words.StartsWith(wake+" ",StringComparison.Ordinal) ? words.Substring(wake.Length+1) : "";
+            Partial=text;
+            ShortCommand=local && SoundGate.ShortStem(words);
+        }
         internal LiveSpeech(string[] grammar, CancellationToken cancel,string wake="") {
             result = Task.Run(() => {
                 using (cancel.Register(Abort)) {

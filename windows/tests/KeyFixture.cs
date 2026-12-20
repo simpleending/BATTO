@@ -72,8 +72,22 @@ namespace Batto {
                 app.Tap("ResetKeys");
                 app.Tap("Save");
                 Require(!Preferences.Load(path).Keys.Custom && !app.voice.Active,"restore defaults");
+                app.Library(Kind.Practice);
+                foreach(var q in new[]{"scroll down","show the second one","no, the one under Alex","stop"})app.ReviewCommand(q);
+                Require(app.practiceStep==4 && app.body.IsReadOnly,"offline practice is interactive and read-only");
+                app.Library(Kind.Draft,"I really agree.");
+                app.ReviewCommand("make it shorter");
+                Require(app.body.Text=="I agree.","draft shortened in preview");
+                app.ReviewCommand("undo that change");
+                Require(app.body.Text=="I really agree." && !app.dirty,"draft undo restores text");
+                app.Library(Kind.Profile);
+                app.body.Text="chrome | word | russ | Rust";
+                app.SaveText();
+                Require(app.Prefs.Profile==app.body.Text && !app.dirty,"scoped word saved in private profile");
+                app.Library(Kind.Draft,"Keep this.");
+                Require(app.Get<Button>("InsertDraft").Visibility==Visibility.Collapsed,"unbound draft never inserts");
             } finally {
-                app.view.Close();
+                app.dirty=false;app.view.Close();
                 if(File.Exists(path))File.Delete(path);
             }
         }

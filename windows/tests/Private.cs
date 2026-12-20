@@ -222,10 +222,97 @@ sealed partial class Private : IWindowScope {
                 throw new Exception("Returned tab reactivated a stale turn");
             Console.WriteLine("PASS tab departure and return, original "+initial+" peer "+peer);
         }
+        using(var tab=new Target(this)) {
+            if(!await Task.Run(()=>tab.Pin()))throw new Exception("Missing tab binding");
+            var tabs=await Task.Run(()=>tab.Locate(Guided.Parse("show tabs")));
+            if(tabs==null || tabs.Count!=2)throw new Exception("Browser tabs were not identified");
+            var other=await Task.Run(()=>tabs.Single(x=>((IUIAutomationSelectionItemPattern)x.Node.GetCurrentPattern(10010)).CurrentIsSelected==0));
+            if(!await Task.Run(()=>tab.SwitchTab(other)))throw new Exception("Verified tab selection failed");
+            await Task.Delay(300);
+            if(tab.Valid || await Task.Run(()=>tab.Focus(true)))throw new Exception("Old target survived deliberate selection");
+            await Task.Run((Action)SwitchFixtureTab);
+            await Task.Delay(400);
+            Console.WriteLine("PASS explicit selection ends old binding");
+        }
+    }
+    async Task GuideCommand(string phrase) {
+        var timer=Stopwatch.StartNew();
+        voice.Start(0,false,phrase);
+        await Until(()=>!voice.Busy,phrase);
+        Console.WriteLine(phrase+" in "+timer.ElapsedMilliseconds+"ms · "+Label()+" · "+await Task.Run(()=>Proof()));
+    }
+    async Task Guides() {
+        await Task.Run((Action)Page.Prepare);
+        for(int n=0;n<15;n++){if(await Task.Run(()=>Proof())!="unavailable")break;await Task.Delay(120);}
+        Prefs=new Preferences("unused"){Voice=true,Auto=true};
+        voice=new Voice(this);
+        try {
+            using(var t=new Target(this)) {
+                if(!await Task.Run(()=>t.Pin()) || t.HasEditor)throw new Exception("Busy document binding");
+                foreach(string q in new[]{"show inputs","show reply boxes","show reply under alex","show links","show numbers","show headings"}) {
+                    var hits=await Task.Run(()=>t.Locate(Guided.Parse(q)));
+                    Console.WriteLine(q+" matches "+(hits==null?-1:hits.Count));
+                    if(hits==null || hits.Any(h=>h.Label=="Send" || h.Label=="Password") ||
+                      (q=="show reply boxes" && hits.Count!=2) || (q=="show inputs" && hits.Count<257) ||
+                      (q=="show reply under alex" && hits.Count!=1) || (q=="show links" && hits.Count!=2))
+                        throw new Exception("Bad guided candidates "+q);
+                }
+            }
+            await GuideCommand("show reply boxes");
+            if(!(await Task.Run(()=>Proof())).StartsWith("proof-blank-"))throw new Exception("Focus stolen");
+            await GuideCommand("show the second one");
+            await GuideCommand("focus it");
+            if(!(await Task.Run(()=>Proof())).StartsWith("proof-robin-0-0"))throw new Exception("Wrong ordinal");
+            await GuideCommand("show reply boxes");
+            await GuideCommand("no, the one under Alex");
+            await GuideCommand("focus it");
+            if(!(await Task.Run(()=>Proof())).StartsWith("proof-alex-0-0"))throw new Exception("Wrong scope");
+            await GuideCommand("scroll sidebar down");
+            await Task.Delay(200);
+            var proof=await Task.Run(()=>Proof());
+            if(!proof.StartsWith("proof-alex-0-0-") || proof.Split('-')[4]=="0" || !proof.EndsWith("-0"))throw new Exception("Wrong pane "+proof);
+            await GuideCommand("scroll back");
+            await Task.Delay(200);
+            if(await Task.Run(()=>Proof())!="proof-alex-0-0-0-0")throw new Exception("Scroll not restored");
+            await GuideCommand("show grid");
+            await GuideCommand("grid two");
+            voice.Stop();
+            await GuideCommand("find Issue on this page");
+            await GuideCommand("next match");
+            if(!Label().Contains("Highlighted"))throw new Exception("Match unavailable");
+            await GuideCommand("show links");
+            await GuideCommand("show two");
+            voice.Start(0,false,"open it");
+            await Until(()=>Label().Contains("example.org/two"),"verified URL approval");
+            voice.Stop();
+            if(await Task.Run(()=>Proof())!="proof-alex-0-0-0-0")throw new Exception("Link preview acted");
+            await GuideCommand("scroll down then show links");
+            if(!Label().Contains("Say") && !Label().Contains("No visible"))throw new Exception("Routine outcome "+Label());
+            await GuideCommand("scroll to top");
+            await Task.Delay(180);
+            if(!(await Task.Run(()=>Proof())).EndsWith("-0-0"))throw new Exception("Return to top failed");
+            voice.Stop();
+            Prefs.Mode=ListenMode.Always;
+            voice.Listen();
+            await Say("show reply boxes");
+            await Until(()=>Application.Current.Windows.Cast<Window>().Any(w=>w.Title=="BATTO · Targets" && !w.IsActive),"nonactivating numbers");
+            await Say("focus two");
+            await Until(()=>!voice.Busy,"spoken resolution");
+            var spokenProof=await Task.Run(()=>Proof());
+            if(!spokenProof.StartsWith("proof-robin-0-0"))throw new Exception("Spoken hint mismatch "+spokenProof+" "+Label());
+            Console.WriteLine("PASS generated speech and hint action "+spokenProof);
+            await Say("show reply boxes");
+            await Until(()=>Application.Current.Windows.Cast<Window>().Any(w=>w.Title=="BATTO · Targets" && !w.IsActive),"keyboard choices");
+            if(!voice.HintKey(21,((long)'1'<<16)|1))throw new Exception("Keyboard choice missing");
+            await Until(()=>!voice.Busy,"keyboard resolution");
+            var keyProof=await Task.Run(()=>Proof());
+            if(!voice.ListeningNow || !keyProof.StartsWith("proof-alex-0-0"))throw new Exception("Keyboard choice mismatch "+keyProof);
+            Console.WriteLine("PASS keyboard parity while listening "+keyProof);
+        }finally{voice.Stop();}
     }
     async Task Run(string name) {
         desktop=name;
-        var path=Path.Combine(Root,"page.html");
+        var path=Path.Combine(Root,mode=="guide"?"guide.html":"page.html");
         var chrome=App=="msedge" ? @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" : @"C:\Program Files\Google\Chrome\Application\chrome.exe";
         if(browser=="chromium") {
             chrome=Environment.GetEnvironmentVariable("BATTO_TEST_CHROMIUM");
@@ -281,7 +368,7 @@ sealed partial class Private : IWindowScope {
                 if(!Active)throw new Exception("Missing verified private test window, first process "+
                     (process.HasExited ? "exited "+process.ExitCode : "running"));
                 await Task.Delay(600);
-                if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
+                if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
             } finally {
                 int pid;
                 if(Hwnd!=IntPtr.Zero && Win.GetWindowThreadProcessId(Hwnd,out pid)!=0 && pid==Pid &&
@@ -293,7 +380,7 @@ sealed partial class Private : IWindowScope {
     }
 
     [STAThread] static int Main(string[] args) {
-        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys"}.Contains(args[1]) || !new[]{"chrome","edge","chromium"}.Contains(args[0]))return 2;
+        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys","guide"}.Contains(args[1]) || !new[]{"chrome","edge","chromium"}.Contains(args[0]))return 2;
         browser=args[0];
         mode=args[1];
         if(args.Length==2) {
@@ -312,7 +399,15 @@ sealed partial class Private : IWindowScope {
         Console.SetOut(new StreamWriter(Path.Combine(Root,args[2]+".log")){AutoFlush=true});
         var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
         app.Startup+=async (s,e)=>{
-            try{if(mode=="keys")await Launcher.CheckShortcuts(Path.Combine(Root,args[2]+".dat"));else await new Private().Run(args[2]);Console.WriteLine("END PRIVATE");app.Shutdown(0);}
+            try{
+                if(mode=="keys") {
+                    await Launcher.CheckShortcuts(Path.Combine(Root,args[2]+".dat"));
+#if FIELD_FIXTURE
+                    await FieldFixture.Run();
+#endif
+                }else await new Private().Run(args[2]);
+                Console.WriteLine("END PRIVATE");app.Shutdown(0);
+            }
             catch(Exception ex){Console.WriteLine(ex);app.Shutdown(1);}
         };
         return app.Run();

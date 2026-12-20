@@ -18,7 +18,25 @@ namespace Batto {
         volatile bool focusing;
         Page page;
         internal CancellationToken Cancellation { get { return stop.Token; } }
-        internal bool Valid { get { return !stop.IsCancellationRequested && age.ElapsedMilliseconds < 35000 && owner.Active; } }
+        internal bool Valid { get { return !stop.IsCancellationRequested && age.ElapsedMilliseconds < 35000 && owner.Active && !TakenOver; } }
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool GetLastInputInfo(ref InputInfo input);
+        struct InputInfo {internal uint Size,Time;}
+        uint inputTime;
+        volatile bool guarding;
+        internal void GuardInput() {
+            // GetLastInputInfo is session-wide. A synthetic private desktop does not own that input.
+            if(guarding || Window==null)return;
+            var input=new InputInfo{Size=8};
+            if(!GetLastInputInfo(ref input)){stop.Cancel();return;}
+            inputTime=input.Time;guarding=true;
+        }
+        internal bool TakenOver {get{
+            var input=new InputInfo{Size=8};
+            return guarding && (!GetLastInputInfo(ref input) || inputTime!=input.Time);
+        }}
+        internal void ReleaseGuard() {guarding=false;}
+        internal void Interrupt() {stop.Cancel();}
         internal bool HasEditor { get { return direct != null ? direct.Editor : page != null && page.Editor != null; } }
         internal string BrowserName { get { return owner.App == "msedge" ? "Edge" : owner.App == "chrome" ? "Chrome" : "this window"; } }
         internal string AppName { get { return owner.App; } }
@@ -26,6 +44,9 @@ namespace Batto {
         internal bool HasPage { get { return page!=null || direct!=null; } }
         internal bool IsLauncher { get { return owner.Self; } }
         internal bool IsBrowser { get { return owner.Browser; } }
+        internal IntPtr Handle {get{return owner.Hwnd;}}
+        internal IWindowScope Scope {get{return owner;}}
+        internal int ProcessId {get{return owner.Pid;}}
         internal void AllowPalette(IntPtr hwnd) { palette = hwnd; }
         internal void Resume() { palette = IntPtr.Zero; }
         internal bool HasSearch { get { return direct != null ? direct.Search : page != null && page.Search != null; } }
@@ -110,8 +131,10 @@ namespace Batto {
                 scroll.Scroll(ScrollAmount.ScrollAmount_NoAmount, amount);
                 for (int i = 0; i < 12 && Valid; i++) {
                     if (i > 0) Thread.Sleep(i < 5 ? 3 : 16);
-                    if ((scroll.CurrentVerticalScrollPercent - before) * step > 0)
+                    if ((scroll.CurrentVerticalScrollPercent - before) * step > 0) {
+                        movedPane=page.Document;beforeMove=before;afterMove=scroll.CurrentVerticalScrollPercent;
                         return page.SameDocument(Page.Read(owner, false)) && Valid;
+                    }
                 }
             } catch (Exception) { }
             return false;
@@ -275,7 +298,8 @@ namespace Batto {
             var q=queries.Value;
             if (!fields) return new Page(doc, selected, null, null);
             var edits = root.FindAllBuildCache(Descendants, q.Eligible, q.Fields);
-            if (edits.Length > 64) return null;
+            // A busy page can still be bound. Never infer a unique field from a partial list.
+            if (edits.Length > 64) return new Page(doc,selected,null,null);
             IUIAutomationElement editor = null, search = null;
             int composers = 0, searches = 0;
             for (int i = 0; i < edits.Length; i++) {

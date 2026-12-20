@@ -19,6 +19,17 @@ namespace Batto {
         bool browsingClips { get { return page == Kind.Clips; } }
 
         void ConnectLibrary() {
+            Click("PracticeVoice",()=>Library(Kind.Practice));
+            Click("EditProfile",()=>Library(Kind.Profile));
+            Get<TextBox>("TryCommand").KeyDown+=(s,e)=>{
+                if(e.Key!=Key.Enter)return;
+                e.Handled=true;
+                var box=Get<TextBox>("TryCommand");
+                ReviewCommand(box.Text);box.Clear();
+            };
+            Click("Shorten",()=>ReviewCommand("make it shorter"));
+            Click("DraftUndo",()=>ReviewCommand("undo that change"));
+            Click("InsertDraft",InsertDraft);
             filter = Get<TextBox>("Filter"); name = Get<TextBox>("TextName"); body = Get<TextBox>("Body");
             entries = Get<ListBox>("Texts");
             body.TextChanged += (s, e) => {
@@ -68,6 +79,8 @@ namespace Batto {
 
         void ClearEditor() {
             if (body == null) return;
+            RetireDraft();
+            Text("Before","");Get<TextBox>("TryCommand").Clear();
             clearing = true;
             entries.ItemsSource = null; displayed.Clear();
             initialBody = ""; dirty = false;
@@ -97,13 +110,36 @@ namespace Batto {
             Visible("Store", !browsingClips && kind != Kind.Draft); Visible("Remove", kind == Kind.Snippets);
             Visible("Undo", kind == Kind.Snippets && lastName != null);
             Visible("New", kind == Kind.Snippets);
+            Visible("Copy",kind!=Kind.Profile && kind!=Kind.Practice);
+            Visible("InsertDraft",false);
+            Visible("Before",false);
+            Visible("Shorten",kind==Kind.Draft);
+            Visible("DraftUndo",kind==Kind.Draft);
+            Visible("TryCommand",kind==Kind.Draft || kind==Kind.Practice);
+            Get<Button>("Store").Content=kind==Kind.Profile ? "Save profile" : "Save snippet";
+            if(kind==Kind.Profile || kind==Kind.Practice) {
+                Visible("TextName",false); Visible("Store",kind==Kind.Profile);
+                Text("LibraryTitle",kind==Kind.Profile ? "Words & shortcuts" : "Practice · 1 of 4");
+                Text("LibraryHelp",kind==Kind.Profile ?
+                    "One rule per line. Use * for all apps or an app name like chrome. Remove a line to forget it. Save with Ctrl + S." :
+                    "Say “scroll down” or type it below and press Enter. This practice page stays inside BATTO.");
+                if(kind==Kind.Profile) {
+                    Visible("Before",true);
+                    Text("Before","chrome | word | russ | Rust\n* | site | docs | https://docs.rs/releases/search?query={q}\n* | routine | browse | scroll down then show links");
+                    draft=Prefs.Profile;
+                } else {
+                    practiceStep=0;
+                    draft=PracticeText;
+                }
+            }
             name.IsReadOnly = list;
-            body.IsReadOnly = browsingClips;
+            body.IsReadOnly = browsingClips || kind==Kind.Practice;
             if (list) RefreshLibrary();
             else { initialBody = draft.Length <= 4096 ? draft : ""; body.Text = initialBody; }
             Present();
             if (list) filter.Focus();
-            else if (kind == Kind.Draft) body.Focus();
+            else if(kind==Kind.Practice)Get<TextBox>("TryCommand").Focus();
+            else if (kind == Kind.Draft || kind==Kind.Profile) body.Focus();
             else name.Focus();
         }
 
@@ -118,6 +154,13 @@ namespace Batto {
             Status(displayed.Count == 0 ? "No entries. Try another search." : "Filter by name or text.");
         }
         void SaveText() {
+            if(page==Kind.Profile) {
+                if(!Personal.Valid(body.Text)){Status("Use app | word, site, scroll or routine | name | value.");return;}
+                var previous=Prefs.Profile;
+                Prefs.Profile=body.Text;
+                if(!Prefs.Save()){Prefs.Profile=previous;Status("Couldn’t save. Your profile is unchanged.");return;}
+                initialBody=body.Text;dirty=false;Status("Saved for this Windows account.");return;
+            }
             if (page != Kind.Snippets && page != Kind.NewSnippet) return;
             string key = name.Text.Trim(), old;
             if (key == "" || String.IsNullOrWhiteSpace(body.Text)) { Status("Add a name and some text first."); return; }

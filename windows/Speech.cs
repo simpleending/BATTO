@@ -101,8 +101,10 @@ namespace Batto {
 
     sealed class Transcript {
         internal readonly string Text;
-        internal readonly bool Clear, Website;
-        internal Transcript(string text, bool clear, bool website=false) { Text = text; Clear = clear; Website=website; }
+        internal readonly bool Clear, Website, Guided;
+        internal Transcript(string text,bool clear,bool website=false,bool guided=false) {
+            Text=text;Clear=clear;Website=website;Guided=guided;
+        }
     }
 
     static class Speech {
@@ -198,6 +200,10 @@ namespace Batto {
                 using (var done = new ManualResetEvent(false))
                 using (var engine = new SpeechRecognitionEngine(info)) {
                     engine.SetInputToAudioStream(stream, Pcm);
+                    var live=stream as LiveSpeech;
+                    if(live!=null) {
+                        engine.SpeechHypothesized+=(s,e)=>live.Hypothesis(e.Result.Text,wake,commands.Length>0);
+                    }
                     engine.LoadGrammar(new DictationGrammar());
                     if (commands.Length > 0) {
                         var grammar = new GrammarBuilder { Culture = info.Culture };
@@ -207,7 +213,16 @@ namespace Batto {
                         grammar.Append(new Choices(commands));
                         if(requests) grammar.Append("please",0,1);
                         engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
-                        if(requests || wake!="") LoadWebGrammar(engine,info.Culture,wake);
+                        if(requests || wake!="") {
+                            LoadWebGrammar(engine,info.Culture,wake);
+                            var slot=new GrammarBuilder{Culture=info.Culture};
+                            if(wake!="")slot.Append(wake);
+                            slot.Append(new Choices("where is","show the","focus the","find the","switch to","find on page",
+                                "the one under","actually the one","open the first","open the second","draft a reply saying",
+                                "use snippet","make that","search using","spell it","scroll down in","scroll up in"));
+                            slot.AppendDictation();
+                            engine.LoadGrammar(new Grammar(slot){Name="guided"});
+                        }
                         if (commands.Contains("write on screen")) {
                             // Give corrections a complete parse beside free-form domain dictation.
                             // This grammar only proposes a new name and can never produce a clear action.
@@ -227,7 +242,10 @@ namespace Batto {
                     }
                     var parts = new List<string>();
                     bool clear = true, website = true, error = false;
+                    bool guided=true;
                     engine.SpeechRecognized += (s, e) => {
+                        if(live!=null)live.Hypothesis(e.Result.Text,wake,e.Result.Grammar.Name=="local");
+                        guided &= e.Result.Grammar.Name=="guided" && e.Result.Confidence>=.82f;
                         parts.Add(e.Result.Text);
                         var q = Catalog.Clean(e.Result.Text);
                         // Calibrate only explicit multiword navigation from the local grammar.
@@ -237,7 +255,7 @@ namespace Batto {
                         website &= e.Result.Confidence>=.65f && (e.Result.Grammar.Name=="address" || e.Result.Grammar.Name=="local");
                         clear &= e.Result.Confidence >= threshold && e.Result.Grammar.Name == "local";
                     };
-                    engine.SpeechRecognitionRejected += (s, e) => clear = website = false;
+                    engine.SpeechRecognitionRejected += (s, e) => clear = website = guided = false;
                     engine.RecognizeCompleted += (s, e) => {
                         error = e.Error != null || e.Cancelled || !e.InputStreamEnded;
                         done.Set();
@@ -249,7 +267,7 @@ namespace Batto {
                         return null;
                     }
                     if (error || cancel.IsCancellationRequested || parts.Count == 0) return null;
-                    return new Transcript(string.Join(" ", parts), clear && parts.Count == 1, website && parts.Count == 1);
+                    return new Transcript(string.Join(" ", parts), clear && parts.Count == 1, website && parts.Count == 1,guided && parts.Count==1);
                 }
             } catch (Exception) { return null; }
             finally { Monitor.Exit(gate); }
@@ -260,6 +278,7 @@ namespace Batto {
             list.AddRange(catalog.Gestures.Keys);
             list.AddRange(Voice.Sizes.Keys);
             list.AddRange(Voice.Marks);
+            list.AddRange(Guided.Words);
             if (allowNotes) list.Add("write on screen");
             foreach (var x in catalog.Items.Where(i => i.Launchable)) {
                 list.Add("open " + x.Name);

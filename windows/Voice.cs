@@ -47,6 +47,8 @@ namespace Batto {
         }
 
         internal void Stop(string message = "", bool keepDirection = false) {
+            interruptible=false;interruption.Clear(false);
+            if(!keepDirection) ClearHints();
             ClearMark();
             bool listening=handsFree;
             handsFree = armed = afterWake = false;
@@ -83,16 +85,18 @@ namespace Batto {
         }
 
         void Tick() {
+            CheckHints();
             if (annotated!=null && (!annotated.Valid || app.Down(27))) ClearMark();
             if (lastScroll != null && (sinceScroll.ElapsedMilliseconds > 10000 || !lastScroll.Valid)) Forget();
             if (!Active) {
                 if (elapsed.ElapsedMilliseconds > limit) {
                     hud.Hide();
-                    if (lastScroll == null && annotated==null) tick.Stop();
+                    if (lastScroll == null && annotated==null && hints==null) tick.Stop();
                 }
                 return;
             }
             if (app.Down(27)) { Stop(); return; }
+            if (turn!=null && turn.TakenOver) { End("Input changed. Paused."); return; }
             if (pending!=null && !CurrentApproval(pending)) {
                 End("Confirmation expired or the target changed."); return;
             }
@@ -106,15 +110,15 @@ namespace Batto {
             if (speech.Audio.Failed) { Stop("Local speech unavailable. Try again or type."); return; }
             if (!Held()) { Release(); return; }
             if (!mic.Pump()) { Stop("Audio interrupted. Hold to try again."); return; }
-            if (!approvalCapture) hud.Show(dictation ? "Listening for a draft" : "Listening for a command",
+            if (!approvalCapture) hud.Show(dictation ? (speech.Audio.Partial=="" ? "Listening for a draft" : speech.Audio.Partial) : "Listening for a command",
                 String.Format("Release to finish   ·   {0}s left", 20 - elapsed.ElapsedMilliseconds / 1000));
         }
 
         internal async void Start(int heldKey, bool draft, string keyboardAction = null) {
             var address=keyboardAction==null ? null : Catalog.Address(keyboardAction);
-            bool keepListening=handsFree && address!=null;
+            bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null);
             if (keepListening && Busy) return;
-            if (handsFree && !keepListening) Stop();
+            if (handsFree && !keepListening) Stop("",true);
             if (pending!=null) {
                 if (!draft && keyboardAction==null) HoldApproval(heldKey);
                 return;
@@ -129,6 +133,11 @@ namespace Batto {
             var owner = app.Foreground();
             if (owner == null) { Stop("Choose an app and try again."); return; }
             var saved = owner.Self && !draft ? app.TakeBrowser() : null;
+            if((saved==null && !Allowed(owner,keyboardAction)) ||
+                (saved!=null && !Allowed(saved.Scope,keyboardAction))) {
+                if(saved!=null)saved.Dispose();
+                Stop("Restricted to "+lockedApp+".");return;
+            }
             if (!keepListening && !app.Register(10, 0x4000, 27)) {
                 if (saved != null) saved.Dispose();
                 Stop("Esc unavailable. Check your shortcuts."); return;
@@ -142,9 +151,10 @@ namespace Batto {
                 if (current != turn) return;
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
                 var action=keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
+                if(TryGuide(current,keyboardAction,true,true))return;
                 if(address!=null) OfferApproval(current,address);
                 else if(action==null) await Suggest(current,keyboardAction);
-                else Execute(current,action);
+                else Execute(current,action.Kind==Kind.Scroll ? ScrollSize(action,Catalog.Clean(keyboardAction),current.AppName) : action);
                 return;
             }
             hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
@@ -158,6 +168,8 @@ namespace Batto {
         }
 
         async void Release() {
+            endpoint=0;
+            completionClock.Restart();
             var current = turn;
             bool captured;
             try { captured = mic.Finish(true); }
@@ -181,6 +193,24 @@ namespace Batto {
                 return;
             }
             if (!current.Valid) { End("The target changed. Try again."); return; }
+            if(handsFree && endpoint>0 && endpoint<SoundGate.FullSilenceMs && result!=null) {
+                string fast=Listening.Match(result,afterWake ? "" : Wake);
+                if(fast==null || !SoundGate.Short(fast)){End("Try the full command again.");return;}
+            }
+            var editor=app as Launcher;
+            if(current.IsLauncher && editor!=null && editor.Reviewing && !dictation) {
+                End("");
+                if(result!=null)editor.ReviewCommand(result.Text);
+                return;
+            }
+            if(!dictation && result!=null && (result.Clear || !handsFree || afterWake || result.Guided)) {
+                string spoken=result.Text;
+                if(handsFree && !afterWake && Wake!="") {
+                    if(!spoken.StartsWith(Wake+" ",StringComparison.OrdinalIgnoreCase))spoken="";
+                    else spoken=spoken.Substring(Wake.Length+1);
+                }
+                if(TryGuide(current,spoken,false,result.Clear || result.Guided))return;
+            }
             if (!dictation && result!=null && !String.IsNullOrWhiteSpace(result.Text)) {
                 var words=Catalog.Clean(result.Text);
                 if(handsFree && !afterWake && Wake!="") {
@@ -211,7 +241,7 @@ namespace Batto {
             // Common movement never enters general intent resolution or model suggestions.
             if (!dictation && result.Clear) {
                 var scroll=app.Prefs.Catalog.Scroll(Catalog.CommandText(phrase));
-                if(scroll!=null) { Route(current,scroll,true); return; }
+                if(scroll!=null) { Route(current,ScrollSize(scroll,Catalog.CommandText(phrase),current.AppName),true); return; }
             }
             if (!dictation && ScreenCommand(current,result.Clear ? Catalog.Clean(phrase) : "",phrase)) return;
             if (!dictation && result.Clear && current.IsLauncher && app.Prefs.Catalog.Exact(phrase)==null) {
@@ -238,12 +268,14 @@ namespace Batto {
             bool same=await Task.Run(()=>current.Recheck());
             if (current!=turn) return;
             if (!same || !current.Valid) { Stop("The target changed. Try again."); return; }
+            if (dictation) { await Review(current,phrase,false);return; }
             Stop();
-            if (dictation) app.Library(Kind.Draft,phrase);
-            else app.ShowResults(intent.Decision==SpokenDecision.Preview ? intent.Query : intent.Item.Name,true);
+            app.ShowResults(intent.Decision==SpokenDecision.Preview ? intent.Query : intent.Item.Name,true);
         }
 
         async Task Suggest(Target current,string phrase) {
+            interruptible=handsFree;
+            current.GuardInput();
             string request=Catalog.Clean(phrase).TrimEnd('.', '?','!');
             if(!current.Valid || !Intent.Eligible(request)) { End("Try one action at a time."); return; }
             hud.Show("Finding a match…",handsFree ? "Local model · Mic on" : "Local model · Mic off");
@@ -274,10 +306,13 @@ namespace Batto {
                 }
             }
             if (app.Prefs.Auto && clear) { Execute(current,item,true); return; }
+            current.ReleaseGuard();
             OfferApproval(current,item);
         }
 
         async void Execute(Target current,Item item,bool approved=false) {
+            current.GuardInput();
+            if(item!=null && item.Guide!=null) { await Navigate(current,item.Guide);return; }
             if (item==null || (item.Launchable && (!approved || !app.Prefs.Catalog.CanOpen(item)))) {
                 End("Choose a known action first."); return;
             }
@@ -298,7 +333,7 @@ namespace Batto {
                 bool moved = await Task.Run(() => current.Scroll(item.Step));
                 if (current != turn) return;
                 if (!moved) { End("Scroll unverified. Check the page."); return; }
-                Forget(); lastScroll = current; turn = null;
+                Forget(); current.ReleaseGuard(); lastScroll = current; turn = null;
                 direction = Math.Sign(item.Step); sinceScroll.Restart();
                 End("Scrolled. Try “a little more”.", true);
                 return;
@@ -312,10 +347,17 @@ namespace Batto {
                 if (current == turn) End(verified ? (search ? "Search focused." : "Composer focused.") : "Focus unverified. Check the window.");
                 return;
             }
-            bool same = await Task.Run(() => current.Recheck());
+            bool same = await Task.Run(() => current.Recheck() && (item.Guard==null || item.Guard()));
             if (current != turn) return;
             if ((!item.MovesWindow && !item.Launchable) || !same || !current.Claim()) { End("Target changed. Try again."); return; }
             if (item.MovesWindow) { End(moves.Apply(current.Window,item.Kind)); return; }
+            if(lockedApp!="") {
+                var launcher=app as Launcher;
+                var host=item.Kind==Kind.App ? item : Launcher.BrowserHost(app.Prefs.Catalog,launcher==null ? current.AppName : launcher.Preferred(current.AppName));
+                if(host==null || !String.Equals(System.IO.Path.GetFileNameWithoutExtension(host.Path),lockedApp,StringComparison.OrdinalIgnoreCase)) {
+                    End("Restricted to "+lockedApp+".");return;
+                }
+            }
             End("");
             app.OpenApp(item,current.AppName);
         }

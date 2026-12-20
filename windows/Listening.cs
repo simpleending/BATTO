@@ -62,17 +62,31 @@ namespace Batto {
     // 16 kHz mono, 20 ms blocks. At rest only a 160 ms circular prefix stays in RAM.
     // A long or interrupted utterance must reach silence before a new one can start.
     sealed class SoundGate {
-        const int Block = 640, Prefix = 8, Quiet = 21, Maximum = 400;
+        const int Block = 640, Prefix = 8, Quiet = 21, ShortQuiet = 12, Maximum = 400;
+        internal const int FullSilenceMs = Quiet * 20;
         readonly byte[] ring = new byte[Block * Prefix];
         int index, count, frames, quiet, voiced;
         double floor = 35;
         bool muted;
         internal bool Speaking { get { return frames != 0; } }
-        internal bool Finished { get { return Speaking && quiet >= Quiet; } }
+        bool shortCommand;
+        internal static bool Short(string words) {
+            return words=="stop" || words=="cancel" || words=="show numbers" || words=="show grid" ||
+                words=="focus composer" || words=="focus search" || (words.StartsWith("focus ") && Guided.Number(words.Substring(6))>0) ||
+                Regex.IsMatch(words,@"\Ascroll (up|down)( a little)?\z");
+        }
+        // SAPI often holds back the final word. A stem can shorten the wait, never authorize an action.
+        internal static bool ShortStem(string words) {
+            return Short(words) || words=="scroll" || words=="show number" || words=="focus";
+        }
+        // A hypothesis can shorten silence only. Only a completed utterance can authorize anything.
+        internal bool Finished { get { return Speaking && quiet >= (shortCommand ? ShortQuiet : Quiet); } }
+        internal int SilenceMs { get { return quiet*20; } }
         internal bool TooLong { get { return frames >= Maximum; } }
         internal void Clear(bool waitForSilence) {
             Array.Clear(ring, 0, ring.Length);
             index = count = frames = quiet = voiced = 0;
+            shortCommand = false;
             muted = waitForSilence;
         }
 
@@ -87,6 +101,7 @@ namespace Batto {
             double level = Math.Sqrt(power / (Block / 2));
             bool loud = level > Math.Max(115, floor * 3);
             quiet = loud ? 0 : Math.Min(Quiet, quiet + 1);
+            shortCommand = !loud && stream!=null && stream.ShortCommand && frames<97;
             if (!loud && !Speaking) floor = floor * .96 + Math.Min(300, level) * .04;
             if (muted) {
                 if (quiet >= Quiet) Clear(false);

@@ -60,16 +60,18 @@
           <h2>The active window</h2>
           <p>To scroll a page or focus a field, BATTO checks the active window and, in supported browsers, the selected tab. Windows UI Automation supplies details such as control labels and focus state.</p>
           <p>The optional Potion helper can compare your request with short labels from the window or launcher. The Needle helper can suggest a navigation action. Both run locally. Labels can include private text. The matching process uses no screenshots and excludes password fields.</p>
+          <p>When you choose <q>read this area</q> and approve, BATTO captures the selected rectangle for local Windows text recognition. Anything visible there can be included. Check the area for private information first. BATTO discards the image after recognition and shows the text for review.</p>
           <p><a href="https://github.com/simpleending/batto/blob/main/docs/models.md">How the local models work</a></p>
         </section>
         <section id="storage">
           <h2>Settings and snippets</h2>
-          <p>BATTO saves preferences, including your wake phrase, shortcuts, aliases and snippets, in <code>%LOCALAPPDATA%\BATTO\desktop.v1</code>. Windows protects this file for your user account. Other software running under the same account may still be able to read it.</p>
+          <p>BATTO saves preferences, including your wake phrase, shortcuts, vocabulary, routines, aliases and snippets, in <code>%LOCALAPPDATA%\BATTO\desktop.v1</code>. Windows protects this file for your user account. Other software running under the same account may still be able to read it.</p>
           <p>To remove a snippet, delete it in BATTO. To reset all saved preferences and snippets, quit BATTO first, then remove that file. Save anything you need before doing so.</p>
         </section>
         <section id="clipboard">
           <h2>Drafts and clipboard</h2>
           <p>Dictation produces a draft for you to review. Copying puts plain text on the Windows clipboard, where other apps may read it. BATTO does not watch what you copy in other apps.</p>
+          <p>In supported Windows text fields, <q>rewrite this</q> reads the selection into a draft. Choosing <strong>Insert</strong> applies the reviewed edit to the original field. BATTO never sends a message.</p>
           <p>Copy history starts off. If enabled, it keeps up to ten texts copied through BATTO in memory. Entries expire from the list after 15 minutes. In <strong>Settings → Privacy</strong>, select <strong>Clear copy history</strong> or turn history off and save. Quitting BATTO also clears the list.</p>
           <p>Clearing BATTO’s list leaves the Windows clipboard unchanged. Keep passwords and private links out of drafts and snippets.</p>
         </section>

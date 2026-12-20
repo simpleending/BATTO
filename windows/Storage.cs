@@ -15,6 +15,9 @@ namespace Batto {
         internal ListenMode Mode;
         internal Shortcuts Keys = new Shortcuts();
         internal string Wake = "hey batto";
+        internal string Profile="";
+        internal byte PreferredBrowser,ScrollBy;
+        internal bool PreviewTargets;
         readonly string path;
         const string Format = "batto.windows.1";
 
@@ -58,6 +61,16 @@ namespace Batto {
                         if (data.Theme > 2) throw new InvalidDataException();
                         reader.ReadBoolean(); // Retired options.1 launch flag. Auto now covers clear named destinations.
                     }
+                    if (reader.BaseStream.Position < raw.Length) {
+                        if(reader.ReadString()!="profile.1")throw new InvalidDataException();
+                        data.Profile=reader.ReadString();
+                        if(!Personal.Valid(data.Profile))throw new InvalidDataException();
+                    }
+                    if (reader.BaseStream.Position < raw.Length) {
+                        if(reader.ReadString()!="guide.1")throw new InvalidDataException();
+                        data.PreferredBrowser=reader.ReadByte();data.ScrollBy=reader.ReadByte();data.PreviewTargets=reader.ReadBoolean();
+                        if(data.PreferredBrowser>2 || data.ScrollBy>2)throw new InvalidDataException();
+                    }
                     if (reader.BaseStream.Position != raw.Length) throw new InvalidDataException();
                 }
                 return data;
@@ -78,7 +91,8 @@ namespace Batto {
                     foreach (var item in rows) { writer.Write(item.Name); writer.Write(item.Alias); }
                     writer.Write(Snippets.Count);
                     foreach (var pair in Snippets) { writer.Write(pair.Key); writer.Write(pair.Value); }
-                    bool options = Theme != 0;
+                    bool guidance=PreferredBrowser!=0 || ScrollBy!=0 || PreviewTargets;
+                    bool options = Theme != 0 || Profile!="" || guidance;
                     if (Mode != ListenMode.Hold || Wake != "hey batto" || Keys.Custom || options) {
                         if (Mode > ListenMode.Always || !Listening.ValidWake(Wake, Catalog)) return false;
                         writer.Write((byte)(Voice ? Mode : ListenMode.Hold));
@@ -86,6 +100,11 @@ namespace Batto {
                     }
                     if (Keys.Custom || options) { writer.Write("keys.1"); Keys.Write(writer); }
                     if (options) { writer.Write("options.1"); writer.Write(Theme); writer.Write(false); }
+                    if(Profile!="" || guidance) { if(!Personal.Valid(Profile))return false; writer.Write("profile.1"); writer.Write(Profile); }
+                    if(guidance) {
+                        if(PreferredBrowser>2 || ScrollBy>2)return false;
+                        writer.Write("guide.1");writer.Write(PreferredBrowser);writer.Write(ScrollBy);writer.Write(PreviewTargets);
+                    }
                     writer.Flush();
                     var bytes = ProtectedData.Protect(buffer.ToArray(), null, DataProtectionScope.CurrentUser);
                     if (bytes.Length > 1024 * 1024) return false;

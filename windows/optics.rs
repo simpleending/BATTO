@@ -89,6 +89,7 @@ fn lens(width: usize, height: usize, radius: usize, dark: bool) -> Vec<u8> {
 fn main() -> std::io::Result<()> {
     let out = PathBuf::from(env::args_os().nth(1).expect("output directory"));
     fs::write(out.join("commands.txt"), commands::command_table())?;
+    fs::write(out.join("guided.txt"), commands::guided())?;
     for (name, w, h, r) in [
         ("Panel", 1440, 1088, 46),
         ("Dialog", 820, 412, 32),

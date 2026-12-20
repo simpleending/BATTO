@@ -11,7 +11,9 @@ On x64 Windows, open the standalone **Batto.Windows.exe** or build with `cargo r
 3. In a supported tab, hold **Alt + B**. Speak as you press and release within 20 seconds. The local tab lookup runs concurrently with microphone startup. Device startup latency varies. The command button can also be held. Thumbs down or **Esc** cancels pending work.
 4. Try “focus composer”, “focus search”, “scroll down”, “a little more up” or “open Notepad”. To continue the last successful scroll, hold again and say “a little more” within 10 seconds on the same document. “Again” requests a full page. A directionless follow-up needs a previously verified movement.
 5. **Auto** is one opt-in switch for clear scroll, focus, window moves and named app or site requests. If you already have Auto on, this version also opens known destinations without the old second switch. You can turn Auto off in Voice settings. A correction such as “open Notepad, actually Calculator” still asks. Check the proposed name, then click thumbs up, use **Alt + Y** if offered, or hold the talk shortcut again and say “yes” or “no”. The prompt expires after ten seconds. Use thumbs down or **Esc** to stop. A partial name can show a list with no selection. Choose with ↓ and Enter.
-6. Hold **Alt + N** for dictation. Review, edit and copy a draft here. Pasting is up to you. Nothing is sent. Esc goes back, with a confirmation if you edited the draft.
+6. Hold **Alt + N** for dictation. Review, edit and copy the draft. An explicit Insert button is available for verified classic Windows Edit fields. Nothing is sent. Esc goes back, with a confirmation if you edited the draft.
+
+Open **Settings → Voice → Practice commands** for a local exercise. See [Guided control](guided-control.md) for numbered hints, browser navigation, app vocabulary and draft corrections.
 
 ## Open apps and websites by voice
 
@@ -62,7 +64,7 @@ Try **jump to the search field**, **put the cursor in the reply box** or **scrol
 2. Say **circle here**, **underline here** or **point here**. Use the configured wake phrase in wake mode. For a text note, hold the talk shortcut and say **write on screen hello world**. Release to show the words after “write on screen”. Notes are limited to 160 characters and require push to talk.
 3. Use **Esc** or **clear annotations** to remove the mark. One mark is visible at a time. It disappears when the target changes, the next push-to-talk turn starts, or the target expires within 35 seconds of the initial command.
 
-The temporary overlay lets clicks pass through. It stays at screen coordinates when the page scrolls. It can appear in a screen share. BATTO does not capture screen pixels, type the note in an app, save it, or copy it to the clipboard. For editable text use **Alt + N** and review the draft separately.
+The temporary overlay lets clicks pass through. It stays at screen coordinates when the page scrolls and can appear in a screen share. Notes do not require screen capture. The separate **Read this area** command asks for approval before reading a small visible rectangle with Windows OCR. Check what is visible there first. OCR results stay in a local draft. Use **Alt + N** to dictate text.
 
 ## Resize the pill or launcher
 
@@ -103,7 +105,9 @@ Windows registers the three voice shortcuts only when voice is enabled, and the 
 4. The overlay stays visible while the microphone is open. Thumbs down, **Esc** or the tray Stop command ends the entire session. Opening, minimizing and hiding the launcher keep the session alive. Switch back to the window you want to control before speaking. Changing the launcher view cancels any pending action. Opening settings ends listening. Screen lock, a Windows suspend notification, a hidden overlay or a detected audio gap stops the session. Restart explicitly when ready.
 5. These modes handle short, local commands. Dictation remains a separate hold with a preview. When Auto is on, clear navigation commands can run without confirmation. In Always listening with Auto enabled, a clear command can open a known app or site. Nearby voices can do this too. Single-word directions and window moves still ask. While an exact app name is displayed, say **Yes** or **Confirm**, click thumbs up, or use **Alt + Y**. **No** or **Cancel** closes that prompt; **Stop** ends the session. A change of window or tab also retires approval. This does not verify who spoke. Only use hands-free control where people nearby expect the microphone to be active.
 
-During hands-free sessions, BATTO buffers recent sound in memory, including a 160 ms rolling prefix, and runs local recognition on speech-like segments. It uses about 420 ms of silence as the endpoint and discards segments reaching eight seconds. This is a local speech grammar with a configurable phrase, not speaker authentication. Noise, quiet speech, long pauses and interrupted audio can cause misses. Audio and background transcripts are not logged. The turned-on microphone and repeated local recognition can use additional power. A command is tied to the active window at detected speech onset. Never rely on voice recognition for sensitive changes.
+During hands-free sessions, BATTO keeps a 160 ms rolling audio buffer in memory and recognizes speech locally. It can finish a short command after 240 ms of detected silence when Windows Speech supplies a matching partial result. Otherwise it waits up to 420 ms of silence. Only a clear, complete short command can run after an early cutoff. Segments reaching eight seconds are discarded. See [speech trials and limits](windows-speech-trials.md).
+
+Nearby voices can use the wake phrase. Noise, quiet speech, pauses and interrupted audio can cause misses or split a correction into two commands. Hold the push-to-talk shortcut through pauses to control when recognition ends. BATTO does not log audio or background transcripts. Keeping the microphone active and running local recognition uses extra power. Each command stays tied to the window active when speech began. Avoid using voice for sensitive changes.
 
 ## Keyboard and privacy
 

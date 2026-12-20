@@ -47,10 +47,20 @@ header { padding-block: clamp(1.2rem, 2.4vw, 2.5rem); gap: 1rem; }
   align-content: center;
   position: relative;
   isolation: isolate;
-  padding-block: clamp(3rem, 5vw, 6rem) clamp(4rem, 6vw, 6rem);
+  padding-block: clamp(1.75rem, 5vw - 1.75rem, 4.25rem) clamp(4rem, 6vw, 6rem);
 }
 .intro, .actions { grid-column: 1 / 7; }
 .intro { align-self: end; }
+.release {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  margin-block: -1.5rem .5rem;
+  color: var(--seal);
+  font: .82rem/1.4 var(--mono);
+}
+.release:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .28em; }
 h1 { width: 128%; margin-left: -.15%; }
 h1 img { width: 100%; }
 .tagline { text-wrap: balance; font-size: clamp(1.62rem, 2.6vw, 2.38rem); font-weight: 550; line-height: 1.1; letter-spacing: -.045em; margin-top: clamp(1.6rem, 3vw, 2.64rem); }

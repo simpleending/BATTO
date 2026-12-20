@@ -34,13 +34,15 @@ namespace Batto {
         }
 
         void OfferApproval(Target current, Item item) {
+            interruptible=false;interruption.Clear(false);
+            current.ReleaseGuard();
             ClearApproval();
             if(current!=turn || !current.Valid ||
                 (item.Launchable && !app.Prefs.Catalog.CanOpen(item))) {
                 End("Choose a known app and try again."); return;
             }
             if(item.Kind==Kind.ReviewClose && !current.IsBrowser) { End("Open a pull request on GitHub first."); return; }
-            if(!item.Launchable && !item.MovesWindow && !current.HasPage) { End("No matching controls in this window."); return; }
+            if(item.Guide==null && !item.Launchable && !item.MovesWindow && !current.HasPage) { End("No matching controls in this window."); return; }
             approvalKey = approvalKey==LastApprovalKey ? FirstApprovalKey : approvalKey+1;
             var offered=new Approval(current,item,approvalKey,app.Register(approvalKey,0x4001,'Y'));
             pending=offered;
@@ -107,6 +109,15 @@ namespace Batto {
             string words=result==null ? "" : Catalog.Clean(result.Text);
             if(words=="stop") { Stop("Listening stopped."); return; }
             if(result!=null && result.Clear && (words=="yes" || words=="confirm")) { AcceptApproval(offered); return; }
+            const string reddit="https://www.reddit.com/r/";
+            if(offered.Item.Kind==Kind.Address && offered.Item.Path.StartsWith(reddit,StringComparison.Ordinal) &&
+                System.Text.RegularExpressions.Regex.IsMatch(words,@"^(no|actually)[, ]+[a-z0-9_ ]{2,24}[.!]?$")) {
+                var name=System.Text.RegularExpressions.Regex.Replace(words,@"^(no|actually)[, ]+","").TrimEnd('.','!').Replace(" ","");
+                var corrected=Catalog.Address("https://www.reddit.com/r/"+name+"/");
+                if(corrected!=null && corrected.Path!=offered.Item.Path && name!="cancel" && name!="stop") {
+                    OfferApproval(offered.Target,corrected);return;
+                }
+            }
             // A short “no” can yield an empty transcript. Any non-affirmative reply retires the prompt.
             End("Canceled.");
         }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>BATTO isolated navigation · Guides</title>
+<style>body{height:2800px}#pane{height:80px;overflow:auto;width:220px}#pane div{height:900px}#busy{display:grid;grid-template-columns:repeat(20,16px)}#busy input{width:10px;height:6px;padding:0}</style>
+<h1>Guide fixture</h1>
+<div role=group aria-label="Alex"><input id=alex aria-label="Reply"><a href="https://example.org/one">Issue one</a></div>
+<div role=group aria-label="Robin"><input id=robin aria-label="Reply"><a href="https://example.org/two">Issue two</a></div>
+<input type=password aria-label="Password">
+<button id=send>Send</button>
+<div role=region aria-label="Sidebar" id=pane tabindex="0"><div>Nested content</div></div>
+<div id=busy></div>
+<div role=status id=proof></div>
+<script>
+let sends=0,edits=0;
+const pane=document.querySelector('#pane');
+function update(){document.querySelector('#proof').textContent='proof-'+(document.activeElement.id||'blank')+'-'+sends+'-'+edits+'-'+Math.round(pane.scrollTop)+'-'+Math.round(scrollY)}
+for(let i=0;i<257;i++){const n=document.createElement('input');n.setAttribute('aria-label','Entry '+i);document.querySelector('#busy').append(n)}
+document.querySelector('#send').onclick=()=>{sends++;update()};
+document.addEventListener('input',()=>{edits++;update()});
+document.addEventListener('focusin',update);pane.onscroll=update;window.onscroll=update;update()
+</script></html>

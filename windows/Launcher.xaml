@@ -279,6 +279,23 @@
                   <Button Name="ActivationKey" DockPanel.Dock="Right" MinWidth="115" Background="{DynamicResource Inset}" BorderBrush="{DynamicResource Line}" Padding="12,6" FontWeight="SemiBold" ToolTip="Press to change the activation shortcut"/>
                   <TextBlock Name="ActivationLabel" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
+                <WrapPanel Margin="6,6,6,2">
+                  <Button Name="PracticeVoice" Content="Practice commands" Margin="0,0,8,0"/>
+                  <Button Name="EditProfile" Content="Words &amp; shortcuts"/>
+                </WrapPanel>
+                <DockPanel Margin="6,10,6,4">
+                  <ComboBox Name="PreferredBrowser" DockPanel.Dock="Right" SelectedIndex="0" Width="135" Padding="6,4" AutomationProperties.Name="Browser for new sites">
+                    <ComboBoxItem>Current</ComboBoxItem><ComboBoxItem>Chrome</ComboBoxItem><ComboBoxItem>Edge</ComboBoxItem>
+                  </ComboBox>
+                  <TextBlock Text="Open sites in" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel Margin="6,6,6,4">
+                  <ComboBox Name="ScrollBy" DockPanel.Dock="Right" SelectedIndex="0" Width="135" Padding="6,4" AutomationProperties.Name="Scroll distance">
+                    <ComboBoxItem>Page</ComboBoxItem><ComboBoxItem>Small step</ComboBoxItem><ComboBoxItem>Half page</ComboBoxItem>
+                  </ComboBox>
+                  <TextBlock Text="Scroll distance" VerticalAlignment="Center"/>
+                </DockPanel>
+                <CheckBox Name="PreviewTargets" Margin="6,6,6,8" Content="Highlight named controls before focusing"/>
                 <DockPanel Margin="6,8,6,12">
                   <ComboBox Name="BarTheme" DockPanel.Dock="Right" Width="115" SelectedIndex="0" Padding="7,5" AutomationProperties.Name="Launcher and voice bar theme">
                     <ComboBoxItem>System</ComboBoxItem><ComboBoxItem>Light</ComboBoxItem><ComboBoxItem>Dark</ComboBoxItem>
@@ -354,11 +371,16 @@
         <TextBlock DockPanel.Dock="Top" Style="{StaticResource Small}" Name="LibraryHelp" Margin="0,0,0,18"/>
         <DockPanel DockPanel.Dock="Bottom" Margin="0,17,0,0">
           <Button Name="Copy" DockPanel.Dock="Right" Content="Copy text" Style="{StaticResource Primary}"/>
+          <Button Name="InsertDraft" DockPanel.Dock="Right" Visibility="Collapsed" Content="Insert into original field" Margin="0,0,8,0"/>
+          <Button Name="Shorten" DockPanel.Dock="Left" Visibility="Collapsed" Content="Shorten"/>
+          <Button Name="DraftUndo" DockPanel.Dock="Left" Visibility="Collapsed" Content="Undo"/>
           <Button Name="Store" DockPanel.Dock="Right" Content="Save snippet" Margin="0,0,10,0" BorderBrush="{DynamicResource Line}"/>
           <Button Name="Remove" DockPanel.Dock="Left" HorizontalAlignment="Left" Foreground="{DynamicResource Accent}" Content="Delete"/>
           <Button Name="Undo" DockPanel.Dock="Left" Content="Undo"/>
           <Button Name="New" HorizontalAlignment="Left" Content="+  New"/>
         </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Name="Before" TextWrapping="Wrap" MaxHeight="65" TextTrimming="CharacterEllipsis" Margin="0,0,0,10" Visibility="Collapsed"/>
+        <TextBox DockPanel.Dock="Bottom" Name="TryCommand" Visibility="Collapsed" MaxLength="130" Margin="0,8,0,0" AutomationProperties.Name="Try a voice command and press Enter"/>
         <DockPanel Name="Browse" DockPanel.Dock="Left" Width="236" Margin="0,0,18,0">
           <TextBox DockPanel.Dock="Top" Name="Filter" MaxLength="80" Margin="0,0,0,9" AutomationProperties.Name="Filter text" ToolTip="Filter by name or contents"/>
           <ListBox Name="Texts" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden" AutomationProperties.Name="Saved entries"/>

@@ -35,6 +35,16 @@ fn main() {
     let intent = output.with_file_name("intent.txt");
     std::fs::write(&intent, intent_pin).expect("Write intent model manifest");
     let out = output.parent().unwrap();
+    let version = out.join("Version.cs");
+    let release = env::var("CARGO_PKG_VERSION").unwrap();
+    std::fs::write(
+        &version,
+        format!(
+            "using System.Reflection;\n[assembly: AssemblyVersion(\"{release}.0\")]\n\
+             [assembly: AssemblyInformationalVersion(\"{release}\")]\n[assembly: AssemblyProduct(\"BATTO\")]"
+        ),
+    )
+    .expect("Write Windows version metadata");
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         let sdk =
             PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join(r"Windows Kits\10\bin");
@@ -81,6 +91,10 @@ fn main() {
         .args(["/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+", "/codepage:65001"])
         .arg(format!("/lib:{}", dotnet.join("WPF").display()))
         .arg(format!("/reference:{}", speech.display()))
+        .arg("/reference:System.Runtime.WindowsRuntime.dll")
+        .arg(format!("/reference:{}",root.join(r"Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll").display()))
+        .arg(format!("/reference:{}", std::fs::read_dir(PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join(r"Windows Kits\10\UnionMetadata")).expect("Windows SDK metadata")
+            .flatten().filter(|e| e.file_name().to_string_lossy().starts_with("10.")).map(|e| e.path().join("Windows.winmd")).filter(|p|p.is_file()).max().expect("Windows 10 SDK metadata").display()))
         .arg("/reference:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll")
         .arg("/resource:windows/Launcher.xaml,Launcher")
         .arg("/resource:windows/Overlay.xaml,Overlay")
@@ -88,10 +102,12 @@ fn main() {
         .arg("/resource:windows/navigation.txt,Navigation")
         .arg("/resource:windows/tlds.txt,PublicRoots")
         .arg(format!("/resource:{},Commands",out.join("commands.txt").display()))
+        .arg(format!("/resource:{},Guided",out.join("guided.txt").display()))
         .arg("/win32icon:windows/batto.ico")
         .arg("/resource:windows/batto.ico,BattoIcon")
         .args(["github.com", "www.reddit.com", "www.wikipedia.org", "www.youtube.com"].map(|host| format!("/resource:windows/icons/{host}.ico,{host}")))
         .arg(format!("/out:{}", output.display()))
+        .arg(version)
         .arg(r"windows\*.cs")
         .status()
         .expect("Windows requires the inbox .NET Framework 4.8 compiler");

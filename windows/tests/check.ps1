@@ -1,5 +1,5 @@
 param([switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [ValidateSet('chrome','edge','chromium')][string]$PrivateBrowser='chromium')
+    [switch]$PrivateGuide,[switch]$Samples,[ValidateSet('chrome','edge','chromium')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
 $fx=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -19,8 +19,13 @@ $interop=Join-Path $out 'Batto.NativeUI.dll'
 & $importer "$env:WINDIR\System32\UIAutomationCore.dll" /silent /namespace:NativeUI "/out:$interop"
 if ($LASTEXITCODE) { throw 'Windows UI Automation import failed. Check .NET Framework 4.8 SDK tools.' }
 $resources+="/link:$interop"
+$resources+="/reference:System.Runtime.WindowsRuntime.dll"
+$resources+="/reference:$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll"
+$metadata=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata\10.*\Windows.winmd" | Sort-Object FullName | Select-Object -Last 1
+$resources+="/reference:$($metadata.FullName)"
 & "$windows\bake.ps1" -Out $out
 $resources+="/resource:$out\commands.txt,Commands"
+$resources+="/resource:$out\guided.txt,Guided"
 foreach($surface in 'Panel','Dialog','Pill','Note'){
     foreach($theme in 'Day','Night'){
         $resource="$surface$theme"
@@ -56,15 +61,23 @@ if ($Flow) {
     if ($LASTEXITCODE) { throw "Flow test returned $LASTEXITCODE" }
     return
 }
-if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys) {
+if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGuide) {
     if ($Browser) {throw 'Choose one browser test mode.'}
+    $resources+="/define:FIELD_FIXTURE"
     $testExe=Join-Path $out 'Batto.Private.exe'
     $html=Join-Path $PSScriptRoot 'page.html'
     if ((Get-FileHash -LiteralPath $html).Hash -ne 'A2BFA1E20DE22B5D1BC88830594D068404E169CD431A2BF800B41A5B7405DFE3') {throw 'Fixture mismatch'}
     Copy-Item -LiteralPath $html -Destination (Join-Path $out 'page.html')
-    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Private /r:System.Management.dll "/out:$testExe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs"
+    if($PrivateGuide){
+        $guide=Join-Path $PSScriptRoot 'guide.html'
+        $bytes=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($guide).Replace("`r`n","`n"))
+        if([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-','') -ne '76D379B2697B7B15260A6DFCF07A838ACFDA86B36636E610D9ECA4ED413E5996'){throw 'Unexpected guide fixture'}
+        [IO.File]::WriteAllBytes((Join-Path $out 'guide.html'),$bytes)
+    }
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Private /r:System.Management.dll "/out:$testExe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs" "$PSScriptRoot\FieldFixture.cs"
     if ($LASTEXITCODE) { throw "Private build returned $LASTEXITCODE" }
     $mode=if ($PrivateKeys) {'keys'} elseif ($PrivateVoice) {'voice'} elseif ($PrivateTabs) {'tabs'} else {'speed'}
+    if($PrivateGuide){$mode='guide'}
     & $testExe $PrivateBrowser $mode
     if ($LASTEXITCODE) { throw "Private test returned $LASTEXITCODE" }
     return
@@ -81,7 +94,7 @@ if ($Speed -or $BuildSpeed) {
 }
 & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Verify "/out:$exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs"
 if ($LASTEXITCODE) { throw "Build returned $LASTEXITCODE" }
-if ($Speech) { & $exe speech } else { & $exe }
+if ($Samples) { & $exe samples } elseif ($Speech) { & $exe speech } else { & $exe }
 if ($LASTEXITCODE) { throw "Tests returned $LASTEXITCODE" }
 if ($Browser) {
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Fixture "/out:$out\Batto.Fixture.exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Fixture.cs"
