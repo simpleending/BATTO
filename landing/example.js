@@ -9,7 +9,7 @@
   const target = byId("target");
   const reset = byId("reset");
   const sample = byId("demo");
-  const examples = ["Notepad", "GitHub"];
+  const examples = ["Notepad", "GitHub", "Chrome"];
   let selection = null;
   let position = 0, previous = 0, direction = 0, oldDirection = 0;
   const moves = new Map([["scroll down", 32], ["down", 32], ["scroll up", -32], ["up", -32],
@@ -25,18 +25,15 @@
       const n = moves.get(text);
       return ["Ready", Math.abs(n) === 32 ? (n > 0 ? "Page down" : "Page up") : (n > 0 ? "Down a bit" : "Up a bit")];
     }
-    if (text === "send this" || text === "delete account" || text === "checkout") {
-      return ["Blocked", "No action"];
-    }
     if (text === "open notepad actually github") return ["Ready", "GitHub"];
-    const name = text.replace(/^open /, "");
+    const name = text.replace(/^(open|launch|start) /, "");
     if (name.length >= 2) {
       for (const label of examples) {
         if (label.toLowerCase() === name) return ["Ready", label];
         if (label.toLowerCase().startsWith(name)) return ["Preview", label];
       }
     }
-    return ["No match", "Try open not"];
+    return ["No match", "Try open Chrome"];
   }
   function render() {
     const [status, label] = selection ? ["Selected", selection] : match(phrase.value);
