@@ -29,13 +29,20 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--seal); outline-
 .skip { position: absolute; left: 1rem; top: 1rem; background: var(--paper); padding: 1rem; z-index: 10; }
 .skip:not(:focus), .visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; padding: 0; }
 
-header, .signature, nav, .repo-link, .actions, footer, .primary { display: flex; align-items: center; }
+header, .signature, .repo-link, .actions, footer, .primary { display: flex; align-items: center; }
 header, footer { justify-content: space-between; }
 header { padding-block: clamp(1.2rem, 2.4vw, 2.5rem); gap: 1rem; }
 .signature { gap: .95rem; color: var(--ash); font: .8125rem var(--mono); }
-nav { gap: clamp(1.3rem, 3vw, 3rem); font-size: .95rem; font-weight: 600; }
-nav a, .link { min-height: 44px; display: inline-flex; align-items: center; }
-.repo-link { gap: .5rem; }
+.link { min-height: 44px; display: inline-flex; align-items: center; }
+.repo-link {
+  min-height: 44px;
+  gap: .6rem;
+  padding: .5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: .9375rem;
+  font-weight: 600;
+}
 
 .hero {
   display: grid;
@@ -60,10 +67,12 @@ h1 img { width: 100%; }
 .link { text-decoration: underline; text-decoration-color: #96968c; text-underline-offset: .36em; text-decoration-thickness: 1px; }
 @media (hover: hover) {
   .primary:hover { background: var(--seal); }
-  nav a:hover, .link:hover { color: var(--seal); text-decoration: underline; text-underline-offset: .36em; }
+  .repo-link:hover { border-color: var(--ink); }
+  .link:hover { color: var(--seal); text-decoration: underline; text-underline-offset: .36em; }
 }
 .primary:active { background-color: var(--seal); }
-nav a:active, .link:active { color: var(--seal); }
+.repo-link:active { background: var(--ink); color: var(--paper); }
+.link:active { color: var(--seal); }
 
 .row { display: grid; grid-template-columns: 4fr 8fr; border-top: 1px solid var(--line); padding-block: clamp(2rem, 3vw, 3rem); }
 .row > div { min-width: 0; }
@@ -97,8 +106,7 @@ footer span { text-wrap: balance; text-align: right; line-height: 1.45; }
   .signature { gap: .55rem; }
   .signature img { width: 2.13rem; }
   .signature span { font-size: .75rem; }
-  nav { gap: 1.12rem; font-size: .9rem; }
-  .repo-link { gap: .25rem; }
+  .repo-link { padding-inline: .85rem; font-size: .9rem; }
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; padding-block: clamp(1.6rem, 5vw, 2.5rem) 2.4rem; }
   .intro, .actions { grid-column: 1; }
   h1 { width: 100%; max-width: 100%; margin-left: -.1rem; }
@@ -119,7 +127,6 @@ footer span { text-wrap: balance; text-align: right; line-height: 1.45; }
 @media (max-width: 22rem) {
   .signature span { max-width: 7ch; line-height: 1.2; }
   .signature { gap: .38rem; }
-  nav { gap: .72rem; font-size: .845rem; }
   .actions { gap: .65rem; justify-content: space-between; }
   .primary { gap: .38rem; padding-inline: .64rem; }
   .actions .primary svg { display: none; }

@@ -93,6 +93,10 @@ try {
   check("single silent film without player or loop",await film.count()===1 && await film.evaluate(v=>v.muted && !v.controls && !v.autoplay && !v.loop && v.paused && v.preload==="none"));
   await page.keyboard.press("Tab");
   check("skip focus first",await page.evaluate(()=>document.activeElement.classList.contains("skip")));
+  await page.keyboard.press("Tab");
+  check("single keyboard-accessible GitHub header link",await el("header a").count()===1 &&
+    await el("header a").evaluate(a=>a===document.activeElement && a.href==="https://github.com/simpleending/batto" &&
+      a.textContent.trim()==="GitHub" && !!a.querySelector('svg[aria-hidden="true"] path')));
   await el("#try").click();
   await frame();
   check("motion preference holds poster",page.url().endsWith("#example") && await film.evaluate(v=>v.paused && v.currentTime===0));
