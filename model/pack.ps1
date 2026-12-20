@@ -21,6 +21,21 @@ Get-PinnedFile $runtime 'cactus.h' '79d1afac0ae2945590b55253de71a69c4e8ac79bd4e7
 Get-PinnedFile $runtime 'libcactus.a' '04ae67ce862fbace794087689d8fb8d6e1b28a36cabf3eada39948cc3c902c4d'
 Get-PinnedFile $weights 'needle3.cact' 'c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38'
 Get-PinnedFile $weights 'LICENSE' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30'
+$potion='https://huggingface.co/minishlab/potion-base-8M/resolve/bf8b056651a2c21b8d2565580b8569da283cab23'
+Get-PinnedFile $potion 'model.safetensors' 'F65D0F325FAADC1E121C319E2FAA41170D3FA07D8C89ABD48CA5358D9A223DE2'
+Get-PinnedFile $potion 'vocab.txt' '1394523A67DDD404A825428018C0582A6998BCFA044ECBCBF1F4D71ADB94C61C'
+$intentDir=Join-Path $Output 'Intent'
+New-Item -ItemType Directory -Path $intentDir | Out-Null
+$intent=Join-Path $intentDir 'Batto.Intent.exe'
+$oldDirectory=$env:BATTO_MODEL_DIR
+try {
+    $env:BATTO_MODEL_DIR=$Cache
+    rustc --edition=2021 -O -C strip=symbols -C debuginfo=0 "$PSScriptRoot\intent.rs" -o $intent
+    if($LASTEXITCODE){throw 'Intent helper failed to build'}
+    Copy-Item -LiteralPath "$PSScriptRoot\Intent-LICENSE.txt" -Destination $intentDir
+} finally {
+    $env:BATTO_MODEL_DIR=$oldDirectory
+}
 $dir=Join-Path $Output 'Needle'
 $runner=Join-Path $dir 'Batto.Needle.exe'
 New-Item -ItemType Directory -Path $dir | Out-Null
@@ -34,10 +49,12 @@ foreach($lib in 'libcxx','libcxxabi','libunwind'){
 Copy-Item -LiteralPath "$base\lib\libc\mingw\COPYING" -Destination "$dir\mingw.txt"
 Copy-Item -LiteralPath "$base\LICENSE" -Destination "$dir\zig.txt"
 Copy-Item -LiteralPath "$root\LICENSE","$root\THIRD_PARTY.md" -Destination $Output
+$oldIntent=$env:BATTO_INTENT_SHA256
 $oldPin=$env:BATTO_NEEDLE_SHA256
 $oldTarget=$env:CARGO_TARGET_DIR
 Push-Location $root
 try {
+    $env:BATTO_INTENT_SHA256=(Get-FileHash $intent).Hash
     $env:BATTO_NEEDLE_SHA256=(Get-FileHash $runner).Hash
     $env:CARGO_TARGET_DIR=Join-Path $Cache 'build'
     cargo build --locked --offline -j1 --release
@@ -47,6 +64,7 @@ try {
     Copy-Item -LiteralPath $files[0].FullName -Destination $Output
 } finally {
     Pop-Location
+    $env:BATTO_INTENT_SHA256=$oldIntent
     $env:BATTO_NEEDLE_SHA256=$oldPin
     $env:CARGO_TARGET_DIR=$oldTarget
 }

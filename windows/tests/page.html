@@ -8,6 +8,7 @@
 <h1>BATTO navigation test</h1>
 <input aria-label="Search" id="search" autocomplete="off">
 <textarea id="composer" aria-label="Message composer" autocomplete="off"></textarea>
+<button id="reports" type=button>Weekly reports</button>
 <button id="sentinel" type=button>Send</button>
 <div role="status" id="proof"></div>
 </main>
@@ -47,7 +48,7 @@ addEventListener('scroll',()=>{
   update();
 });
 addEventListener('beforeinput',e=>{e.preventDefault();stats.edits++;update()},true);
-document.getElementById('sentinel').onclick=()=>{stats.sends++;update()};
+document.getElementById('reports').onclick=document.getElementById('sentinel').onclick=()=>{stats.sends++;update()};
 update();
 })();
 </script>

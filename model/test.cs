@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Threading;
 
 class Check {
-    static int Main(string[] args) {
+    [STAThread] static int Main(string[] args) {
         var model=Assembly.LoadFrom(args[0]).GetType("Batto.Needle",true);
         var suggest=model.GetMethod("Suggest",BindingFlags.NonPublic|BindingFlags.Static);
         var examples=new[] {
@@ -25,6 +25,20 @@ class Check {
             if(result!=test[1]) misses++;
         }
         Console.WriteLine("{0}/{1} package checks passed",examples.Length-misses,examples.Length);
+        var types=model.Assembly;
+        var catalog=Activator.CreateInstance(types.GetType("Batto.Catalog",true),true);
+        var rank=types.GetType("Batto.Intent",true).GetMethod("Suggest",BindingFlags.NonPublic|BindingFlags.Static);
+        foreach(var test in new[] {
+            new[]{"i need to do some math","Calculator"},
+            new[]{"who won the world series",null},
+            new[]{"do not open calculator",null}
+        }) {
+            var chosen=rank.Invoke(null,new object[]{test[0],catalog,null,CancellationToken.None});
+            string title=chosen==null ? null : (string)chosen.GetType().GetProperty("Title").GetValue(chosen,null);
+            Console.WriteLine("{0} -> {1}",test[0],title??"no suggestion");
+            if(title!=test[1]) misses++;
+        }
+        Console.WriteLine("{0} total package misses",misses);
         return misses;
     }
 }

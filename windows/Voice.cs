@@ -136,7 +136,9 @@ namespace Batto {
                 bool bound = saved != null || await Task.Run(() => current.Pin());
                 if (current != turn) return;
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
-                Execute(current, app.Prefs.Catalog.Exact(keyboardAction));
+                var action=app.Prefs.Catalog.Exact(keyboardAction);
+                if(action==null) await Suggest(current,keyboardAction);
+                else Execute(current,action);
                 return;
             }
             hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
@@ -173,7 +175,12 @@ namespace Batto {
                 return;
             }
             if (!current.Valid) { End("The target changed. Try again."); return; }
-            if (handsFree) { AmbientResult(current, result); return; }
+            if (handsFree) {
+                // A verified standalone wake grants one free-form request. Unclear ambient speech is ignored.
+                if (afterWake && result!=null && !result.Clear && Intent.Available) await Suggest(current,result.Text);
+                else AmbientResult(current,result);
+                return;
+            }
             if (result == null || String.IsNullOrWhiteSpace(result.Text)) {
                 Stop("Try again or type a command."); return;
             }
@@ -193,21 +200,8 @@ namespace Batto {
             }
             if (!dictation && intent.Decision!=SpokenDecision.Preview &&
                 (intent.Decision!=SpokenDecision.Candidate || !intent.Item.Launchable)) {
-                string request = Catalog.Clean(phrase).TrimEnd('.', '?');
-                if (current.IsBrowser && Needle.Available && Needle.Eligible(request)) {
-                    hud.Show("Checking a suggestion…","Needle 3 on this PC   ·   Mic off");
-                    string suggestion = await Task.Run(() => Needle.Suggest(request,current.Cancellation));
-                    if (current!=turn) return;
-                    if (suggestion!=null && current.Valid) {
-                        bool bound = await Task.Run(() => current.Recheck());
-                        if (current!=turn) return;
-                        if (bound && current.Valid) {
-                            Route(current,app.Prefs.Catalog.Exact(suggestion),false);
-                            return;
-                        }
-                    }
-                }
-                Stop("Try \"scroll down\" or \"open Notepad\"."); return;
+                await Suggest(current,phrase);
+                return;
             }
             bool same=await Task.Run(()=>current.Recheck());
             if (current!=turn) return;
@@ -215,6 +209,23 @@ namespace Batto {
             Stop();
             if (dictation) app.Library(Kind.Draft,phrase);
             else app.ShowResults(intent.Decision==SpokenDecision.Preview ? intent.Query : intent.Item.Name,true);
+        }
+
+        async Task Suggest(Target current,string phrase) {
+            string request=Catalog.Clean(phrase).TrimEnd('.', '?','!');
+            if(!current.Valid || !Intent.Eligible(request)) { End("Try one action at a time."); return; }
+            hud.Show("Finding a match…",handsFree ? "Local model · Mic on" : "Local model · Mic off");
+            Phase(4500);
+            var item=await Task.Run(()=>{
+                if(!current.Recheck()) return null;
+                var match=Intent.Suggest(request,app.Prefs.Catalog,current,current.Cancellation);
+                if(match!=null || !current.IsBrowser || !Needle.Available) return match;
+                var action=Needle.Suggest(request,current.Cancellation);
+                return action==null ? null : app.Prefs.Catalog.Exact(action);
+            });
+            if(current!=turn) return;
+            if(item==null || !current.Valid) { End("No clear match. Name the app or control."); return; }
+            Route(current,item,item.DirectFocus);
         }
 
         void Route(Target current, Item item, bool clear) {
@@ -234,6 +245,11 @@ namespace Batto {
             }
             Phase(3000);
             hud.Show("Checking " + item.Name + "…", handsFree ? "Microphone on" : "Microphone off");
+            if (item.Kind==Kind.Control) {
+                bool focused=await Task.Run(()=>current.FocusControl(item));
+                if(current==turn) End(focused ? "Focused "+item.Hint+"." : "Control changed or unavailable.");
+                return;
+            }
             if (item.Kind==Kind.ReviewClose) {
                 bool focused=await Task.Run(()=>current.ReviewClose());
                 if (current==turn) End(focused ? "Review the focused button on GitHub to close." :

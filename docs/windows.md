@@ -1,6 +1,6 @@
 # BATTO for Windows
 
-Use [the release ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) for the full local bundle. Extract it before launching. The **Needle** folder is optional. BATTO can use the installed US English recognizer without it.
+Use [the release ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) for the full local bundle. Extract it before launching. The **Intent** and **Needle** folders are optional. BATTO can use the installed US English recognizer without them. Earlier downloads may only include Needle.
 
 ## First run
 
@@ -52,7 +52,7 @@ Try **make the pill bigger**, **make the voice bar smaller**, **make the launche
 
 Under Voice, scroll down to **Appearance** and choose **System**, **Light** or **Dark**. Save to apply it to the launcher, settings, dialogs, bar and text notes. Their rims refract a local light pattern. Windows 11 build 22621 or later can add a system Acrylic backdrop behind the launcher, dialogs and voice bar when transparency is enabled. The center tint is about 90% opaque. The app never samples the desktop for this effect. High contrast uses system surfaces. Thumbs up approves the named proposal. Thumbs down ends the listening session. The × on a finished result dismisses it.
 
-The release archive contains [Needle 3](models.md). Exact commands bypass it. A suggestion always requires approval. **Inspect GGUF files** is a separate diagnostic after a successful microphone check. Choose a local folder to inspect top-level headers. Known Bonsai files can be checked against the trial fingerprint. This neither installs nor runs those files.
+With [local models](models.md) installed, try “get me the weekly report” on a page with a **Weekly reports** button. You can also open the launcher over that window, type the request and press Enter when there are no results. An inferred match needs approval. Auto can focus an explicitly named unique control. To activate a focused button, press it yourself. **Inspect GGUF files** is a separate diagnostic after a successful microphone check. Choose a local folder to inspect top-level headers. Known Bonsai files can be checked against the trial fingerprint. This neither installs nor runs those files.
 
 ## Custom shortcuts
 

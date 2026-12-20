@@ -252,7 +252,7 @@ namespace Batto {
             voice.Stop();
             var original = Owner.Current();
             Target bound = null;
-            if (original != null && original.Browser) {
+            if (original != null && !original.Self && (original.Browser || Intent.Available)) {
                 int generation = opening;
                 // Opening our own palette deliberately blurs the page. Capture
                 // Windows tab identities for this path before changing focus.
@@ -358,6 +358,8 @@ namespace Batto {
             if (Selected != null) rows.ScrollIntoView(Selected);
             Text("Section", String.IsNullOrWhiteSpace(query.Text) ? "" : result.Count + " found");
             Visible("NoResults", result.Count == 0);
+            Text("NoResults",Intent.Available && category=="All" && Intent.Eligible(Catalog.Clean(query.Text)) ?
+                "Press Enter to find a control or app with the local model." : "No matches. Try a shorter name or a calculation like 24 × 3.");
             Visible("Placeholder", query.Text.Length == 0);
         }
 
@@ -400,7 +402,12 @@ namespace Batto {
 
         void Run() {
             var item = Selected;
-            if (item == null || voice.Active || !view.IsActive) return;
+            if (voice.Active || !view.IsActive) return;
+            if (item == null) {
+                if(rows.Items.Count==0 && category=="All" && Intent.Available && Intent.Eligible(Catalog.Clean(query.Text)))
+                    voice.Start(0,false,query.Text);
+                return;
+            }
             switch (item.Kind) {
                 case Kind.Scroll: case Kind.SearchField: case Kind.Focus: case Kind.ReviewClose:
                     if (browserTurn == null) Status(item.Kind == Kind.ReviewClose ? "Open a GitHub pull request in Chrome or Edge first." : "Press " + item.Hint + " in the target window.");

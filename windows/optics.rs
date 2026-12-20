@@ -53,7 +53,11 @@ fn lens(width: usize, height: usize, radius: usize, dark: bool) -> Vec<u8> {
             if z >= depth {
                 for (channel, tone) in base.iter().enumerate() {
                     let etching = if width == 1440 {
-                        flute(x, y, channel as f64)
+                        let flute = flute(x, y, channel as f64);
+                        let dist = (x - 777.).hypot(y - 665.);
+                        let sun = ((204. - dist + flute * 0.4) / 3.).clamp(0., 1.);
+                        let tint = if dark { [0., 2., 11.] } else { [10., 8., 1.] };
+                        flute + sun * tint[channel]
                     } else {
                         0.
                     };

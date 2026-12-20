@@ -1,4 +1,4 @@
-param([switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,
+param([switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [ValidateSet('chrome','edge','chromium')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
@@ -39,6 +39,15 @@ if ($Model) {
     if ($LASTEXITCODE) { throw "Model fixture returned $LASTEXITCODE" }
     return
 }
+
+if ($IntentRunner -and ($Flow -or $Private)) {
+    $pin=(Get-FileHash -LiteralPath $IntentRunner).Hash
+    if ($pin -ne $env:BATTO_INTENT_SHA256) {throw 'Intent helper digest mismatch'}
+    New-Item -ItemType Directory -Force -Path "$out\Intent" | Out-Null
+    Copy-Item -LiteralPath $IntentRunner -Destination "$out\Intent\Batto.Intent.exe"
+    [IO.File]::WriteAllText("$out\intent.txt",$pin)
+    $resources+="/resource:$out\intent.txt,IntentPin"
+}
 if ($Flow) {
     $check=Join-Path $out 'Batto.DesktopFlow.exe'
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:DesktopFlowVerify /r:System.Management.dll "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\DesktopFlowVerify.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs"
@@ -51,7 +60,7 @@ if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys) {
     if ($Browser) {throw 'Choose one browser test mode.'}
     $testExe=Join-Path $out 'Batto.Private.exe'
     $html=Join-Path $PSScriptRoot 'page.html'
-    if ((Get-FileHash -LiteralPath $html).Hash -ne '5757037ED2A33545F622345E052D981243AB527DB0E466EEC3A47499FA99E5EE') {throw 'Fixture mismatch'}
+    if ((Get-FileHash -LiteralPath $html).Hash -ne 'A2BFA1E20DE22B5D1BC88830594D068404E169CD431A2BF800B41A5B7405DFE3') {throw 'Fixture mismatch'}
     Copy-Item -LiteralPath $html -Destination (Join-Path $out 'page.html')
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Private /r:System.Management.dll "/out:$testExe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs"
     if ($LASTEXITCODE) { throw "Private build returned $LASTEXITCODE" }

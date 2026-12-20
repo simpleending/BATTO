@@ -39,7 +39,9 @@ Voice, Auto and copy history start off. BATTO never starts a listening session a
 
 The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher works with its catalog of installed apps and six fixed destinations across four sites. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
 
-Exact commands use a small local grammar. The ZIP includes **Needle 3** as a fallback for unfamiliar push-to-talk navigation requests. It can propose a scroll or focus action for review. It cannot open apps, approve its own proposals or act on dictation. Remove the adjacent `Needle` folder to use just the exact command path. See [the model notes](docs/models.md) for packaging and limitations.
+Common commands like **scroll down** run without an AI lookup. With the local model bundle, hold **Alt + B** and describe a control in the active window, or press **Enter** on an unmatched launcher query. “Get me the weekly report” can find a button named **Weekly reports**. Confirm to focus it. You choose whether to press it.
+
+The [optional models](docs/models.md) run locally. Remove the `Intent` folder to turn off semantic matching or the `Needle` folder to turn off navigation suggestions. Older downloads may only include Needle.
 
 Preferences, aliases and snippets use Windows per-user protection. Copy history holds only recent copies made through BATTO in memory. It does not monitor your clipboard. See [privacy and browser limits](docs/windows.md#keyboard-and-privacy).
 

@@ -156,12 +156,57 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             using(var target=new Target(this)) {
                 Check(await Task.Run(()=>target.Pin() && target.Focus(true)) && box.IsKeyboardFocused,"native search receives focus");
             }
+            if(Intent.Available) {
+                bool clicked=false;
+                var reports=new Button { Content="Weekly reports" };
+                reports.Click+=(s,e)=>clicked=true;
+                stack.Children.Insert(0,reports);
+                peer.UpdateLayout();
+                await Task.Delay(80);
+                using(var target=new Target(this)) {
+                    Check(await Task.Run(()=>target.Pin()),"semantic window pinned");
+                    var timer=Stopwatch.StartNew();
+                    var chosen=await Task.Run(()=>Intent.Suggest("get me the weekly report",Prefs.Catalog,target,target.Cancellation));
+                    Check(chosen!=null && chosen.Kind==Kind.Control && chosen.Hint=="Weekly reports" && !chosen.DirectFocus,"semantic match from live labels requires approval");
+                    Console.WriteLine("First lookup: "+timer.ElapsedMilliseconds+" ms");
+                    Check(await Task.Run(()=>target.FocusControl(chosen)) && reports.IsKeyboardFocused && !clicked,"named button focused without invocation");
+                    Console.WriteLine("First semantic lookup and focus: "+timer.ElapsedMilliseconds+" ms");
+                }
+                box.Focus();
+                voice.Start(0,false,"get me the weekly report");
+                await Until(()=>Label()=="Focus Weekly reports?" || !voice.Active,"typed model approval");
+                Check(voice.Active && !clicked && !reports.IsKeyboardFocused,"typed fallback offers the chosen control");
+                voice.Confirm();
+                await Until(()=>!voice.Active,"typed model focus");
+                Check(reports.IsKeyboardFocused && !clicked,"typed confirmation only focuses");
+                box.Focus();
+                await Hold("get me the weekly report");
+                await Until(()=>Label()=="Focus Weekly reports?" || !voice.Active,"spoken model approval");
+                Check(voice.Active && !clicked && !reports.IsKeyboardFocused,"spoken fallback offers the chosen control");
+                voice.Confirm();
+                await Until(()=>!voice.Active,"spoken model focus");
+                Check(reports.IsKeyboardFocused && !clicked,"spoken confirmation only focuses");
+                box.Focus();
+                using(var target=new Target(this)) {
+                    Check(await Task.Run(()=>target.Pin()),"second semantic window pinned");
+                    var warm=Stopwatch.StartNew();
+                    var chosen=await Task.Run(()=>Intent.Suggest("weekly reports",Prefs.Catalog,target,target.Cancellation));
+                    Console.WriteLine("Second semantic lookup: "+warm.ElapsedMilliseconds+" ms");
+                    Check(chosen!=null && chosen.DirectFocus,"explicit label eligible for Auto");
+                    stack.Children.Insert(0,new Button { Content="Weekly reports" });
+                    peer.UpdateLayout();
+                    Check(!await Task.Run(()=>target.FocusControl(chosen)) && !clicked,"late duplicate cancels focus");
+                    Check(await Task.Run(()=>Intent.Suggest("weekly reports",Prefs.Catalog,target,target.Cancellation))==null,"duplicate controls have no winner");
+                    var math=await Task.Run(()=>Intent.Suggest("i need to do some math",Prefs.Catalog,null,target.Cancellation));
+                    Check(math!=null && math.Name=="Calculator" && !math.DirectFocus,"app inference requires approval");
+                    Check(!Intent.Eligible("do not open reports") && !Intent.Eligible("send weekly reports"),"negated and consequential requests excluded");
+                }
+            }
         } finally { Hwnd=IntPtr.Zero; peer.Close(); }
     }
     async Task Run() {
         Prefs=new Preferences("unused-fixture-profile"){Voice=true,Auto=false};
         Active=true;
-        await NativeControls();
         var panel=Overlay.Load("Launcher");
         new System.Windows.Interop.WindowInteropHelper(panel).EnsureHandle();
         voice=new Voice(this,panel);
@@ -169,6 +214,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             Check(!voice.Active && recording==null,"native startup leaves microphone closed");
             voice.Confirm();
             Check(launches.Count==0,"confirmation with no pending app is inert");
+            await NativeControls();
             await Hold("open notepad");
             await Until(()=>launches.Count>0 || Label()=="Open Notepad?","exact app decision");
             Check(launches.Count==0,"manual mode waits for local approval");
@@ -313,7 +359,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             if(desk==IntPtr.Zero) throw new Win32Exception();
             try {
                 using(var child=Private.StartPrivate(typeof(DesktopFlowVerify).Assembly.Location,name,name)) {
-                    if(!child.WaitForExit(125000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
+                    if(!child.WaitForExit(160000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
                     string log=Path.Combine(root,name+".log");
                     if(File.Exists(log)) Console.WriteLine(File.ReadAllText(log));
                     string status=Path.Combine(root,name+".status");

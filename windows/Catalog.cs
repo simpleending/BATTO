@@ -8,13 +8,15 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Batto {
-    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose }
+    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose, Control }
 
     sealed class Item {
         internal readonly Kind Kind;
         internal readonly string Name, Icon, Path;
         internal string Hint;
         internal int Step;
+        internal NativeUI.IUIAutomationElement Control;
+        internal bool DirectFocus;
         internal bool Launchable { get { return Kind == Kind.App || Kind == Kind.Website; } }
         internal bool MovesWindow { get { return Kind==Kind.Left || Kind==Kind.Right || Kind==Kind.Restore; } }
         public ImageSource Picture { get; private set; }

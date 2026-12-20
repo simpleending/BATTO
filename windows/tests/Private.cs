@@ -133,6 +133,21 @@ sealed partial class Private : IWindowScope {
             }
         }
         await Guards();
+        if(Intent.Available) {
+            using(var t=new Target(this)) {
+                if(!await Task.Run(()=>t.Pin()))throw new Exception("Semantic pin");
+                var lookup=Stopwatch.StartNew();
+                var chosen=await Task.Run(()=>Intent.Suggest("get me the weekly report",catalog,t,t.Cancellation));
+                long ranked=lookup.ElapsedMilliseconds;
+                if(chosen==null || chosen.Hint!="Weekly reports" || chosen.DirectFocus)throw new Exception("Semantic candidate");
+                if(!await Task.Run(()=>t.FocusControl(chosen)))throw new Exception("Semantic focus");
+                long focused=lookup.ElapsedMilliseconds;
+                await Task.Delay(120);
+                var proof=await Task.Run(()=>Proof());
+                if(!proof.StartsWith("proof-reports-") || !proof.EndsWith("-0-0"))throw new Exception("Unexpected action "+proof);
+                Console.WriteLine("PASS semantic lookup {0} ms, through focus {1} ms, {2}",ranked,focused,proof);
+            }
+        }
         hud.View.Close();
         if(acknowledgements!=trials)throw new Exception("UI Automation did not verify every action in isolation.");
     }

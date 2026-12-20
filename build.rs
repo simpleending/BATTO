@@ -26,6 +26,14 @@ fn main() {
     assert!(pin.is_empty() || (pin.len() == 64 && pin.bytes().all(|b| b.is_ascii_hexdigit())));
     let manifest = output.with_file_name("engine.txt");
     std::fs::write(&manifest, pin).expect("Write local model manifest");
+    println!("cargo:rerun-if-env-changed=BATTO_INTENT_SHA256");
+    let intent_pin = env::var("BATTO_INTENT_SHA256").unwrap_or_default();
+    assert!(
+        intent_pin.is_empty()
+            || (intent_pin.len() == 64 && intent_pin.bytes().all(|b| b.is_ascii_hexdigit()))
+    );
+    let intent = output.with_file_name("intent.txt");
+    std::fs::write(&intent, intent_pin).expect("Write intent model manifest");
     let out = output.parent().unwrap();
     let baked = Command::new(root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
         .args([
@@ -48,6 +56,7 @@ fn main() {
             })
         }))
         .arg(format!("/resource:{},EnginePin", manifest.display()))
+        .arg(format!("/resource:{},IntentPin", intent.display()))
         .arg(format!("/link:{}", interop.display()))
         .args(["/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+", "/codepage:65001"])
         .arg(format!("/lib:{}", dotnet.join("WPF").display()))

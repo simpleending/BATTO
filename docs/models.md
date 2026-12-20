@@ -1,14 +1,20 @@
 # Local models
 
-## What ships
+## Windows bundle
 
-The portable Windows ZIP includes [Needle 3](https://huggingface.co/Cactus-Compute/needle3) and a BATTO helper built against the [Cactus Windows x64 library](https://huggingface.co/Cactus-Compute/cactus). The core Cargo build works offline without these files. [Packaging](../model/pack.ps1) pins the library, header, model and license. The executable stores the expected helper hash and checks both files before use. Removing the Needle folder disables the fallback.
+The installed Windows recognizer transcribes speech. Exact commands and aliases skip both models. The [packaging script](../model/pack.ps1) downloads pinned artifacts only when explicitly run. A regular Cargo build stays offline and works without the helpers. Remove either model folder to disable that helper.
 
-Speech recognition stays in Windows. Exact commands and approved aliases bypass inference. When a push-to-talk browser request is unrecognized, BATTO can pass a short navigation phrase to the local helper on a private pipe. No dictation, screenshots, browser contents or user files go to it. No server starts. It loads the weights on demand and exits after one request. Stop cancels pending work. A missing or modified helper or model falls back to exact commands.
+### Find a control by meaning
 
-The helper can only suggest moving up or down or focusing search or the message composer. BATTO checks that the response agrees with the request, verifies the original tab and requires a separate click or keyboard confirmation. For example, try “jump to the search field”. Recognition or model mistakes can still occur. A raw model returned the wrong direction for “move the page a tiny bit down” during development. Direction mismatches now produce no proposal. See [packaged checks](../model/test.cs). These are small regression cases, not a general accuracy estimate.
+For a request BATTO cannot resolve directly, a Rust helper uses [Potion-base-8M](https://huggingface.co/minishlab/potion-base-8M/tree/bf8b056651a2c21b8d2565580b8569da283cab23) to compare the words with known launcher destinations and visible, enabled, focusable controls in the original window. Use hold-to-talk, a command after a separate recognized wake phrase, or Enter on an unmatched launcher query. Continuous background speech does not trigger this fallback.
 
-We chose Needle 3 for this narrow task because its 35 MB weights work with the native Windows x64 runtime. [LFM3 Omni](https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF/tree/main) also handles audio, but its Q4_K_M language and projector files alone exceed 1 GB. We did not benchmark it or bundle its weights.
+The helper receives the request and short English labels over a local pipe. Labels can include private text. BATTO excludes password fields, reads no text values for this lookup and sends no screenshots or audio. It checks the helper hash before starting a process and closes it after one request. The model returns a candidate number and a similarity score, or abstains. It cannot supply a path, keystroke or script.
+
+An inferred destination needs approval. Auto can focus a unique explicitly named control with high similarity. Focus never clicks the button. BATTO checks the same window, tab and control again before focus. Unsupported UI, long or non-English labels and large or ambiguous control lists may yield no result. Similarity can be wrong. This is single-action matching, without visual reasoning or multi-step planning.
+
+### Browser navigation
+
+[Needle 3](https://huggingface.co/Cactus-Compute/needle3) and its [Cactus Windows runtime](https://huggingface.co/Cactus-Compute/cactus) can suggest scrolling, search or composer focus when the first lookup misses. Both the model and helper are verified. The navigation request must agree with the direction or field, the original tab must still match and the user must confirm. See [package checks](../model/test.cs).
 
 ## Separate research fixtures
 

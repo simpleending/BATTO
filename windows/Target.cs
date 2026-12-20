@@ -6,7 +6,7 @@ using NativeUI;
 
 namespace Batto {
     // Construct and dispose on the UI thread. Only worker threads call the provider.
-    sealed class Target : IDisposable {
+    sealed partial class Target : IDisposable {
         readonly IWindowScope owner;
         readonly BrowserPipe direct;
         readonly Stopwatch age = Stopwatch.StartNew();
@@ -117,15 +117,23 @@ namespace Batto {
         }
 
         internal bool Focus(bool search = false) {
+            if (!(search ? HasSearch : HasEditor)) return false;
+            if (direct != null) return Claim() && direct.Run(search ? "search" : "composer", () => Valid) && Valid;
+            return FocusElement(search ? page.Search : page.Editor);
+        }
+
+        // Keep the original element. SELFLAG_TAKEFOCUS avoids Chromium's blocking SetFocus call.
+        bool FocusElement(IUIAutomationElement editor, Item named=null) {
             try {
-                if (!(search ? HasSearch : HasEditor)) return false;
-                if (direct != null) return Claim() && direct.Run(search ? "search" : "composer", () => Valid) && Valid;
-                if (!Valid) return false;
-                // Never focus a newly resolved substitute, even when it has exactly the same name.
-                var editor = search ? page.Search : page.Editor;
+                if (editor==null || !Valid) return false;
                 const int LegacyAccessible = 10018;
                 var focus = owner.Browser ? editor.GetCurrentPattern(LegacyAccessible) as IUIAutomationLegacyIAccessiblePattern : null;
-                if ((owner.Browser && focus==null) || !Recheck() || !Claim()) return false;
+                if ((owner.Browser && focus==null) || !Recheck()) return false;
+                if (named!=null) {
+                    var same=Controls().SingleOrDefault(x=>Catalog.Clean(x.Name)==Catalog.Clean(named.Name));
+                    if(same==null || Page.Client.CompareElements(same.Control,editor)==0) return false;
+                }
+                if(!Claim()) return false;
                 focusing = true;
                 if (!owner.Browser) editor.SetFocus();
                 else focus.Select(1); // SELFLAG_TAKEFOCUS
@@ -164,7 +172,7 @@ namespace Batto {
         }
     }
 
-    sealed class Page {
+    sealed partial class Page {
         // Windows SDK UIAutomationClient.h. One MTA client owns discovery, actions and readback.
         const TreeScope Descendants = TreeScope.TreeScope_Descendants;
         const int Type = 30003, Name = 30005, Focusable = 30009,
@@ -241,7 +249,8 @@ namespace Batto {
                     // Never interpret an unbound browser document or tab as an ordinary window.
                     if (found.Length!=0 || owner.App=="firefox" || owner.App=="brave") return null;
                     var panes=root.FindAll(TreeScope.TreeScope_Subtree,q.Scrollable);
-                    if (panes.Length>1) return null;
+                    // Multiple panes block scroll verification, but named controls can still be unique.
+                    if (!fields && panes.Length>1) return null;
                     var pane=panes.Length==1 ? panes.GetElement(0) : root;
                     return ReadFields(root,pane,root,fields);
                 }

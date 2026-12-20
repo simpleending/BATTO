@@ -6,15 +6,15 @@ using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace Batto {
-    // Only deliberate hold-to-talk navigation misses enter this path.
+    // Navigation fallback for deliberate requests.
     static class Needle {
         const string Weights = "c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38";
         static readonly string DirectoryPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Needle");
         static readonly string Runner = Path.Combine(DirectoryPath, "Batto.Needle.exe");
         static readonly string Model = Path.Combine(DirectoryPath, "needle3.cact");
-        static readonly string Pin = ReadPin();
-        static string ReadPin() {
-            using (var file = typeof(Needle).Assembly.GetManifestResourceStream("EnginePin")) {
+        static readonly string Pin = ReadPin("EnginePin");
+        internal static string ReadPin(string name) {
+            using (var file = typeof(Needle).Assembly.GetManifestResourceStream(name)) {
                 if (file == null || file.Length != 64) return "";
                 using (var reader = new StreamReader(file)) return reader.ReadToEnd();
             }
@@ -43,8 +43,8 @@ namespace Batto {
             return null;
         }
 
-        static bool Verified(FileStream file,string expected) {
-            using (var sha=SHA256.Create())
+        internal static bool Verified(FileStream file,string expected) {
+            using (var sha=new SHA256Cng())
                 return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").Equals(expected,StringComparison.OrdinalIgnoreCase);
         }
 
