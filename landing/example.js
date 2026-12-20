@@ -1,96 +1,35 @@
-// A deliberately small teaching example, not the Rust engine. The only state
-// is this page's sample selection. No stored phrases, timers or requests.
+// The two films use native video controls and remain paused until played.
 (() => {
   "use strict";
   const byId = id => document.getElementById(id);
-  const phrase = byId("phrase");
-  const confirm = byId("confirm");
-  const phase = byId("phase");
-  const target = byId("target");
-  const reset = byId("reset");
-  const sample = byId("demo");
-  const examples = ["Notepad", "GitHub", "Chrome"];
-  let selection = null;
-  let position = 0, previous = 0, direction = 0, oldDirection = 0;
-  const moves = new Map([["scroll down", 32], ["down", 32], ["scroll up", -32], ["up", -32],
-    ["a little more up", -8], ["up a little", -8], ["a little more down", 8], ["down a little", 8]]);
-
-  function match(raw) {
-    const text = raw.trim().toLowerCase().replace(/ +/g, " ");
-    if (text === "a little more") {
-      if (!direction) return ["Choose", "Up or down?"];
-      return ["Ready", direction > 0 ? "Down a bit" : "Up a bit"];
-    }
-    if (moves.has(text)) {
-      const n = moves.get(text);
-      return ["Ready", Math.abs(n) === 32 ? (n > 0 ? "Page down" : "Page up") : (n > 0 ? "Down a bit" : "Up a bit")];
-    }
-    if (text === "open notepad actually github") return ["Ready", "GitHub"];
-    const name = text.replace(/^(open|launch|start) /, "");
-    if (name.length >= 2) {
-      for (const label of examples) {
-        if (label.toLowerCase() === name) return ["Ready", label];
-        if (label.toLowerCase().startsWith(name)) return ["Preview", label];
+  const videos = document.querySelectorAll("video");
+  for (const video of videos) {
+    const play = document.createElement("button");
+    play.className = "play";
+    play.setAttribute("aria-label", "Play " + video.getAttribute("aria-label"));
+    video.controls = false;
+    video.after(play);
+    play.addEventListener("click", async () => {
+      for (const other of videos) if (other !== video) other.pause();
+      try {
+        await video.play();
+        video.controls = true;
+        play.hidden = true;
+        video.focus({preventScroll:true});
+      } catch {
+        video.controls = true;
+        play.hidden = true;
       }
-    }
-    return ["No match", "Try open Chrome"];
-  }
-  function render() {
-    const [status, label] = selection ? ["Selected", selection] : match(phrase.value);
-    phase.textContent = status;
-    sample.style.setProperty("--position", (position + 50) + "%");
-    target.textContent = label;
-    phase.parentElement.dataset.state = status.toLowerCase();
-    confirm.textContent = selection ? "Undo" : "Confirm";
-    confirm.disabled = !selection && status !== "Ready";
-  }
-  function setPhrase(text) {
-    selection = null;
-    if (text === reset.dataset.phrase) position = previous = direction = oldDirection = 0;
-    phrase.value = text;
-    render();
-  }
-  phrase.addEventListener("input", () => {
-    selection = null;
-    render();
-  });
-  sample.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || event.isComposing) return;
-    setPhrase(reset.dataset.phrase);
-    phrase.focus();
-  });
-  for (const button of sample.querySelectorAll("[data-phrase]")) {
-    button.addEventListener("click", () => {
-      setPhrase(button.dataset.phrase);
-      if (!confirm.disabled) confirm.focus();
+    });
+    video.addEventListener("play", () => {
+      for (const other of videos) if (other !== video) other.pause();
+    });
+    video.addEventListener("ended", () => {
+      video.controls = false;
+      play.hidden = false;
+      video.load();
     });
   }
-  confirm.addEventListener("click", () => {
-    const [status, label] = match(phrase.value);
-    if (selection) {
-      selection = null;
-      position = previous;
-      direction = oldDirection;
-    } else if (status === "Ready" && target.textContent === label) {
-      selection = label;
-      previous = position;
-      oldDirection = direction;
-      const text = phrase.value.trim().toLowerCase().replace(/ +/g, " ");
-      const step = text === "a little more" ? direction * 8 : moves.get(text) || 0;
-      direction = Math.sign(step);
-      position = Math.max(-49, Math.min(49, position + step));
-    }
-    render();
-  });
-  byId("try").addEventListener("click", event => {
-    event.preventDefault();
-    byId("example").scrollIntoView({block: "center"});
-    phrase.focus({preventScroll: true});
-    phrase.setSelectionRange(phrase.value.length, phrase.value.length);
-  });
-  render();
-  byId("static-example").hidden = true;
-  sample.hidden = false;
 
   const copy = byId("copy");
   const command = byId("command");

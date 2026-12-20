@@ -8,6 +8,7 @@ const pages = new Map();
 for (const [path, type] of [
   ["index.html", "text/html"], ["style.css", "text/css"], ["example.js", "text/javascript"],
   ["crest.svg", "image/svg+xml"], ["wordmark.svg", "image/svg+xml"], ["shakuhachi.webp", "image/webp"],
+  ...["scroll","launcher"].flatMap(name=>[[name+".jpg","image/jpeg"],[name+".mp4","video/mp4"]]),
   ["../README.md", "text/plain"]
 ]) {
   const key = path === "../README.md" ? "/README.md" : "/" + path;
@@ -22,14 +23,28 @@ export function preview(port = 4278) {
       response.writeHead(404).end();
       return;
     }
-    response.writeHead(200, {
+    let data=page.data, status=200;
+    if (page.type.startsWith("video/")) {
+      response.setHeader("Accept-Ranges","bytes");
+      if (request.headers.range) {
+        const range=/^bytes=(\d+)-(\d*)$/.exec(request.headers.range);
+        const from=range ? Number(range[1]) : data.length;
+        const to=range?.[2] ? Math.min(Number(range[2]),data.length-1) : data.length-1;
+        if (from>to) return response.writeHead(416,{"Content-Range":"bytes */"+data.length}).end();
+        status=206;
+        response.setHeader("Content-Range","bytes "+from+"-"+to+"/"+data.length);
+        data=data.subarray(from,to+1);
+      }
+    }
+    response.writeHead(status, {
+      "Content-Length": data.length,
       "Content-Type": page.type.startsWith("text/") ? page.type + "; charset=utf-8" : page.type,
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff"
     });
-    response.end(request.method === "GET" ? page.data : undefined);
+    response.end(request.method === "GET" ? data : undefined);
   });
   return server.listen(port, host);
 }

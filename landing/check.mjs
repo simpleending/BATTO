@@ -13,10 +13,11 @@ const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
 mkdirSync(dir,{recursive:true});
 const assets = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","preview.mjs","../README.md"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
-const seal = createHash("sha256").update(Buffer.concat(data)).digest("hex");
+const media=["scroll","launcher"].flatMap(n=>["jpg","mp4"].map(ext=>n+"."+ext));
+const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
 const report = {seal, bytes:data.slice(0,6).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
-const allowed = ["/", "/README.md", ...assets.slice(0,6).map(a=>"/"+a)];
+const allowed = ["/", "/README.md", ...[...assets.slice(0,6),...media].map(a=>"/"+a)];
 function check(name, ok){ report.checks.push({name,ok}); if(!ok)report.errors.push(name); }
 let browser;
 const server=preview(4289);
@@ -26,6 +27,7 @@ try {
   const context=await browser.newContext({viewport:{width:1440,height:900}, serviceWorkers:"block"});
   await context.route("**/*", async route=>{
     const req=route.request(); const url=new URL(req.url());
+    if(media.includes(url.pathname.slice(1)) && !url.pathname.endsWith(".jpg") && !report.playback) report.errors.push("unexpected preload");
     if(url.origin===HOST && allowed.includes(url.pathname) && !url.search && req.method()==="GET") return route.continue();
     report.blocked.push(url.origin); return route.abort();
   });
@@ -57,7 +59,7 @@ try {
       const tagline=rect(".tagline").height/parseFloat(getComputedStyle(document.querySelector(".tagline")).lineHeight);
       const hero=rect(".hero"), print=rect(".print"),copy=rect(".copy");
       const cmd=document.querySelector("#command"); const flags=cmd.textContent==="cargo run --locked --offline -- app" && cmd.children.length===2 && [...cmd.children].every(word=>word.clientHeight<parseFloat(getComputedStyle(cmd).fontSize)*1.7 && word.scrollWidth<=cmd.clientWidth+1);
-      const small=[...document.querySelectorAll("button:not([hidden]), a:not(.skip), input")].filter(n=>n.offsetWidth<24 || n.offsetHeight<44).map(n=>n.id||n.innerText);
+      const small=[...document.querySelectorAll("button:not([hidden]), a:not(.skip), input")].filter(n=>n.getClientRects().length && (n.offsetWidth<24 || n.offsetHeight<44)).map(n=>n.id||n.innerText);
       return {flags,width:innerWidth, overflow:document.documentElement.scrollWidth-innerWidth, tagline:Math.round(tagline), heroBottom:Math.round(hero.bottom), art:Math.round(print.width),small, assets:[...document.querySelectorAll("img")].every(i=>i.naturalWidth>0)};
     });
     report.sizes.push(result);
@@ -75,51 +77,25 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
   const el=s=>page.locator(s);
-  const eq=async (s,t)=>await el(s).textContent()===t;
-  const state=async (s,t,enabled)=>await eq("#phase",s) && await eq("#target",t) && (await el("#confirm").isEnabled())===enabled;
-  check("initial",await state("Ready","Page down",true));
+  check("two native players",await el("video").count()===2 && await el("#phrase").count()===0);
+  check("no autoplay or loop",await page.evaluate(()=>[...document.querySelectorAll("video")].every(v=>v.nextElementSibling?.matches("button.play") && v.paused && !v.autoplay && !v.loop && v.preload==="none")));
   await page.keyboard.press("Tab");
   check("skip focus first",await page.evaluate(()=>document.activeElement.classList.contains("skip")));
   await el("#try").click();
-  check("target focus",await page.evaluate(()=>document.activeElement.id==="phrase"));
-  await el("#confirm").click();
-  await el("[data-phrase='a little more']").click();
-  check("same-direction follow up",await state("Ready","Down a bit",true));
-  await el("#confirm").click();
-  check("small scroll",await page.evaluate(()=>document.getElementById("demo").style.getPropertyValue("--position")==="90%"));
-  await el("#confirm").click();
-  await el("#reset").click();
-  await el("#phrase").fill("open not");
-  check("incomplete stays preview",await state("Preview","Notepad",false));
-  await page.keyboard.type("epad");
-  check("typing",await state("Ready","Notepad",true));
-  await page.keyboard.press("Enter");
-  check("enter does not confirm",await state("Ready","Notepad",true));
-  await page.keyboard.press("Tab"); await page.keyboard.press("Enter");
-  check("keyboard confirmation",await state("Selected","Notepad",true));
-  check("no animation reduced motion",await page.evaluate(()=>getComputedStyle(document.querySelector("#target"),"::after").animationName==="none"));
-  await page.keyboard.press("Enter");
-  check("undo",await state("Ready","Notepad",true));
-  await el("[data-phrase='open github']").click();
-  check("correction",await state("Ready","GitHub",true));
-  await el("#confirm").click(); check("selected",await state("Selected","GitHub",true));
-  await save("selected");
-  await el("[data-phrase='open chrome']").click();
-  check("open browser",await state("Ready","Chrome",true));
-  await el("#phrase").fill("launch chrome");
-  check("launch synonym",await state("Ready","Chrome",true));
-  await el("#phrase").fill("send this");
-  check("unlisted action",await state("No match","Try open Chrome",false));
-  await el("#phrase").fill("open notepad actually github");
-  check("correction phrase",await state("Ready","GitHub",true));
-  await el("#phrase").fill("<not-a-control>");
-  check("unrecognized",await state("No match","Try open Chrome",false));
-  await page.keyboard.press("Escape");
-  check("escape",await state("Ready","Page down",true));
-  await el("[data-phrase='open notepad']").click();
-  check("complete",await state("Ready","Notepad",true));
-  await el("#reset").click();
-  check("reset",await state("Ready","Page down",true));
+  check("film anchor",page.url().endsWith("#example"));
+  report.playback=[];
+  for (const video of await el("video").all()) {
+    await video.locator("..").locator(".play").focus();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(v=>v.controls && v.currentTime>0 && !v.paused, await video.elementHandle(),{timeout:6000});
+    const info=await video.evaluate(async v=>{
+      v.pause();
+      await new Promise((ok,bad)=>{v.onseeked=ok;v.onerror=bad;v.currentTime=v.duration*.75;});
+      return [v.videoWidth,v.videoHeight,v.duration,v.currentTime,v.currentSrc.split("/").at(-1)];
+    });
+    report.playback.push(info);
+    check("keyboard playback and seek "+info[4],info[0]===1440 && info[1]===900 && Math.abs(info[2]-10)<.02 && info[3]>4);
+  }
   // Test the failure path without writing the system clipboard.
   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async()=>{throw Error("Denied in test");}}}));
   await el("#copy").click();
@@ -141,14 +117,15 @@ try {
   await mobile.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   report.mobile=await mobile.evaluate(()=>window.battoMetrics);
   await mobile.locator("#try").tap();
-  await mobile.locator("[data-phrase='open notepad']").tap();
-  await mobile.locator("#confirm").tap();
-  check("touch demo",await mobile.locator("#phase").innerText()==="Selected");
+  check("touch film link",mobile.url().endsWith("#example") && await mobile.locator("video").count()===2);
+  await mobile.locator(".play").first().tap();
+  await mobile.waitForFunction(()=>document.querySelector("video").currentTime>0);
+  check("touch starts the requested film only",await mobile.evaluate(()=>!document.querySelector("video").paused && document.querySelectorAll("video")[1].paused));
   await mobile.close();
   const plain=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844},serviceWorkers:"block"});
   await plain.route("**/*",route=>new URL(route.request().url()).origin===HOST ? route.continue():route.abort());
   await plain.goto(HOST+"/");
-  check("HTML fallback",await plain.locator("#static-example").isVisible() && !await plain.locator("#demo").isVisible());
+  check("HTML fallback",await plain.locator("video[controls]").count()===2 && await plain.locator("figcaption").count()===2);
   await plain.close();
 } catch(e) { report.errors.push(String(e).slice(0,400)); }
 finally {

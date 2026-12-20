@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/">
@@ -20,7 +20,7 @@
       <span>For Windows</span>
     </div>
     <nav aria-label="Main">
-      <a href="#example">Try it</a>
+      <a href="#example">Watch</a>
       <a class="repo-link" href="#repository">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
           <path d="M10 3v13m-6-6 6 6 6-6"/>
@@ -33,8 +33,8 @@
     <section class="hero" aria-labelledby="name">
       <div class="intro">
         <h1 id="name"><img src="./wordmark.svg" width="568" height="124" alt="BATTO"></h1>
-        <p class="tagline">Move through a page by voice.</p>
-        <p class="copy">Hold <kbd>Alt + B</kbd> and say <span>“scroll down.”</span> Release, then hold again for <span>“a little more.”</span> You can open apps and dictate drafts, too.</p>
+        <p class="tagline">Control Windows by voice.</p>
+        <p class="copy">Hold <kbd>Alt + B</kbd> to speak. Open an app, scroll a page or dictate a draft.</p>
       </div>
       <img class="print" src="./shakuhachi.webp" width="960" height="960" fetchpriority="high" alt="An ink print of a bamboo shakuhachi crossing a vermilion sun, framed by windblown leaves.">
       <div class="actions">
@@ -44,48 +44,34 @@
           </svg>
           Download for Windows
         </a>
-        <a class="link" id="try" href="#example">Try a command</a>
+        <a class="link" id="try" href="#example">Watch BATTO</a>
       </div>
     </section>
 
-    <section class="example row" id="example" aria-labelledby="example-title">
-      <div class="explain">
-        <h2 id="example-title">Try a command</h2>
-        <p>Type what you’d say. This example stays on the page and keeps your microphone off.</p>
-      </div>
-      <div id="demo" hidden>
-        <div class="control">
-          <div class="entry">
-            <div class="entry-head">
-              <label for="phrase">Command</label>
-              <button class="link reset" id="reset" type="button" data-phrase="scroll down">Reset</button>
-            </div>
-            <input id="phrase" type="text" value="scroll down" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="guide">
-          </div>
-          <div class="result" role="status" aria-live="polite" aria-atomic="true">
-            <span id="phase">Ready</span>
-            <strong id="target">Page down</strong>
-          </div>
-          <button id="confirm" class="primary" type="button" disabled>Confirm</button>
-        </div>
-        <div class="breath" aria-hidden="true"><i></i></div>
-        <span id="guide" class="visually-hidden">Type scroll down, open notepad, open chrome or open github, or use an example below. Confirm is a separate action. Escape resets.</span>
-        <div class="choices">
-          <button class="link" type="button" data-phrase="a little more">A little more</button>
-          <button class="link" type="button" data-phrase="open notepad">Open Notepad</button>
-          <button class="link" type="button" data-phrase="open github">Open GitHub</button>
-          <button class="link" type="button" data-phrase="open chrome">Open Chrome</button>
-        </div>
-      </div>
-      <div id="static-example">
-        <p><code>open not</code> previews <strong>Notepad</strong>. Finish with <code>open notepad</code> and confirm, or change the phrase to <code>open github</code> before deciding.</p>
+    <section class="films" id="example" aria-labelledby="example-title">
+      <h2 id="example-title">Voice or keyboard.</h2>
+      <div class="reels">
+        <figure>
+          <div class="player"><video width="1440" height="900" controls playsinline muted preload="none" poster="./scroll.jpg" aria-label="Scroll by voice" aria-describedby="scroll-description">
+            <source src="./scroll.mp4" type="video/mp4">
+            <a href="./scroll.mp4">Watch scroll by voice</a>
+          </video></div>
+          <figcaption id="scroll-description"><strong>Scroll by voice</strong> With Auto on, say “scroll down,” then “a little more.”</figcaption>
+        </figure>
+        <figure>
+          <div class="player"><video width="1440" height="900" controls playsinline muted preload="none" poster="./launcher.jpg" aria-label="Find a destination" aria-describedby="launcher-description">
+            <source src="./launcher.mp4" type="video/mp4">
+            <a href="./launcher.mp4">Watch the launcher demo</a>
+          </video></div>
+          <figcaption id="launcher-description"><strong>Find a destination</strong> Press Ctrl + Space, type “open pull requests” and hit Enter.</figcaption>
+        </figure>
       </div>
     </section>
 
     <section class="repository row" id="repository" aria-labelledby="repo-title">
       <div class="explain">
         <h2 id="repo-title">Set up on Windows</h2>
-        <p>Extract the ZIP and open Batto.Windows.exe. In Settings → Voice, test your microphone, enable voice and save. Speech uses the US English desktop recognizer.</p>
+        <p>Unzip and open Batto.Windows.exe. Test your mic in Settings → Voice, then enable voice and save. Requires US English speech recognition.</p>
         <a class="link readme" href="https://github.com/simpleending/batto#readme">Read the guide on GitHub</a>
       </div>
       <div>
