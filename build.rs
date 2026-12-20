@@ -86,6 +86,7 @@ fn main() {
         .arg("/resource:windows/Overlay.xaml,Overlay")
         .arg("/resource:windows/thumb.png,Thumb")
         .arg("/resource:windows/navigation.txt,Navigation")
+        .arg("/resource:windows/tlds.txt,PublicRoots")
         .arg(format!("/resource:{},Commands",out.join("commands.txt").display()))
         .arg("/win32icon:windows/batto.ico")
         .arg("/resource:windows/batto.ico,BattoIcon")

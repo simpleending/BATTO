@@ -38,7 +38,9 @@
       <Rectangle Name="Accept" Width="27" Height="27"/>
     </Button>
     <StackPanel VerticalAlignment="Center">
-      <TextBlock Name="State" Foreground="#F6F5EF" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+      <ScrollViewer Name="Destination" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Focusable="False" BorderThickness="0" Padding="0">
+        <TextBlock Name="State" Foreground="#F6F5EF" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+      </ScrollViewer>
       <TextBlock Name="Detail" Margin="0,4,0,0" Foreground="#D1D3CD" TextTrimming="CharacterEllipsis" FontSize="13"/>
     </StackPanel>
   </DockPanel></Border>

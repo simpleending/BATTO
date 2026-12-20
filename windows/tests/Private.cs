@@ -243,7 +243,7 @@ sealed partial class Private : IWindowScope {
             // Retain the original process handle for an accurate exit code.
             var handle=process.Handle;
             try {
-                for(int i=0;i<130&&!process.HasExited;i++) {
+                for(int i=0;i<220&&!process.HasExited;i++) {
                     await Task.Delay(150);
                     EnumDesktopWindows(GetThreadDesktop(GetCurrentThreadId()),(h,p)=>{
                         int id;
@@ -257,7 +257,7 @@ sealed partial class Private : IWindowScope {
                 }
                 // Edge can relaunch itself on a fresh profile. Never adopt by title alone.
                 if(!Active && browser=="edge" && process.HasExited && process.ExitCode==0) {
-                    for(int i=0;i<70 && !Active;i++) {
+                    for(int i=0;i<160 && !Active;i++) {
                         await Task.Delay(150);
                         EnumDesktopWindows(GetThreadDesktop(GetCurrentThreadId()),(h,p)=>{
                             int id;
@@ -278,7 +278,8 @@ sealed partial class Private : IWindowScope {
                         },IntPtr.Zero);
                     }
                 }
-                if(!Active)throw new Exception("Missing verified private test window");
+                if(!Active)throw new Exception("Missing verified private test window, first process "+
+                    (process.HasExited ? "exited "+process.ExitCode : "running"));
                 await Task.Delay(600);
                 if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
             } finally {
@@ -301,7 +302,7 @@ sealed partial class Private : IWindowScope {
             if(desk==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
             try {
                 using(var child=StartPrivate(typeof(Private).Assembly.Location,browser+" "+mode+" "+name,name)) {
-                    if(!child.WaitForExit(160000))throw new TimeoutException();
+                    if(!child.WaitForExit(210000))throw new TimeoutException();
                     Console.WriteLine(File.ReadAllText(Path.Combine(Root,name+".log")));
                     return File.ReadAllText(Path.Combine(Root,name+".log")).Contains("END PRIVATE")?0:1;
                 }

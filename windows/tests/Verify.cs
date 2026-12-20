@@ -76,9 +76,63 @@ class Verify {
         Check(c.Exact("open git hub dot com")==c.Exact("open github") && c.Exact("go to you tube").Name=="YouTube","spoken host names");
         foreach(var query in new[]{"open example dot com","go to example.com","open website example dot com"})
             Check(Catalog.Address(query).Path=="https://example.com/","confirmed domain "+query);
-        foreach(var query in new[]{"open example.com/next","open https://example.com","open example.com:443","open a@b.com",
+        foreach(var pair in new[] {
+            "open the rust subreddit|www.reddit.com/r/rust/",
+            "open reddit machine learning|www.reddit.com/r/machinelearning/",
+            "go to r slash ask science|www.reddit.com/r/askscience/",
+            "take me to the windows eleven subreddit|www.reddit.com/r/windows11/",
+            "open the build a pc subreddit|www.reddit.com/r/buildapc/",
+            "open games underscore today on reddit|www.reddit.com/r/games_today/",
+            "open r/Python|www.reddit.com/r/python/",
+            "r/learn_python|www.reddit.com/r/learn_python/",
+            "visit docs dot python dot org slash three slash library|docs.python.org/3/library",
+            "open news dot y combinator dot com|news.ycombinator.com/",
+            "go to example dot co dot uk slash about dash us|example.co.uk/about-us",
+            "open example dot technology|example.technology/",
+            "HTTPS://Docs.Example.COM/Foo-Bar?q=Test%20One&lang=en#PartA|docs.example.com/Foo-Bar?q=Test%20One&lang=en#PartA",
+            "open example.com/next|example.com/next",
+            "open https://example.com|example.com/",
+            "open example.com?query|example.com/?query",
+            "example.com/a/b?x=UPPER&ref=123#Results|example.com/a/b?x=UPPER&ref=123#Results",
+            "open example dot com slash news question mark page equals two|example.com/news?page=2",
+            "search the web for how to learn rust|www.google.com/search?q=how%20to%20learn%20rust"
+        }) {
+            var input=pair.Split('|');
+            var target=Catalog.Address(input[0]);
+            Check(target!=null && target.Path=="https://"+input[1] && c.CanOpen(target),"web route "+pair+" actual "+(target==null?"none":target.Path));
+            Check(c.Search(input[0]).Single().Path==target.Path,"keyboard parity "+input[0]);
+        }
+        using(var reader=new StreamReader(typeof(Catalog).Assembly.GetManifestResourceStream("PublicRoots"))) {
+            string root;
+            while((root=reader.ReadLine())!=null) {
+                if(root.StartsWith("#"))continue;
+                string host="docs.batto-test."+root.ToLowerInvariant();
+                string link="https://"+host+"/Read/Me?File=One%20Two#Section";
+                var page=Catalog.Address(link);
+                Check(page!=null && page.Path==link && c.CanOpen(page),"public root round trip "+host);
+            }
+        }
+        string limit="https://example.com/".PadRight(4096,'a');
+        Check(c.Search(limit).Single().Path==limit && c.Search(limit+"b").Count==0,"never open a truncated link");
+        foreach(var bad in new[]{"open r/","r/rust?delete","open reddit rust or python","open r/too_long_for_community_name",
+            "open subreddit test and send","open r/-test","open javascript:alert(1)","file:///C:/sample","open ftp://example.com",
+            "open https://x:y@example.com/a","https://example.com@other.org","https://example.com\\@other.org",
+            "open not a url","open test.invalid","open a.local","open example.com/../private","https://a.com/%2e%2e/x",
+            "example.com/%0Aheader","example.com/hello\" --new-window","example.com?q=foo bar","example.com#go\nnow",
+            "open example.com and open reddit","open reddit actually python","open localhost.com","https://host..com","open my bank or github"})
+            Check(Catalog.Address(bad)==null,"invalid destination "+bad);
+        foreach(var invalidLink in new[]{"https://www.example.com/\r\n","HTTP://example.com/","open example.com/%FF%0d","example.com/\u202Ehtml","open 127.1",
+            "open https://site.invalid/","example.com?access_token=synthetic","open example.com port 80","https://example.com:4444/path"}) {
+            Check(Catalog.Address(invalidLink)==null,"unusable address "+invalidLink);
+        }
+        Check(Catalog.Address("https://bücher.de/Lesen").Path=="https://xn--bcher-kva.de/Lesen","show a normalized international host");
+        Check(Catalog.Address("docs.example.com/Mixed%20Case?k=Hello%2BWorld").Path=="https://docs.example.com/Mixed%20Case?k=Hello%2BWorld","preserve escaped URL");
+        Check(Catalog.Address("https://example.com/"+new string('x',4096))==null,"reject long input without truncation");
+        var longPage="docs.example.com/"+new string('a',230)+"?Case=Sensitive";
+        Check(c.Search(longPage).Single().Path=="https://"+longPage,"long path preserved");
+        foreach(var query in new[]{"open example.com:443","open a@b.com",
             "open -bad.com","open 127.0.0.1","open example.com and send","open example.com or reddit","open localhost","open example.exe",
-            "never open example.com","open example dot com actually reddit","open example.com --new-window","open example.com?query"})
+            "never open example.com","open example dot com actually reddit","open example.com --new-window","open example.com --flag"})
             Check(Catalog.Address(query)==null && c.Exact(query)==null,"no ambiguous domain "+query);
         var browser=c.Exact("open chrome");
         if(browser!=null) {
@@ -264,6 +318,28 @@ class Verify {
         }
         Console.WriteLine("{0} offline scroll phrases, 10,000 matches in {1:F2} ms", c.Gestures.Count, timer.Elapsed.TotalMilliseconds);
         if (!speech) return;
+        foreach(var sample in new[]{
+            "open the python subreddit|www.reddit.com/r/python/",
+            "open reddit programming|www.reddit.com/r/programming/",
+            "open r slash linux|www.reddit.com/r/linux/",
+            "open the machine learning subreddit|www.reddit.com/r/machinelearning/",
+            "open the windows eleven subreddit|www.reddit.com/r/windows11/",
+            "open subreddit spelled r u s t|www.reddit.com/r/rust/",
+            "open the photography subreddit|www.reddit.com/r/photography/",
+            "open subreddit space|www.reddit.com/r/space/",
+            "visit example dot technology|example.technology/",
+            "open docs dot python dot org|docs.python.org/",
+            "open example dot com slash about|example.com/about",
+            "go to example dot co dot uk|example.co.uk/",
+            "open example dot org slash tutorials|example.org/tutorials",
+            "open website spelled t e s t dot org|test.org/",
+            "search the web for red pandas|www.google.com/search?q=red%20pandas"
+        }) {
+            var pair=sample.Split('|');
+            var recognized=Speech.Decode(Spoken(pair[0]),Speech.Commands(c),CancellationToken.None);
+            var web=recognized==null || !recognized.Website ? null : Catalog.Address(recognized.Text,true);
+            Check(web!=null && web.Path=="https://"+pair[1] && c.CanOpen(web),"spoken web route "+sample);
+        }
         foreach(var phrase in new[]{"open launcher","open the launcher","open a website","open git hub","go to youtube"})
             Check(ListenSample(phrase,"",c)==phrase,"spoken destination "+phrase);
         if(c.Exact("open chrome")!=null)

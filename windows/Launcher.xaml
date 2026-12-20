@@ -157,7 +157,7 @@
               </Button>
               <Grid Margin="0,0,10,0">
                 <TextBlock Name="Placeholder" Text="Search apps, websites and actions" FontSize="19" Foreground="{DynamicResource Grey}" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                <TextBox Name="Query" Padding="0" FontSize="19" MaxLength="128" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Search apps, websites and actions"/>
+                <TextBox Name="Query" Padding="0" FontSize="19" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Search apps, websites and actions"/>
               </Grid>
             </DockPanel>
           </Border>
@@ -172,7 +172,7 @@
           <Border DockPanel.Dock="Bottom" Height="39" Margin="10,0" VerticalAlignment="Center">
             <DockPanel>
               <TextBlock Name="VoiceHint" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Small}"/>
-              <TextBlock Name="VoiceTitle" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" FontSize="13" Text="Try “open GitHub” or “open pull requests”"/>
+              <TextBlock Name="VoiceTitle" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" FontSize="13" Text="Try “open the Python subreddit” or paste a link"/>
             </DockPanel>
           </Border>
           <Grid>

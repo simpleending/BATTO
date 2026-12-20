@@ -27,7 +27,7 @@ namespace Batto {
         internal Voice(IVoiceHost parent, Window launcher=null, WindowMoves sharedMoves=null) {
             moves=sharedMoves ?? new WindowMoves();
             panel=launcher;
-            pillSize=new WindowScale(hud.View,true);
+            pillSize=hud.SizeControl;
             if (launcher!=null) launcherSize=new WindowScale(launcher,false);
             app = parent;
             RefreshTheme();
@@ -111,14 +111,17 @@ namespace Batto {
         }
 
         internal async void Start(int heldKey, bool draft, string keyboardAction = null) {
-            if (handsFree) Stop();
+            var address=keyboardAction==null ? null : Catalog.Address(keyboardAction);
+            bool keepListening=handsFree && address!=null;
+            if (keepListening && Busy) return;
+            if (handsFree && !keepListening) Stop();
             if (pending!=null) {
                 if (!draft && keyboardAction==null) HoldApproval(heldKey);
                 return;
             }
-            if (Active) return;
+            if (Active && !keepListening) return;
             bool keyboardOnly = keyboardAction != null;
-            Stop("", true);
+            if(!keepListening)Stop("", true);
             if (!keyboardOnly && !app.Prefs.Voice) { app.Settings(); return; }
             trigger = heldKey == 1 || keyboardOnly ? new BindingKey(heldKey) : app.Prefs.Keys[draft ? 3 : 2];
             dictation = draft;
@@ -126,7 +129,7 @@ namespace Batto {
             var owner = app.Foreground();
             if (owner == null) { Stop("Choose an app and try again."); return; }
             var saved = owner.Self && !draft ? app.TakeBrowser() : null;
-            if (!app.Register(10, 0x4000, 27)) {
+            if (!keepListening && !app.Register(10, 0x4000, 27)) {
                 if (saved != null) saved.Dispose();
                 Stop("Esc unavailable. Check your shortcuts."); return;
             }
@@ -134,12 +137,11 @@ namespace Batto {
             var current = turn = saved ?? new Target(owner);
             if (keyboardOnly) {
                 Phase(3200);
-                hud.Show("Checking the active window…", "Microphone off");
+                hud.Show("Checking the active window…", keepListening ? "Mic on" : "Microphone off");
                 bool bound = saved != null || await Task.Run(() => current.Pin());
                 if (current != turn) return;
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
-                var action=app.Prefs.Catalog.Exact(keyboardAction);
-                var address=Catalog.Address(keyboardAction);
+                var action=keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
                 if(address!=null) OfferApproval(current,address);
                 else if(action==null) await Suggest(current,keyboardAction);
                 else Execute(current,action);
@@ -179,12 +181,21 @@ namespace Batto {
                 return;
             }
             if (!current.Valid) { End("The target changed. Try again."); return; }
-            if (!dictation && result!=null && result.Website && (!handsFree || afterWake || Wake=="") &&
-                (result.Text.Contains(".") || result.Text.IndexOf(" dot ",StringComparison.OrdinalIgnoreCase)>=0)) {
-                var address=Catalog.Address(result.Text);
-                if(address!=null && (!result.Clear || app.Prefs.Catalog.Exact(result.Text)==null)) {
-                    OfferApproval(current,address);
-                    return;
+            if (!dictation && result!=null && !String.IsNullOrWhiteSpace(result.Text)) {
+                var words=Catalog.Clean(result.Text);
+                if(handsFree && !afterWake && Wake!="") {
+                    if(!words.StartsWith(Wake+" ",StringComparison.Ordinal))words="";
+                    else words=words.Substring(Wake.Length+1);
+                }
+                if(Catalog.WebRequest(words) && !words.StartsWith("write on screen ",StringComparison.Ordinal)) {
+                    var known=app.Prefs.Catalog.Exact(words);
+                    if(known==null) {
+                        var site=result.Website ? Catalog.Address(words,true) : null;
+                        if(site!=null)OfferApproval(current,site);
+                        else End("Try “open the Python subreddit” or paste the address.");
+                        return;
+                    }
+                    if(!result.Clear && result.Website && known.Launchable) { OfferApproval(current,known); return; }
                 }
             }
             if (handsFree) {

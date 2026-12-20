@@ -15,6 +15,8 @@ namespace Batto {
         internal Action Approve { get; set; }
         readonly Button confirm, stop;
         readonly TextBlock state, detail;
+        readonly ScrollViewer destination;
+        internal readonly WindowScale SizeControl;
         static readonly BitmapFrame Crest = LoadCrest();
         static BitmapFrame LoadCrest() {
             // The default ICO frame is only 16px. Use the largest for scaled headers.
@@ -32,6 +34,8 @@ namespace Batto {
         }
         internal Overlay() {
             state = (TextBlock)View.FindName("State");
+            destination=(ScrollViewer)View.FindName("Destination");
+            SizeControl=new WindowScale(View,true);
             detail = (TextBlock)View.FindName("Detail");
             confirm = (Button)View.FindName("Confirm");
             confirm.Click += (s, e) => { if (Approve != null) Approve(); };
@@ -52,9 +56,23 @@ namespace Batto {
             if (msg == 0x21) { handled = true; return new IntPtr(3); } // WM_MOUSEACTIVATE: MA_NOACTIVATE
             return IntPtr.Zero;
         }
-        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false) {
+        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false) {
             state.Text = headline;
             detail.Text = hint;
+            // A reviewed URL must stay readable all the way to the fragment.
+            if(address || state.TextWrapping==TextWrapping.Wrap) {
+                state.TextWrapping=address ? TextWrapping.Wrap : TextWrapping.NoWrap;
+                state.TextTrimming=address ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+                destination.VerticalScrollBarVisibility=address ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+                destination.MaxHeight=address ? Math.Max(48,Math.Min(260,SystemParameters.WorkArea.Height/2-90)) : Double.PositiveInfinity;
+                double extra=0;
+                if(address) {
+                    state.Measure(new Size(252,Double.PositiveInfinity));
+                    extra=Math.Max(0,Math.Min(destination.MaxHeight,Math.Ceiling(state.DesiredSize.Height))-20);
+                    destination.ScrollToTop();
+                }
+                SizeControl.Expand(extra);
+            }
             string label = receipt ? "Dismiss" : prompt ? "Decline and stop" : "Stop listening";
             stop.ToolTip = label + " (Esc)";
             System.Windows.Automation.AutomationProperties.SetName(stop, label);

@@ -353,7 +353,7 @@ namespace Batto {
             query.SelectAll();
             if (spoken) {
                 rows.SelectedIndex = -1;
-                if(input=="" && voice.ListeningNow) Status(sites ? "Say a site name, or say “open example dot com”." : "Say an app or website name, or type to search.");
+                if(input=="" && voice.ListeningNow) Status(sites ? "Say a site, a subreddit, or paste a link." : "Say an app or website name, or type to search.");
                 else Status(rows.Items.Count == 0 ? "Try a shorter name or type a new command." : "Choose with ↓, then press Enter.");
             }
         }
@@ -369,7 +369,8 @@ namespace Batto {
             if (Selected != null) rows.ScrollIntoView(Selected);
             Text("Section", String.IsNullOrWhiteSpace(query.Text) ? "" : result.Count + " found");
             Visible("NoResults", result.Count == 0);
-            Text("NoResults",Intent.Available && category=="All" && Intent.Eligible(Catalog.Clean(query.Text)) ?
+            Text("NoResults",Catalog.WebRequest(Catalog.Clean(query.Text)) ? "Check the address, try r/python, or say “search the web for…”." :
+                Intent.Available && category=="All" && Intent.Eligible(Catalog.Clean(query.Text)) ?
                 "Press Enter to find a control or app with the local model." : "No matches. Try a shorter name or a calculation like 24 × 3.");
             Visible("Placeholder", query.Text.Length == 0);
         }
@@ -415,7 +416,7 @@ namespace Batto {
             var item = Selected;
             if (voice.Busy || !view.IsActive) return;
             if (item == null) {
-                if(rows.Items.Count==0 && category=="All" && Intent.Available && Intent.Eligible(Catalog.Clean(query.Text)))
+                if(rows.Items.Count==0 && category=="All" && !Catalog.WebRequest(Catalog.Clean(query.Text)) && Intent.Available && Intent.Eligible(Catalog.Clean(query.Text)))
                     voice.Start(0,false,query.Text);
                 return;
             }

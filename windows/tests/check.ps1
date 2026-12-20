@@ -8,7 +8,7 @@ $target=if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DI
 $out=Join-Path $target 'windows-verification'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $exe=Join-Path $out 'Batto.Check.exe'
-$resources=@("/resource:$windows\navigation.txt,Navigation","/resource:$windows\Overlay.xaml,Overlay","/resource:$windows\Launcher.xaml,Launcher")
+$resources=@("/resource:$windows\tlds.txt,PublicRoots","/resource:$windows\navigation.txt,Navigation","/resource:$windows\Overlay.xaml,Overlay","/resource:$windows\Launcher.xaml,Launcher")
 $resources+="/resource:$windows\batto.ico,BattoIcon"
 $resources+="/resource:$windows\thumb.png,Thumb"
 foreach ($domain in 'github.com','www.reddit.com','www.wikipedia.org','www.youtube.com') {

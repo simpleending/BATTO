@@ -47,7 +47,7 @@ namespace Batto {
         }
     }
 
-    sealed class Catalog {
+    sealed partial class Catalog {
         internal readonly List<Item> Items = new List<Item>();
         internal readonly Dictionary<string,Item> Commands = new Dictionary<string,Item>(StringComparer.Ordinal);
         internal readonly Dictionary<string, int> Gestures = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -153,24 +153,6 @@ namespace Batto {
             }
         }
 
-        // A new host is only a proposal. No paths, credentials, ports, flags or local addresses.
-        internal static readonly string[] Endings={"com","org","net","io","dev","app","ai","edu","gov","co"};
-        internal static Item Address(string input) {
-            var match=Regex.Match(CommandText(input),@"\A(?:open|go to|visit) (?:website )?([a-z][a-z0-9-]{0,16}[a-z0-9]|[a-z])(?: dot |\.)([a-z]{2,3})\z");
-            if(!match.Success || !Endings.Contains(match.Groups[2].Value))return null;
-            string label=match.Groups[1].Value;
-            if(label.Contains("--") || label=="localhost")return null;
-            string host=label+"."+match.Groups[2].Value;
-            return new Item(Kind.Address,host,"Confirm website","\uE774","https://"+host+"/");
-        }
-
-        internal bool CanOpen(Item item) {
-            if(item==null || !item.Launchable)return false;
-            if(item.Kind!=Kind.Address)return Items.Contains(item);
-            var site=Address("open "+item.Name);
-            return site!=null && item.Path==site.Path && item.Name==site.Name;
-        }
-
         void App(string name, string root, string file, string icon) {
             if (String.IsNullOrEmpty(root) || Items.Any(x => x.Name == name)) return;
             var path = Path.Combine(root, file);
@@ -216,6 +198,7 @@ namespace Batto {
         }
 
         internal List<Item> Search(string input) {
+            if(input.Length>4096)return new List<Item>();
             string query = CommandText(input);
             if (query == "") return new List<Item>(Items);
             int step;
@@ -226,8 +209,10 @@ namespace Batto {
                 return new List<Item> { new Item(Kind.Answer, answer, "Copy result", "\uE8EF") };
             Item route;
             if (Commands.TryGetValue(query,out route)) return new List<Item> { route };
-            var address=Address(query);
+            var address=Address(input);
             if(address!=null)return new List<Item> { address };
+            if(input.Length>128 || (WebRequest(query) && (query.Contains("://") || query.Contains(" dot ") || query.Contains("/"))))
+                return new List<Item>();
             var terms = Regex.Replace(query, @"^(open|launch|start|find|search for|search) ", "")
                 .Split(new[] { " or " }, StringSplitOptions.RemoveEmptyEntries);
             return Items.Select(x => new { Row = x, Score = terms.Min(q => Rank(x, q)) })

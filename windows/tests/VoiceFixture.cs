@@ -19,7 +19,16 @@ sealed partial class Private : IVoiceHost {
     public void Settings(Item item) { throw new Exception("Unexpected settings"); }
     public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
     public void ShowResults(string message,bool spoken,bool sites) { throw new Exception("Unexpected results"); }
-    public void OpenApp(Item item,string originalApp) { throw new Exception("Launch blocked in test"); }
+    string expectedUrl;
+    public void OpenApp(Item item,string originalApp) {
+        if(expectedUrl==null || originalApp!=App || item.Kind!=Kind.Address)throw new Exception("Unexpected launch");
+        var target=Launcher.Destination(Prefs.Catalog,item,originalApp);
+        if(target==null || target.UseShellExecute || target.Arguments!=expectedUrl ||
+            !target.FileName.EndsWith("\\"+App+".exe",StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Destination or original browser changed");
+        Console.WriteLine("PASS intercepted "+App+" navigation "+target.Arguments);
+        expectedUrl=null;
+    }
     public Target TakeBrowser() { throw new Exception("Unexpected palette"); }
     public bool Down(int key) { return key==27 ? escape : held && (key==Prefs.Keys[2].Code || key==17); }
     bool held,escape;
@@ -116,13 +125,28 @@ sealed partial class Private : IVoiceHost {
             await Task.Delay(500);
             if(!mic.Live||initial!=await Task.Run(()=>Proof()))throw new Exception("Speech followed tab");
             Console.WriteLine("PASS tab switch during speech, neither page changed");
+            await Say("open the python subreddit");
+            await Until(()=>Label()=="www.reddit.com/r/python/","bound address review");
+            await Task.Run((Action)SwitchFixtureTab);
+            await Until(()=>Label()=="Always listening","changed tab retires address");
+            await Say("yes");
+            await CheckPage("blank",0);
+            await Task.Run((Action)SwitchFixtureTab);
+            await Task.Delay(400);
+            if(initial!=await Task.Run(()=>Proof()))throw new Exception("Address crossed tabs");
+            Console.WriteLine("PASS pending URL dropped on tab change, stale yes inert");
         } finally {voice.Stop();}
     }
     async Task VoiceTest() {
         await Task.Run((Action)Batto.Page.Prepare);
         Prefs=new Preferences("unused"){Voice=true,Auto=true,Wake="hello atlas"};
         voice=new Voice(this);
-        for(int n=0;n<15;n++){ if(await Task.Run(()=>Proof())!="unavailable")break; await Task.Delay(120); }
+        // The window title can precede the accessibility tree on a fresh browser profile.
+        for(int n=0;;n++){
+            if(await Task.Run(()=>Proof()!="unavailable" && Batto.Page.Read(this)!=null))break;
+            if(n>=40)throw new Exception("Fixture document not ready for voice");
+            await Task.Delay(150);
+        }
         try {
             foreach(string phrase in new[]{"scroll down","focus composer","scroll up","focus search"}) {
                 string error;
@@ -219,6 +243,15 @@ sealed partial class Private : IVoiceHost {
             await Say("focus search");
             await CheckPage("search",1);
             Console.WriteLine("PASS hands-free film sequence, first "+first+" px then "+extra+" px and focus");
+            foreach(var pair in new[]{"open the python subreddit|www.reddit.com/r/python/","open example dot com slash about|example.com/about"}) {
+                var parts=pair.Split('|');
+                await Say(parts[0]);
+                await Until(()=>Label()==parts[1],"display exact address");
+                expectedUrl="https://"+parts[1];
+                await Say("yes");
+                await Until(()=>expectedUrl==null && Label()=="Always listening","only reviewed URL");
+                await CheckPage("search",1);
+            }
             escape=true;
             await Until(()=>!voice.Active,"Escape");
             if(mic.Live||Label()!="")throw new Exception("Esc left capture active");

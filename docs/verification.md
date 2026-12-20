@@ -1,4 +1,13 @@
-# Windows release verification · 0.2.1
+# Windows release verification · 0.2.2
+
+The navigation checks used generated US English speech on Windows and local pages in private Chrome and Edge profiles. No live microphone, personal tabs or external websites were used for these checks.
+
+- The Windows suite passed 2,414 assertions. It tested typed links with paths, queries and fragments across all 1,435 bundled domain endings. This checks URL construction, not whether a site exists or is safe.
+- In a development set of 11 spoken requests, exact destinations rose from 0 to 10 after changes to Windows Speech grammar and routing. On an expanded set, 15 of 18 matched. “Rust” became “Russ”, the final letter of a spelled “org” was misheard, and a multiword domain failed. “Open subreddit spelled R U S T” worked. These are development examples, not an independent accuracy estimate or a comparison of AI models.
+- Both browsers scrolled and focused fields on the local test page. BATTO prepared the expected browser executable and exact HTTPS argument for `www.reddit.com/r/python/` and `example.com/about` after confirmation. The harness intercepted both launches. Switching tabs during a pending review canceled it, including after returning and saying “yes”. Earlier Edge attempts on a busy drive had startup and UI Automation timeouts. The same fixture passed on a less busy drive.
+- The native workflow checked wake phrases, voice refusal, expanded review of long links, and typed links while Always listening stayed active. All 13 ZIP files matched after extraction and both packaged helpers passed their checks.
+
+## Previous Windows release · 0.2.1
 
 The tests use generated US English audio. They do not measure live microphone quality or guarantee recognition of an unfamiliar domain.
 

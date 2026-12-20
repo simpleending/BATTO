@@ -54,10 +54,10 @@ namespace Batto {
             string answer=(handsFree ? "Mic on · Say yes or no" : "Hold " + app.Prefs.Keys[2] + " · Say yes or no");
             if (!item.Launchable) answer=offered.Target.BrowserName+" · "+answer;
             if (offered.Registered) answer+=" · Alt + Y";
-            hud.Show(item.Kind==Kind.Address ? item.Name+"?" : item.Launchable ? "Open " + item.Name + "?" :
+            hud.Show(item.Kind==Kind.Address ? (item.Name.Contains("/") ? item.Name : item.Name+"?") : item.Launchable ? "Open " + item.Name + "?" :
                 item.Kind==Kind.ReviewClose ? "Focus the Close pull request button?" :
                 item.Kind==Kind.Scroll ? ("Scroll " + (item.Step>0 ? "down" : "up") +
-                (Math.Abs(item.Step)==1 ? " a little?" : "?")) : item.Name + "?",answer,true);
+                (Math.Abs(item.Step)==1 ? " a little?" : "?")) : item.Name + "?",answer,true,address:item.Kind==Kind.Address);
         }
 
         internal bool ConfirmHotkey(int id,long chord) {

@@ -67,7 +67,7 @@ namespace Batto {
             var grammar=current.IsLauncher ? (armed ? launcherCommands : launcherWake) :
                 (armed ? localCommands : wakeCommands);
             speech = new SpeechTurn(grammar, current.Cancellation,
-                current.Pin, armed ? wakeBinding : null);
+                current.Pin, armed ? wakeBinding : null,armed ? "" : Wake);
             afterWake = armed;
             armed = false;
             Phase(9300);

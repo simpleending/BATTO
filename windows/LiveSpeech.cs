@@ -13,11 +13,11 @@ namespace Batto {
         bool sealedInput, aborted;
         internal bool Failed { get { lock (buffer) return aborted; } }
         internal Task<Transcript> Completed { get { return result; } }
-        internal LiveSpeech(string[] grammar, CancellationToken cancel) {
+        internal LiveSpeech(string[] grammar, CancellationToken cancel,string wake="") {
             result = Task.Run(() => {
                 using (cancel.Register(Abort)) {
                     try {
-                        var transcript = Speech.DecodeStream(this, grammar, cancel, 29000);
+                        var transcript = Speech.DecodeStream(this, grammar, cancel, 29000,wake);
                         lock (buffer) return !aborted && sealedInput && !cancel.IsCancellationRequested ? transcript : null;
                     }
                     finally { lock (buffer) {

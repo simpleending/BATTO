@@ -10,11 +10,12 @@ namespace Batto {
     // Per-window session zoom. Resizing never commits unrelated edits in Settings.
     sealed class WindowScale {
         readonly Window view;
-        readonly double width, height;
+        readonly double width, baseHeight;
+        double height;
         readonly bool pill;
         double scale=1;
         internal WindowScale(Window window, bool isPill) {
-            view=window; width=view.Width; height=view.Height; pill=isPill;
+            view=window; width=view.Width; height=baseHeight=view.Height; pill=isPill;
             var grip=(Thumb)view.FindName("ScaleGrip");
             grip.DragDelta+=(s,e)=>Set(scale*(1+e.HorizontalChange/width*(pill ? 2 : 1)));
             grip.MouseDoubleClick+=(s,e)=>Step(0);
@@ -23,6 +24,14 @@ namespace Batto {
                 e.Handled=true;
                 Step(Math.Sign(e.Delta));
             };
+        }
+
+        internal void Expand(double extra) {
+            double next=baseHeight+extra;
+            if(next==height)return;
+            if(view.IsVisible)view.Top+=scale*(height-next);
+            height=next;
+            view.Height=scale*height;
         }
 
         internal int Step(int delta) {

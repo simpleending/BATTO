@@ -23,7 +23,9 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 | --- | --- |
 | Open an app | Say “open Chrome”, “launch Chrome” or “open Notepad”. BATTO must recognize the installed app. |
 | Choose a website | Say “open a website”. With the launcher in front and Always listening on, say “GitHub”. |
-| Visit a new address | Say “open example dot com”. Check the exact address before saying “yes”. Say “no” to cancel. |
+| Visit a subreddit | Say “open the Python subreddit”, “open Reddit programming” or “open R slash Linux”. Try “open subreddit spelled R U S T” for tricky names. |
+| Open a specific page | Say “open example dot com slash about” or paste a full HTTPS link in the launcher. Check the destination before saying “yes”. Say “no” to cancel. |
+| Find a page by topic | Say “search the web for red pandas”. Approve to open the search on Google. |
 | Open a site | Say “open Git Hub”, “open pull requests” or “open the Codex Reddit”. The launcher understands the same phrases. |
 | Move a window | Say “move this window left”, “snap window right” or “restore window” over a resizable, non-maximized window. |
 | Focus a field | Try “jump to the search field” or “put the cursor in the reply box”. The field must have a unique, accessible label. |
@@ -41,7 +43,7 @@ Voice, Auto and copy history start off. BATTO never starts a listening session a
 
 ## What runs locally
 
-The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher recognizes a catalog of installed apps and six shortcuts across four sites. Other [supported web addresses](docs/windows.md#open-apps-and-websites-by-voice) always need confirmation. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
+The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher recognizes installed apps and built-in web shortcuts. You can also open [other subreddits and HTTPS pages](docs/windows.md#open-apps-and-websites-by-voice) after reviewing the address. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
 
 Common commands like **scroll down** run without an AI lookup. With the local model bundle, hold **Alt + B** and describe a control in the active window, or press **Enter** on an unmatched launcher query. “Get me the weekly report” can find a button named **Weekly reports**. Confirm to focus it. You choose whether to press it.
 

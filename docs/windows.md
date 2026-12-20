@@ -19,7 +19,21 @@ With **Always listening** running, say “open launcher”. Wait for the panel, 
 
 “Open a website” shows the Websites list without choosing a row. Try “open GitHub”, then “open pull requests”. With Auto enabled, clear requests for known destinations can open immediately. The launcher also accepts keyboard search.
 
-To propose a new address, say “open example dot com” or type `open example.com` in the launcher and press Enter. In Wake word mode, say the wake phrase first and wait for Ready before speaking a new address. Check the displayed domain. Even with Auto, only a separate approval opens the HTTPS home page. A single name of up to 18 letters, digits or hyphens must start with an English letter and end with a letter or digit. Consecutive hyphens are excluded. Supported endings are .com, .org, .net, .io, .dev, .app, .ai, .edu, .gov and .co. Subdomains, paths, IP addresses, ports and query strings are outside this voice flow.
+For a new destination, say the request directly, add your wake phrase in Wake word mode, or type in the launcher and press Enter. Check the full address on the voice bar. Scroll through long links. Say **yes** to open or **no** to dismiss. New addresses need approval even with Auto. Switching tabs while the question is open cancels it.
+
+| Destination | Try saying | Keyboard example |
+| --- | --- | --- |
+| Reddit community | “Open the machine learning subreddit” or “open Reddit machine learning” | `r/MachineLearning` |
+| Unfamiliar name | “Open subreddit spelled R U S T” | `r/rust` |
+| Subdomain | “Open docs dot Python dot org” | `docs.python.org` |
+| Specific page | “Open example dot com slash about” | `example.com/about` |
+| A topic without a URL | “Search the web for red pandas” | `search the web for red pandas` |
+
+Community names can contain letters, numbers and underscores. BATTO joins spoken words, so “Windows eleven” becomes `windows11`. Say “underscore” when needed. If speech gets a name wrong, dismiss it and spell it out or paste the link. BATTO builds the URL locally. It cannot tell whether a site or community exists before you visit.
+
+Say “dot”, “slash”, “dash” or “question mark” for separators. Paste a complete HTTPS link for case-sensitive paths, queries or fragments, such as `https://example.com/Guide?page=Two#Setup`. The input and resulting link must each fit within 4,096 characters. International domain names appear in ASCII form. The app checks endings offline against the [IANA list](https://data.iana.org/TLD/tlds-alpha-by-domain.txt) bundled in `windows/tlds.txt` (version 2026121901). IP addresses, custom ports, embedded logins and non-HTTPS URLs are unsupported.
+
+Use **search the web for** when you know the topic but not the address. The explicit search opens Google with the displayed query after approval. Ordinary launcher filtering stays local. Avoid private links, passwords or tokens. The browser can record destinations in its history.
 
 ## Answer aloud
 

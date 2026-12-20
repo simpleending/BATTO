@@ -45,13 +45,13 @@ namespace Batto {
     sealed class SpeechTurn {
         internal readonly LiveSpeech Audio;
         internal readonly Task<bool> Binding;
-        internal SpeechTurn(string[] commands, CancellationToken stop, Func<bool> pin, Task<bool> existing = null) {
+        internal SpeechTurn(string[] commands, CancellationToken stop, Func<bool> pin, Task<bool> existing = null, string wake="") {
             var elapsed = Stopwatch.StartNew();
             Binding = existing ?? Task.Run(() => {
                 try { return !stop.IsCancellationRequested && pin() && elapsed.ElapsedMilliseconds < 3200; }
                 catch (Exception) { return false; }
             });
-            Audio = new LiveSpeech(commands, stop);
+            Audio = new LiveSpeech(commands, stop,wake);
         }
         internal async Task<Transcript> Finish() {
             var transcript = await Audio.Finish();

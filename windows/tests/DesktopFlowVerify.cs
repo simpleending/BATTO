@@ -211,7 +211,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             }
         } finally { Hwnd=IntPtr.Zero; peer.Close(); }
     }
-    internal async Task VerifyLauncher(Launcher palette,IntPtr handle) {
+    internal async Task VerifyLauncher(Launcher palette,IntPtr handle,Voice session) {
         Palette=palette;
         await Say("open launcher");
         await Until(()=>Self && Label()=="Always listening","spoken launcher");
@@ -240,6 +240,33 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         await Say("yes");
         await Until(()=>launches.Count==count+1 && Label()=="Always listening","confirmed domain");
         Check(launches.Last()=="example.com","confirmed host once");
+        count=launches.Count;
+        foreach(var words in new[]{"open the python subreddit","open example dot com slash about","open docs dot python dot org","search the web for red pandas"}) {
+            var site=Catalog.Address(words);
+            await Say(words);
+            await Until(()=>Label()==(site.Name.Contains("/") ? site.Name : site.Name+"?"),"web review "+words);
+            var bar=Application.Current.Windows.OfType<Window>().Single(w=>w.IsVisible && w.FindName("State")!=null);
+            bar.UpdateLayout();
+            var state=(TextBlock)bar.FindName("State");
+            Check(!bar.IsActive && state.TextWrapping==TextWrapping.Wrap && state.TextTrimming==TextTrimming.None && launches.Count==count,"whole address in nonactivating review "+words);
+            if(words.Contains("python subreddit")) {
+                await Say("yes");
+                await Until(()=>launches.Count==count+1 && Label()=="Always listening","subreddit opened");
+                Check(launches.Last()==site.Name,"approved subreddit once");
+                count++;
+            } else {
+                await Say("no");
+                await Until(()=>Label()=="Always listening","address dismissed");
+                Check(launches.Count==count,"no leaves address unopened");
+            }
+        }
+        string typed="example.com/Docs/Start?Part=Two#Read";
+        session.Start(0,false,typed);
+        await Until(()=>Label()==typed,"typed review during listening");
+        Check(recording.Live && session.ListeningNow,"entering a URL keeps Always listening active");
+        await Say("no");
+        await Until(()=>Label()=="Always listening","typing and voice share review");
+        Check(launches.Count==count,"typed page declined by voice");
         Self=false;
         Hwnd=IntPtr.Zero;
         Palette=null;
@@ -267,6 +294,18 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             voice.Confirm();
             Check(launches.Count==0,"confirmation with no pending app is inert");
             await NativeControls();
+            string longPage="https://www.example.org/Docs/"+new string('a',210)+"?page=Two#More";
+            voice.Start(0,false,longPage);
+            await Until(()=>Label()==longPage.Substring(8),"case-sensitive URL from keyboard");
+            var preview=Application.Current.Windows.OfType<Window>().Single(w=>w.IsVisible && w.FindName("State")!=null);
+            preview.UpdateLayout();
+            Check(preview.Height>74 && !preview.IsActive && ((ScrollViewer)preview.FindName("Destination")).ActualHeight>20,
+                "long destination has a readable expanded preview");
+            Active=false;
+            voice.Confirm();
+            await Until(()=>!voice.Active,"address target loss");
+            Active=true;
+            Check(launches.Count==0,"no navigation after a target change");
             await Hold("open notepad");
             await Until(()=>launches.Count>0 || Label()=="Open Notepad?","exact app decision");
             Check(launches.Count==0,"manual mode waits for local approval");
@@ -321,6 +360,13 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             await Say("open calculator");
             await Until(()=>Label().StartsWith("Say"),"unprefixed request safely ignored");
             Check(launches.Count==2,"wake mode does not act until its wake phrase");
+            await Say("open the python subreddit");
+            await Until(()=>Label().StartsWith("Say"),"unprefixed site ignored");
+            await Say("hey batto open the python subreddit");
+            await Until(()=>Label()=="www.reddit.com/r/python/","combined wake plus subreddit");
+            await Say("no");
+            await Until(()=>Label().StartsWith("Say"),"dismiss wake address");
+            Check(launches.Count==2,"wake address requires deliberate approval");
             await Say("hey batto");
             await Until(()=>Label()=="Ready for one command","wake recognized without a model");
             await Say("open notepad");
@@ -493,7 +539,7 @@ namespace Batto {
                 launcher.Tap("Hide");
                 Require(!launcher.view.IsVisible && launcher.voice.Active,"manual tray hide preserves listening");
                 await command("hidden again");
-                await host.VerifyLauncher(launcher,launcher.handle);
+                await host.VerifyLauncher(launcher,launcher.handle,launcher.voice);
                 Require(launcher.view.IsVisible && launcher.category=="Websites" && launcher.rows.SelectedIndex==-1,
                         "voice opens the website chooser without picking a row");
                 Require(launcher.tray.Text.Contains("Mic on") && launcher.Get<TextBlock>("TalkLabel").Text=="Stop listening","live state in tray and launcher");

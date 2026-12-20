@@ -116,7 +116,80 @@ namespace Batto {
             } finally { Array.Clear(audio, 0, audio.Length); }
         }
 
-        internal static Transcript DecodeStream(Stream stream, string[] commands, CancellationToken cancel, int timeout) {
+        static void LoadWebGrammar(SpeechRecognitionEngine engine, System.Globalization.CultureInfo culture, string wake) {
+            // Free speech is never a clear command. It can only fill in a reviewed destination.
+            var verbs=new Choices("open","launch","show","go to","visit","take me to");
+            Action<GrammarBuilder> add=body=>{
+                var rule=new GrammarBuilder { Culture=culture };
+                if(wake!="")rule.Append(wake);
+                rule.Append(body);
+                engine.LoadGrammar(new Grammar(rule) { Name="address" });
+            };
+            var community=new GrammarBuilder { Culture=culture };
+            community.Append(verbs);
+            community.Append("the",0,1);
+            community.AppendDictation();
+            community.Append(new Choices("subreddit","on reddit","reddit"));
+            add(community);
+            var named=new GrammarBuilder { Culture=culture };
+            named.Append(verbs);
+            named.Append(new Choices("r slash","reddit","subreddit"));
+            named.AppendDictation();
+            add(named);
+            var search=new GrammarBuilder { Culture=culture };
+            search.Append(new Choices("search the web for","search google for"));
+            search.AppendDictation();
+            add(search);
+            var domain=new GrammarBuilder { Culture=culture };
+            domain.Append(verbs);
+            domain.AppendDictation();
+            domain.Append("dot");
+            var common=new GrammarBuilder { Culture=culture };
+            common.Append(domain);
+            common.Append(new Choices(Catalog.Endings));
+            add(common);
+            var path=new GrammarBuilder { Culture=culture };
+            path.Append(common);
+            path.Append("slash");
+            path.AppendDictation();
+            add(path);
+            // Keep separator words out of free dictation for multi-label sites and spelling.
+            var prefixes=new GrammarBuilder {Culture=culture};
+            prefixes.Append(verbs);
+            prefixes.Append(new Choices("www","docs","developer","developers","support","news","blog","mail","help","shop","learn","forum","api","en"));
+            prefixes.Append("dot");
+            prefixes.AppendDictation();
+            prefixes.Append("dot");
+            prefixes.Append(new Choices(Catalog.Endings));
+            add(prefixes);
+            var secondLevel=new GrammarBuilder {Culture=culture};
+            secondLevel.Append(domain);
+            secondLevel.Append(new Choices("co","com","org","net","ac","gov"));
+            secondLevel.Append("dot");
+            secondLevel.AppendDictation();
+            add(secondLevel);
+            var spelling=new GrammarBuilder {Culture=culture};
+            spelling.Append(verbs);
+            spelling.Append(new Choices("subreddit spelled","website spelled","r slash spelled"));
+            spelling.Append(new Choices("a b c d e f g h i j k l m n o p q r s t u v w x y z zero one two three four five six seven eight nine dot slash dash underscore".Split(' ')),2,64);
+            add(spelling);
+            var spelledSite=new GrammarBuilder {Culture=culture};
+            spelledSite.Append(verbs);
+            spelledSite.Append("website spelled");
+            spelledSite.Append(new Choices("a b c d e f g h i j k l m n o p q r s t u v w x y z zero one two three four five six seven eight nine dash".Split(' ')),1,32);
+            spelledSite.Append("dot");
+            spelledSite.Append(new Choices(Catalog.Endings));
+            add(spelledSite);
+            var section=new GrammarBuilder {Culture=culture};
+            section.Append(common);
+            section.Append("slash");
+            section.Append(new Choices("about","about us","contact","help","blog","pricing","support","news","docs","settings","search","products","careers","privacy","login","jobs","shop"));
+            add(section);
+            domain.AppendDictation();
+            add(domain);
+        }
+
+        internal static Transcript DecodeStream(Stream stream, string[] commands, CancellationToken cancel, int timeout, string wake="") {
             if (!Monitor.TryEnter(gate)) return null;
             try {
                 var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(
@@ -134,14 +207,7 @@ namespace Batto {
                         grammar.Append(new Choices(commands));
                         if(requests) grammar.Append("please",0,1);
                         engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
-                        if(requests) {
-                            var address = new GrammarBuilder { Culture = info.Culture };
-                            address.Append(new Choices("open","go to","visit"));
-                            address.AppendDictation();
-                            address.Append("dot");
-                            address.Append(new Choices(Catalog.Endings));
-                            engine.LoadGrammar(new Grammar(address) { Name = "address" });
-                        }
+                        if(requests || wake!="") LoadWebGrammar(engine,info.Culture,wake);
                         if (commands.Contains("write on screen")) {
                             // Give corrections a complete parse beside free-form domain dictation.
                             // This grammar only proposes a new name and can never produce a clear action.
