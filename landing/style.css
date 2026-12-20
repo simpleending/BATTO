@@ -78,6 +78,8 @@ h2 { font-size: clamp(1.42rem, 2vw, 1.88rem); font-weight: 550; line-height: 1.1
 .row p { text-wrap: pretty; color: var(--ash); line-height: 1.52; font-size: 1rem; }
 .explain p { margin-top: .7rem; max-width: 34ch; }
 #example { scroll-margin-top:1rem; margin-bottom:clamp(2.5rem,5vw,5rem); }
+#example img { width:100%; }
+video:not([poster]) { display:none; }
 video.portrait { width:min(100%,27rem); aspect-ratio:900/1220; margin-inline:auto; }
 .copy strong { font-weight:600; color:var(--ink); white-space:nowrap; }
 /* Both edits have a paper margin. Let the page paint the outer 1% to avoid codec tint. */

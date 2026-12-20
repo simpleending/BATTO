@@ -14,7 +14,7 @@ mkdirSync(dir,{recursive:true});
 const assets = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","preview.mjs","../README.md",
   "about.html","docs.html","privacy.html","terms.html","404.html","wind.svg","voice.png","scroll.png","sitemap.xml","robots.txt"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
-const media=["launcher.jpg","launcher.mp4","portrait.jpg","portrait.mp4"];
+const media=["launcher.jpg","launcher.mp4","portrait.jpg","portrait.mp4","launcher-start.jpg","portrait-start.jpg"];
 const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
 const report = {seal, bytes:data.slice(0,6).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
@@ -115,6 +115,10 @@ try {
   reloading=false;
   await frame();
   check("no early play",await film.evaluate(v=>v.paused && !v.currentTime));
+  check("motion uses the phone opening shot",await film.evaluate(v=>v.poster.endsWith("/portrait-start.jpg")));
+  await film.evaluate(v=>window.scrollBy(0,v.getBoundingClientRect().top-innerHeight+v.clientHeight*.32));
+  await page.waitForFunction(()=>document.querySelector("video").preload==="auto");
+  check("partially visible film buffers without playing",await film.evaluate(v=>v.paused && v.currentTime===0));
   await film.scrollIntoViewIfNeeded();
   await playing();
   const info=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
@@ -140,6 +144,7 @@ try {
   await film.scrollIntoViewIfNeeded();
   await playing();
   const wide=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
+  check("desktop opening shot",await film.evaluate(v=>v.poster.endsWith("/launcher-start.jpg")));
   report.playback.push(wide);
   check("landscape dimensions and duration",wide[0]===1440 && wide[1]===900 && Math.abs(wide[2]-47)<.02);
   await page.emulateMedia({reducedMotion:"reduce"});
@@ -228,6 +233,8 @@ try {
     new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.battoMetrics.cls+=e.value;}).observe({type:"layout-shift",buffered:true});
   });
   await mobile.goto(HOST+"/");await mobile.evaluate(()=>document.fonts.ready);
+  check("only the matching poster is fetched",await mobile.evaluate(()=>performance.getEntriesByType("resource")
+    .filter(e=>e.name.endsWith(".jpg")).map(e=>new URL(e.name).pathname).join(",")==="/portrait-start.jpg"));
   await mobile.screenshot({path:dir+tag+"-phone.png",fullPage:true});
   await mobile.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   report.mobile=await mobile.evaluate(()=>window.battoMetrics);
@@ -237,11 +244,18 @@ try {
   const box=await phoneFilm.boundingBox();
   await mobile.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
   check("tap leaves film playing inline",await phoneFilm.evaluate(v=>!v.paused&&!v.controls&&v.playsInline&&!document.fullscreenElement));
+  await mobile.emulateMedia({reducedMotion:"reduce"});
+  await mobile.waitForFunction(()=>document.querySelector("video").paused);
+  await mobile.screenshot({fullPage:true});
+  await mobile.emulateMedia({reducedMotion:"no-preference"});
+  await mobile.waitForFunction(()=>!document.querySelector("video").paused,null,{timeout:5000});
+  check("visible film resumes when motion is restored",await phoneFilm.isVisible());
   await mobile.close();
   const plain=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844},serviceWorkers:"block"});
   await plain.route("**/*",route=>new URL(route.request().url()).origin===HOST ? route.continue():route.abort());
   await plain.goto(HOST+"/");
-  check("HTML fallback",await plain.locator("video[poster]:not([controls])").count()===1 && await plain.locator("#description").count()===1);
+  check("HTML fallback",await plain.locator("video").isHidden() && await plain.locator("#description").count()===1 &&
+    await plain.locator("#example img").evaluate(i=>i.naturalWidth===900 && i.clientWidth>0));
   await plain.locator(".hero .start").click();
   check("static first command",plain.url()===HOST+"/docs#start" && await plain.locator("#start").isVisible());
   await plain.locator(".index a[href='#approval']").click();

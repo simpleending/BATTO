@@ -9,6 +9,7 @@ for (const [path, type] of [
   ["index.html", "text/html"], ["style.css", "text/css"], ["example.js", "text/javascript"],
   ["crest.svg", "image/svg+xml"], ["wordmark.svg", "image/svg+xml"], ["shakuhachi.webp", "image/webp"],
   ["launcher.jpg","image/jpeg"], ["launcher.mp4","video/mp4"],
+  ["launcher-start.jpg","image/jpeg"], ["portrait-start.jpg","image/jpeg"],
   ["portrait.jpg","image/jpeg"], ["portrait.mp4","video/mp4"],
   ["voice.png","image/png"], ["scroll.png","image/png"],
   ["wind.svg","image/svg+xml"], ["404.html","text/html"],
