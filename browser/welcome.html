@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BATTO · Practice</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;background:#f6f5ef;color:#242521;font:17px/1.55 "Segoe UI",Arial,sans-serif;width:min(100% - 44px,980px)}
+header,section,footer{border-bottom:1px solid #cecec5}
+header,footer{display:flex;align-items:center;justify-content:space-between;padding:22px 0;gap:12px;color:#575950;font-size:14px}
+header b{display:flex;gap:12px;align-items:center;color:#242521;font-size:19px;letter-spacing:.03em}
+svg,h2{color:#a13b23}
+section{min-height:85vh;display:grid;align-content:center;padding:50px 0}
+h1,h2,h3,p{margin:0}
+h1,h3{font-size:clamp(40px,6vw,76px);font-weight:560;line-height:1.07;letter-spacing:-.055em;text-wrap:balance;max-width:18ch}
+h2{font:15px/2 Consolas,monospace;margin-bottom:16px}
+p{color:#515349;max-width:59ch;margin:20px 0}
+kbd{font:15px Consolas,monospace;color:#232520;white-space:nowrap}
+label{display:block;font-size:14px;margin:20px 0 6px;font-weight:600}
+input,textarea{border:1px solid #cecec5;background:#fffefb;padding:16px;color:#232520;font:inherit;border-radius:14px;width:min(100%,570px);resize:vertical}
+:focus-visible{outline:3px solid #ae4424;outline-offset:3px}
+small{color:#565951}
+</style>
+</head>
+<body>
+<header><b><svg aria-hidden="true" width="30" height="32" viewBox="0 0 30 32"><path d="M2 14v4 M7 8v16 M12 3v26 M17 11v10 M22 7v18 M27 15v2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>BATTO</b>Private browser · Practice page</header>
+<main>
+<section>
+<h2>01  /  Movement</h2>
+<h1>Say “scroll down” to begin.</h1>
+<p>On Windows, choose Push to talk in BATTO Settings. Come back to this tab, hold <kbd>Alt + B</kbd> or your chosen shortcut and speak. On Linux, hold the talk button. Release and confirm if prompted.</p>
+<p>To move a smaller distance, hold again and say “a little more” within ten seconds.</p>
+<small>Keyboard on Windows &nbsp; · &nbsp; Alt + Page Down</small>
+</section>
+<section>
+<h2>02  /  Focus</h2>
+<h3>Put the cursor here.</h3>
+<p>Say “focus search” or “focus composer”. Only the cursor moves. These practice fields have no submit action.</p>
+<label for="search">Search</label>
+<input id="search" type="search" autocomplete="off" placeholder="Alt + K on Windows">
+<label for="draft">Message composer</label>
+<textarea id="draft" rows="3" autocomplete="off" spellcheck="false" placeholder="Alt + J on Windows"></textarea>
+</section>
+<section>
+<h2>03  /  Your next page</h2>
+<h3>Try another tab.</h3>
+<p>Open an HTTPS page in this browser. Use the same commands with the page in front. If the intended field is missing or ambiguous, BATTO stops. Press <kbd>Esc</kbd> to cancel.</p>
+<p>This is a temporary browser. Closing BATTO ends the session and closes these tabs. Keep important work in your usual browser.</p>
+</section>
+</main>
+<footer>BATTO <span>This page has no scripts or network requests.</span></footer>
+</body></html>

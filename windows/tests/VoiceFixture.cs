@@ -1,0 +1,177 @@
+// Compiled only for an explicit private-desktop test. No microphone, system
+// hotkeys, sent key events, profile settings or application launches.
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Batto;
+
+sealed partial class Private : IVoiceHost {
+    public bool Self { get { return false; } }
+    public Preferences Prefs { get; private set; }
+    public bool SessionEvents { get { return true; } }
+    public IWindowScope Foreground() { return this; }
+    public bool Register(int id,uint modifiers,uint key) { return true; }
+    public void Unregister(int id) {}
+    public void Status(string text) { Console.WriteLine("Status "+text); }
+    public void Settings(Item item) { throw new Exception("Unexpected settings"); }
+    public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
+    public void ShowResults(string message,bool spoken) { throw new Exception("Unexpected results"); }
+    public void OpenApp(Item item) { throw new Exception("Launch blocked in test"); }
+    public Target TakeBrowser() { throw new Exception("Unexpected palette"); }
+    public bool Down(int key) { return key==27 ? escape : held && (key==Prefs.Keys[2].Code || key==17); }
+    bool held,escape;
+    Voice voice;
+    Synthetic mic;
+    byte[] next;
+    Stopwatch press=new Stopwatch();
+    public ICapture Recorder(Action<byte[],int> audio) {
+        if(mic!=null && mic.Live)throw new Exception("Double capture");
+        return mic=new Synthetic(this,audio);
+    }
+    sealed class Synthetic : ICapture {
+        readonly Private test;
+        readonly Action<byte[],int> send;
+        readonly byte[] block=new byte[640];
+        readonly Stopwatch pace=new Stopwatch();
+        byte[] data;
+        int index;
+        internal bool Live,Done;
+        internal Synthetic(Private owner,Action<byte[],int> write){test=owner;send=write;}
+        public bool Start(){
+            Live=true;
+            if(test.next!=null) {
+                Feed(test.next);
+                Console.WriteLine("Simulated press to first accepted frame {0:F2} ms",test.press.Elapsed.TotalMilliseconds);
+                test.next=null;
+            }
+            return true;
+        }
+        internal void Feed(byte[] pcm){
+            if(!Live)throw new Exception("Inactive");
+            data=pcm;index=0;Done=false;pace.Restart();Pump();
+        }
+        public bool Pump(bool closing=false){
+            if(!Live)throw new Exception("Closed input");
+            if(data==null)return true;
+            while(index*20<=pace.ElapsedMilliseconds && !Done) {
+                int offset=index++*640;
+                Array.Clear(block,0,640);
+                if(offset<data.Length)Buffer.BlockCopy(data,offset,block,0,Math.Min(640,data.Length-offset));
+                send(block,640);
+                Done=index*640>=data.Length+19200;
+            }
+            return true;
+        }
+        public bool Finish(bool keep) { Live=false; return keep; }
+        public void Dispose(){Live=false;}
+    }
+    string Label() {
+        var view=Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.Title=="BATTO · Voice"&&w.IsVisible);
+        return view==null?"":((TextBlock)view.FindName("State")).Text;
+    }
+    async Task Until(Func<bool> check,string name) {
+        for(int i=0;i<400;i++){ if(check())return;await Task.Delay(20); }
+        throw new Exception(name+" timeout, status "+Label());
+    }
+    async Task CheckPage(string focus,int scroll) {
+        if(Label().Contains("unverified"))throw new Exception("No provider acknowledgement");
+        var p=await Task.Run(()=>Proof());
+        Console.WriteLine("Page "+p+" HUD "+Label());
+        if(!p.EndsWith("-0-0")||p.Split('-')[1]!=focus||Math.Sign(int.Parse(p.Split('-')[2]))!=scroll)
+            throw new Exception("Unexpected page");
+    }
+    async Task Say(string phrase) {
+        Console.WriteLine("Spoken "+phrase);
+        mic.Feed(Verify.Spoken(phrase));
+        await Until(()=>mic.Done,"audio");
+        await Task.Delay(240);
+        if(!mic.Live||!voice.Active||Label()=="")throw new Exception("Missing visible session");
+    }
+    async Task SwitchDuringSpeech() {
+        Prefs=new Preferences("unused"){Voice=true,Auto=true,Mode=ListenMode.Always};
+        voice=new Voice(this);
+        try {
+            var initial=await Task.Run(()=>Proof());
+            voice.Listen();
+            mic.Feed(Verify.Spoken("scroll down"));
+            await Until(()=>Label()=="Listening for a command","onset");
+            await Task.Run((Action)SwitchFixtureTab);
+            await Task.Delay(350);
+            await Until(()=>mic.Done,"end of speech");
+            await Task.Delay(300);
+            await CheckPage("blank",0);
+            await Task.Run((Action)SwitchFixtureTab);
+            await Task.Delay(500);
+            if(!mic.Live||initial!=await Task.Run(()=>Proof()))throw new Exception("Speech followed tab");
+            Console.WriteLine("PASS tab switch during speech, neither page changed");
+        } finally {voice.Stop();}
+    }
+    async Task VoiceTest() {
+        await Task.Run((Action)Batto.Page.Prepare);
+        Prefs=new Preferences("unused"){Voice=true,Auto=true,Wake="hello atlas"};
+        voice=new Voice(this);
+        for(int n=0;n<15;n++){ if(await Task.Run(()=>Proof())!="unavailable")break; await Task.Delay(120); }
+        try {
+            foreach(string phrase in new[]{"scroll down","focus composer","scroll up","focus search"}) {
+                string error;
+                bool single=phrase.StartsWith("scroll");
+                if(!Prefs.Keys.Set(2,single?new BindingKey(0x77):new BindingKey('G',2),out error))throw new Exception(error);
+                Console.WriteLine("Activation "+Prefs.Keys[2]);
+                held=true;
+                next=Verify.Spoken(phrase);
+                press.Restart();
+                voice.Start(Prefs.Keys[2].Code,false);
+                await Until(()=>mic!=null&&mic.Done,"early capture");
+                if(!voice.Active||!mic.Live||!Label().StartsWith("Listening"))throw new Exception("Early commit");
+                held=false;
+                await Until(()=>!voice.Active,"release");
+                if(mic.Live)throw new Exception("Release left microphone open");
+                await Task.Delay(80);
+                await CheckPage(phrase=="scroll down"?"blank":phrase=="focus search"?"search":"composer",
+                    phrase=="scroll down"||phrase=="focus composer"?1:0);
+            }
+            Prefs.Mode=ListenMode.Wake;
+            voice.Listen();
+            await Say("scroll down");
+            await CheckPage("search",0);
+            await Say("hello atlas scroll down");
+            await CheckPage("search",1);
+            await Say("hello atlas");
+            if(!Label().StartsWith("Ready for one"))throw new Exception("Missing wake");
+            await Say("focus composer");
+            await CheckPage("composer",1);
+            await Say("scroll up");
+            await CheckPage("composer",1);
+            await Say("hello atlas");
+            await Until(()=>Label().StartsWith("Say"),"wake expiry");
+            await Say("scroll up");
+            await CheckPage("composer",1);
+            voice.Stop();
+            if(mic.Live||voice.Active)throw new Exception("Stop failed");
+            Prefs.Mode=ListenMode.Always;
+            voice.Listen();
+            var before=int.Parse((await Task.Run(()=>Proof())).Split('-')[2]);
+            await Say("a little more up");
+            await CheckPage("composer",1);
+            int delta=before-int.Parse((await Task.Run(()=>Proof())).Split('-')[2]);
+            if(delta<=0||delta>120)throw new Exception("Small step mismatch");
+            await Say("scroll up");
+            await CheckPage("composer",0);
+            await Say("send it");
+            await CheckPage("composer",0);
+            Prefs.Auto=false;
+            await Say("focus search");
+            await CheckPage("composer",0);
+            voice.Confirm();
+            await Task.Delay(500);
+            await CheckPage("search",0);
+            escape=true;
+            await Until(()=>!voice.Active,"Escape");
+            if(mic.Live||Label()!="")throw new Exception("Esc left capture active");
+            Console.WriteLine("PASS immediate capture, wake only, combined, no wake, one command, continuous, preview, confirm, Stop and Esc");
+        } finally {voice.Stop();}
+    }
+}

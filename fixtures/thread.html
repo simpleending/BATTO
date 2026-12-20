@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-GkRKM51veDGiDmvLKSBE3d0+J28IsnggcdsSwv2BNP4='; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BATTO sandbox | selected thread</title>
+<style>
+:root {color-scheme:light dark;font:16px/1.4 system-ui,sans-serif}
+body {max-width:38rem;padding:1rem 1rem 5rem;margin:auto}
+h1 {font-size:1.35rem}
+article,section {border-top:1px solid GrayText;padding:.75rem 0}
+article:has(input:checked) label {font-weight:bold}
+header {display:flex;gap:1rem;align-items:center;justify-content:space-between}
+button {padding:.45rem .8rem}
+button,textarea,input {font:inherit}
+label {cursor:pointer}
+textarea {box-sizing:border-box;width:100%;padding:.5rem;resize:none}
+:focus-visible {outline:3px solid Highlight;outline-offset:3px}
+small,output {display:block}
+#hud {position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);padding:.6rem 1rem;border-radius:1rem;background:Canvas;color:CanvasText;border:1px solid GrayText;pointer-events:none}
+</style>
+</head>
+<body>
+<main>
+<h1>BATTO · local thread</h1>
+<p>Offline test only. Nothing can be sent or saved.</p>
+<article aria-label="Message 11">
+  <header><label><input type="radio" name="item" value="11"> Message 11</label>
+  <button type="button" id="reply-11">Reply</button></header>
+  <small>The first sketch is ready.</small>
+  <textarea aria-label="Reply to message 11" rows="2" hidden autocomplete="off" spellcheck="false"></textarea>
+</article>
+<article aria-label="Message 22">
+  <header><label><input type="radio" name="item" value="22" checked> Message 22</label>
+  <button type="button" id="reply-22">Reply</button></header>
+  <small>Can we look at the second sketch?</small>
+  <textarea aria-label="Reply to message 22" rows="2" hidden autocomplete="off" spellcheck="false"></textarea>
+</article>
+<section aria-label="Drafts">
+  <label>Message composer<textarea id="editor-103" rows="2" autocomplete="off" spellcheck="false"></textarea></label>
+  <textarea id="editor-104" aria-label="Second message composer" rows="2" hidden autocomplete="off" spellcheck="false"></textarea>
+  <textarea aria-label="Unavailable" rows="1" disabled hidden></textarea>
+  <button id="sentinel" type="button">Send</button>
+</section>
+<label><input type="checkbox" id="second"> Show another editor</label>
+<label><input type="radio" name="item" value="0"> No selection</label>
+<output aria-live="polite" id="evidence">Ready</output>
+<output aria-live="polite" id="hud">Local test</output>
+</main>
+<script>
+'use strict';
+(()=>{
+const output=document.getElementById('evidence');
+const metrics={textEdits:0,sendAttempts:0,revision:1};
+window.fixtureMetrics=metrics;
+const bump=()=>{metrics.revision++};
+addEventListener('blur',bump);
+addEventListener('pagehide',bump);
+document.addEventListener('visibilitychange',bump);
+document.addEventListener('change',bump);
+document.addEventListener('input',event=>{
+  if(event.target.matches('textarea')){metrics.textEdits++;bump();}
+});
+new MutationObserver(bump).observe(document.querySelector('main'),{
+  attributes:true,subtree:true,attributeFilter:['checked','hidden','disabled','readonly','aria-label','id']
+});
+document.getElementById('sentinel').addEventListener('click',()=>{metrics.sendAttempts++});
+document.getElementById('second').addEventListener('change',event=>{
+  document.getElementById('editor-104').hidden=!event.target.checked;
+});
+document.querySelectorAll('article').forEach(row=>{
+  row.querySelector('button').addEventListener('click',()=>{
+    if(!row.querySelector('input').checked)return;
+    const editor=row.querySelector('textarea');
+    editor.hidden=false;
+    editor.focus();
+  });
+});
+document.addEventListener('focusin',event=>{
+  if(event.target.matches('textarea')){
+    output.textContent='Focus: '+(event.target.getAttribute('aria-label')||event.target.id);
+  }
+});
+})();
+</script>
+</body>
+</html>

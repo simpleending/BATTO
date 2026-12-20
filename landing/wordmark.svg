@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 568 124" width="568" height="124">
+  <title>BATTO</title>
+  <g fill="#1a1b19" fill-rule="evenodd">
+    <path d="M0 2h60c24 0 40 10 40 31q0 18-17 25 21 7 21 28 0 36-45 36H0Zm32 25v22h24q12 0 12-11T56 27Zm0 45v25h26q13 0 13-13 0-12-14-12Z"/>
+    <path d="M106 122 149 2h39l43 120h-35l-6-20h-45l-6 20Zm47-45h29l-14-46Z"/>
+    <path d="M210 2h112v29h-40v91h-33V31h-29Z"/>
+    <path d="M331 2h111v29h-39v91h-33V31h-39Z"/>
+    <path d="M505 0c38 0 63 24 63 62s-25 62-63 62-63-24-63-62S467 0 505 0Zm0 29c-19 0-29 12-29 33s10 33 29 33 29-12 29-33-10-33-29-33Z"/>
+  </g>
+  <path fill="#f6f5ef" d="m0 97 568-76v5L0 99Z"/>
+</svg>

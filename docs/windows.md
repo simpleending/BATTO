@@ -1,0 +1,82 @@
+# BATTO for Windows
+
+Use [the release ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) for the full local bundle. Extract it before launching. The **Needle** folder is optional. BATTO can use the installed US English recognizer without it.
+
+## First run
+
+On x64 Windows, open the standalone **Batto.Windows.exe** or build with `cargo run --locked --offline -- app` at the project root. The Rust build uses the installed .NET Framework 4.8 x64 C# compiler, WPF, System.Speech and Windows UI Automation. Building requires x64 TlbImp from the .NET Framework 4.8 SDK. The compiler embeds the native UI Automation interfaces, so the standalone app does not need the SDK or a sidecar DLL. It downloads nothing. Running the Rust program with no arguments on Windows also starts the launcher. Keep that wrapper with its original build tree. The standalone Windows executable contains its own resources.
+
+1. **Ctrl + Space** opens the launcher from the current app. Use **Ctrl + ,** or the Settings button. If a shortcut is already in use, check the footer or open BATTO from the tray.
+2. In Voice, start with **Test microphone**. Speak normally during the three-second check. It only measures input level and closes the microphone on completion or **Esc**. Turn on **Enable voice**, choose **Push to talk** and optionally enable **Auto**, then choose **Save settings**. BATTO starts with voice and Auto off. Allow desktop microphone access in Windows and use an installed US English desktop recognizer (`MS-1033-80-DESK`). BATTO does not change system permissions.
+3. In a supported tab, hold **Alt + B**. Speak as you press and release within 20 seconds. The local tab lookup runs concurrently with microphone startup. Device startup latency varies. The command button can also be held. Thumbs down or **Esc** cancels pending work.
+4. Try “focus composer”, “focus search”, “scroll down”, “a little more up” or “open Notepad”. To continue the last successful scroll, hold again and say “a little more” within 10 seconds on the same document. “Again” requests a full page. A directionless follow-up needs a previously verified movement.
+5. **Auto** skips approval for clear supported focus and scroll commands. **Open by name** also allows direct launches of exact known app and site names by hold or wake phrase. This extra choice starts off. A correction such as “open Notepad, actually Calculator” still asks. Check the proposed name, then click thumbs up, use **Alt + Y** if offered, or hold the talk shortcut again and say “Yes”. The prompt expires after ten seconds. Use thumbs down or **Esc** to stop. A partial name can show a list with no selection. Choose with ↓ and Enter.
+6. Hold **Alt + N** for dictation. Review, edit and copy a draft here. Pasting is up to you. Nothing is sent. Esc goes back, with a confirmation if you edited the draft.
+
+## Voice bar and model
+
+Under Voice, scroll down to **Voice bar** and choose **System**, **Light** or **Dark**. Save to apply. The bar uses a local light field and the hand symbols follow the theme. Thumbs up approves the named proposal. Thumbs down ends the listening session. The × on a finished result dismisses it.
+
+The release archive contains [Needle 3](models.md). Exact commands bypass it. A suggestion always requires approval. **Inspect GGUF files** is a separate diagnostic after a successful microphone check. Choose a local folder to inspect top-level headers. Known Bonsai files can be checked against the trial fingerprint. This neither installs nor runs those files.
+
+## Custom shortcuts
+
+Use the key button in Voice for the current mode. Push to talk has a hold shortcut. Wake word and Always listening share a toggle. In Shortcuts, select any of the eight actions and press the desired key or combination. BATTO shows the new assignment immediately. Esc cancels recording. Save settings applies the change. Back leaves it unsaved. Reset defaults restores the whole list after saving.
+
+Use a single key such as F8, or Ctrl, Alt or Shift plus one key. Either key's release ends a hold. Bare modifiers, Windows-key combinations, Esc, F12, Print Screen, some system shortcuts, BATTO's local editing shortcuts and Alt + Y are reserved. A conflicting Windows registration leaves the current settings in place. Other programs can have local shortcuts that Windows does not report as global conflicts. Avoid plain letters and common editing keys if you still need them for typing. Shortcut capture uses the focused settings window. It installs no keyboard hook.
+
+| Action | Default |
+| --- | --- |
+| Launcher | Ctrl + Space |
+| Push to talk | Alt + B |
+| Dictate a draft | Alt + N |
+| Start or stop listening | Alt + L |
+| Focus composer | Alt + J |
+| Focus search | Alt + K |
+| Scroll up | Alt + Page Up |
+| Scroll down | Alt + Page Down |
+
+Windows registers the three voice shortcuts only when voice is enabled, and the toggle only in a hands-free mode. Esc and the temporary confirmation shortcut Alt + Y remain fixed. The tray menu provides a way back to settings if the launcher shortcut is unavailable. The private keyboard check is available via `.\windows\tests\check.ps1 -PrivateKeys`. It uses a new desktop and disposable preferences.
+
+## Hands-free sessions
+
+1. In **Settings → Voice**, turn on **Enable voice**. **Wake word** accepts one to three English words with 3–32 characters including spaces. Use a distinctive phrase, such as “hello atlas”. BATTO uses the installed US English desktop recognizer, so unusual names and pronunciations can be unreliable.
+2. **Save settings** remembers the choice without opening the microphone. **Save and listen** starts the session and hides the launcher. Use **Alt + L** or the tray menu to toggle the saved mode. The microphone always starts off when the application starts.
+3. Say “hello atlas scroll down” in one go. Alternatively, say “hello atlas”, wait for **Ready for one command**, and start one command within six seconds in the original window and tab. A rejected attempt consumes the wake. **Always listening** skips the phrase. Leave a brief pause at the end and wait for the listening status before the next request.
+4. The overlay stays visible while the microphone is open. Thumbs down, **Esc** or the tray Stop command ends the entire session. Using a manual shortcut or opening the launcher ends hands-free listening too. Screen lock, a Windows suspend notification, a hidden overlay or a detected audio gap stops the session. Restart explicitly when ready.
+5. These modes handle short, local commands. Dictation remains a separate hold with a preview. When Auto is on, clear navigation commands can run without confirmation. In Always listening, opening an app or site and single-word commands require confirmation. While an exact app name is displayed, say **Yes** or **Confirm**, click thumbs up, or use **Alt + Y**. **No** or **Cancel** closes that prompt; **Stop** ends the session. A change of window or tab also retires approval. This does not verify who spoke. Only use hands-free control where people nearby expect the microphone to be active.
+
+During hands-free sessions, BATTO buffers recent sound in memory, including a 160 ms rolling prefix, and runs local recognition on speech-like segments. It uses about 420 ms of silence as the endpoint and discards segments reaching eight seconds. This is a local speech grammar with a configurable phrase, not speaker authentication. Noise, quiet speech, long pauses and interrupted audio can cause misses. Audio and background transcripts are not logged. The turned-on microphone and repeated local recognition can use additional power. A command is tied to the active window at detected speech onset. Never rely on voice recognition for sensitive changes.
+
+## Keyboard and privacy
+
+- **Alt + J** focuses a message composer. **Alt + K** focuses a search field. **Alt + Page Up / Page Down** scrolls. For the typed equivalent, open the launcher with Ctrl + Space while the intended page is in front and choose an action within 18 seconds.
+- **Ctrl + Tab** cycles All, Apps, Websites and Actions. **Ctrl + K** edits the selected alias. Save a short unique name using letters and digits, starting with a letter. An empty name removes the alias. Website navigation needs explicit activation of a fixed HTTPS destination. The bundled favicons are from GitHub, YouTube, Wikipedia and Reddit. Search itself makes no site requests.
+- **Esc** clears the query, backs out of a panel or hides an empty launcher. The tray menu includes Stop and Quit. Close quits. For window moves, open over a resizable non-maximized window and choose Left half or Right half. Select Restore window for that same window to undo the last move.
+- Open New snippet, enter a name and text, then press **Ctrl + S**. Snippets are limited to 64 entries of up to 4,096 characters. Deletion needs confirmation. Undo is available until the next change or exit. Settings, aliases and snippets use Windows current-user data protection at `%LOCALAPPDATA%\BATTO\desktop.v1`. A file BATTO cannot read is preserved. This protection does not isolate other programs running as the same user.
+- Copy history is off by default. It holds up to ten texts copied through BATTO’s copy actions for at most 15 minutes in memory. Clear them in Privacy, disable history or quit. BATTO does not watch the system clipboard. Copying puts plain text on the Windows clipboard and requests exclusion from Windows clipboard monitoring. Clearing BATTO’s own list leaves the system clipboard alone. Keep secrets out of drafts, history and snippets.
+- Push to talk uses one temporary memory buffer per hold. BATTO does not save recordings or require a model, browser extension, developer port, elevated launcher or online speech service.
+
+## Browser scope and limits
+
+The standalone Windows action path is C# and UI Automation. It addresses accessible browser controls without injecting scripts or attaching to a personal browser profile. The optional [private browser](navigation.md) uses a scoped DOM adapter inside a new BATTO-owned Chromium process. The Rust CLI fixture exercises separate logic. The launcher has no arbitrary DOM, shell, click, send, purchase, credential or page-edit action.
+
+BATTO prepares reusable UI Automation queries on a background worker. It requests fresh results for each check and reads only candidate labels and read-only state in bulk. It disables implicit focus on scroll and uses focus-only selection on the original edit control. The production focus check requires the same foreground window and an exact global focused element match. A browser that does not expose a suitable accessibility pattern may refuse an action.
+
+Use Chrome or Edge with a selected tab and a document exposed through accessibility. BATTO tracks the original window, process and start time, selected tab ID, document ID and eligible field IDs. It invalidates observed changes, checks the target again at dispatch and verifies the result. It never redirects a pending turn to a substitute. Windows and the provider are asynchronous. The checks cannot make an external UI update atomic. Use a fresh turn if the tab, title or field changes.
+
+A writable, visible non-password editor must have a supported accessible label, such as “Message composer”, “Type a message”, “Search” or “Search this site”. Duplicates fail closed. Custom editors, multiple selected tabs in the accessibility tree, inaccessible pages, unsupported scroll providers, browser chrome and pages with many fields can be refused. Scroll distances come from the document’s UI Automation provider. There is no blind mouse-wheel or keystroke fallback.
+
+## Verification paths
+
+```powershell
+cargo test --locked --offline -j1 --tests -- --test-threads=1
+cargo clippy --locked --offline -j1 --all-targets -- -D warnings
+.\windows\tests\check.ps1
+.\windows\tests\check.ps1 -Speech
+.\windows\tests\check.ps1 -Flow
+```
+
+The `-Speech` check synthesizes phrases into memory and runs the installed desktop recognizer without recording or playback. The `-Flow` check uses a private desktop, generated speech, a fake app-launch recorder, and a synthetic microphone level to exercise the actual voice and Settings entry points. The ordinary suite uses synthetic identities and a temporary encrypted preferences file. The opt-in `-PrivateVoice -PrivateBrowser chrome` and `-PrivateVoice -PrivateBrowser edge` tests replace physical input and microphone access with deterministic generated frames on a private desktop. The `-PrivateTabs` test also changes tabs during generated speech. For isolated Chrome and Edge tests see the [background commands](navigation.md#repeatable-background-checks). The separate opt-in `-Browser` integration experiment requires an idle interactive test session, Playwright Core and its own Chromium. It intentionally needs the foreground and should never be used during ordinary work. It is excluded from builds and background checks. The [original Rust browser harness](browser.md) and the landing demo are independent simulations.
+
+The fast path matches phrases from `windows/navigation.txt`. See [the local model notes](models.md) for the optional fallback.

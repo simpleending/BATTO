@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang=en>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BATTO isolated navigation</title>
+<style>body{height:4400px;margin:0}main{position:fixed;top:20px;left:10px;width:600px;background:white}textarea,input:not([hidden]){display:block;padding:8px;width:280px}</style>
+<main>
+<h1>BATTO navigation test</h1>
+<input aria-label="Search" id="search" autocomplete="off">
+<textarea id="composer" aria-label="Message composer" autocomplete="off"></textarea>
+<button id="sentinel" type=button>Send</button>
+<div role="status" id="proof"></div>
+</main>
+<script>
+(()=>{
+const stats={ edits:0, sends:0, focus:0, scroll:0 };
+function update() {
+  document.getElementById('proof').textContent=['proof',document.activeElement.id||'blank',Math.round(scrollY),stats.focus,stats.scroll,Date.now(),stats.edits,stats.sends].join('-');
+}
+addEventListener('focusin',()=>{stats.focus++;update()});
+// The timed pass uses full pages. Small steps start the adversarial fixture afterwards.
+let phase=0;
+addEventListener('scroll',()=>{
+  stats.scroll++;
+  const search=document.getElementById('search');
+  if (phase===0 && scrollY>0 && scrollY<120) {
+    search.replaceWith(search.cloneNode());
+    phase=1;
+  } else if (phase===1 && scrollY===0) {
+    const other=document.getElementById('composer').cloneNode();
+    other.id='duplicate';
+    search.after(other);
+    search.disabled=true;
+    for (const attr of ['readonly','hidden','password']) {
+      const field=document.createElement('input');
+      field.setAttribute('aria-label','Search');
+      if(attr==='password') field.type='password';
+      else field.setAttribute(attr,'');
+      other.after(field);
+      if (attr==='hidden' && field.getClientRects().length) throw Error('Visible hidden control');
+    }
+    phase=2;
+  } else if (phase===2 && scrollY>0) {
+    setTimeout(()=>{ document.title+=' changed'; },160);
+    phase=3;
+  }
+  update();
+});
+addEventListener('beforeinput',e=>{e.preventDefault();stats.edits++;update()},true);
+document.getElementById('sentinel').onclick=()=>{stats.sends++;update()};
+update();
+})();
+</script>
+</html>

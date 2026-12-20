@@ -1,0 +1,279 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Speech.Synthesis;
+using System.Threading;
+using Batto;
+
+class Verify {
+    static int total;
+    static void Check(bool ok, string label) {
+        if (!ok) throw new Exception(label);
+        total++;
+    }
+    internal static byte[] Spoken(string phrase) {
+        using (var synthesizer = new SpeechSynthesizer())
+        using (var memory = new MemoryStream()) {
+            synthesizer.SetOutputToAudioStream(memory, Speech.Pcm);
+            synthesizer.Speak(phrase);
+            return memory.ToArray();
+        }
+    }
+    static string ListenSample(string phrase, string wake, Catalog catalog) {
+        var block=new byte[640];
+        var data=Spoken(phrase);
+        var gate=new SoundGate();
+        LiveSpeech live=null;
+        for(int offset=0;offset<data.Length+19200&&!gate.Finished;offset+=640) {
+            Array.Clear(block,0,640);
+            if(offset<data.Length) Buffer.BlockCopy(data,offset,block,0,Math.Min(640,data.Length-offset));
+            gate.Feed(block,()=>live=new LiveSpeech(Listening.Grammar(Speech.Commands(catalog),wake),CancellationToken.None),live);
+        }
+        Check(gate.Finished && live!=null,"voice boundary "+phrase);
+        var result=live.Finish().Result;
+        var matched=Listening.Match(result,wake);
+        Console.WriteLine("Generated [{0}] with wake [{1}] -> {2}, command [{3}]",phrase,wake,result==null?"no match":result.Text+" clear="+result.Clear,matched??"ignored");
+        return matched;
+    }
+
+    static void Run(bool speech) {
+        foreach (string name in new[] { "Launcher", "Overlay" }) {
+            var window = Overlay.Load(name);
+            var crest = window.FindName("Crest") as System.Windows.Controls.Image;
+            Check(window.Icon != null && crest != null && crest.Source == window.Icon, name + " shows the app crest");
+            Check(window.Icon.Width >= 64, name + " has a sharp crest at 200% scale");
+            if (name == "Overlay") {
+                foreach (var action in new[] { "Confirm", "Stop" }) {
+                    var button = (System.Windows.Controls.Button)window.FindName(action);
+                    Check(!button.Focusable && button.Content is System.Windows.FrameworkElement &&
+                        System.Windows.Automation.AutomationProperties.GetName(button).Contains(action) &&
+                        button.ToolTip != null, "Accessible thumb for " + action);
+                }
+            }
+            window.Close();
+        }
+        var c = new Catalog();
+        Check(Needle.Match("put the cursor in the reply field","reply_box")=="focus composer","grounded model suggestion");
+        Check(Needle.Match("can you move the page down a bit","scroll_down")=="scroll down a little","retain small step");
+        Check(Needle.Match("go down the page","scroll_up")==null && Needle.Match("focus the message box","search_field")==null,"reject wrong target or direction");
+        Check(Needle.Match("scroll up or down","scroll_up")==null && Needle.Match("scroll down and send","scroll_down")==null,"reject ambiguous and compound");
+        Check(Needle.Match("please do not scroll up","scroll_up")==null && Needle.Match("focus the search box","open_app")==null,"negation or unsupported tool");
+        Check(Needle.Suggest("put the cursor in the reply field",new CancellationToken(true))==null,"retired suggestion");
+        var pad = c.Items.Single(x => x.Name == "Notepad");
+        var settings = c.Items.Single(x => x.Kind == Kind.Settings);
+        Check(c.SetAlias(pad, "NP"), "app alias");
+        Check(c.SetAlias(settings, "prefs"), "command alias");
+        Check(c.Search("  PREFS ").First() == settings, "match command");
+        Check(!c.SetAlias(pad, "prefs") && !c.SetAlias(pad, "calculator"), "alias collision");
+        Check(!c.SetAlias(pad, "send") && !c.SetAlias(pad, "new line"), "reserved alias");
+        Check(c.Search("ntpd").First() == pad, "subsequence");
+        Check(c.Search("notepad or calculator").Count == 2, "ambiguous preview");
+        Check(c.Exact("open np") == pad && c.Exact("Open Notepad") == pad, "exact open");
+        Check(c.Exact("write this").Kind == Kind.Focus, "focus only");
+        Check(c.Exact("scroll down") != null, "scroll down is a first-class command");
+        Check(c.Exact("a little more up") != null, "up a little");
+        foreach (var pair in c.Gestures) {
+            var move = c.Exact("  " + pair.Key.ToUpperInvariant() + " ");
+            Check(move.Kind == Kind.Scroll && move.Step == pair.Value, "spoken " + pair.Key);
+            if (Math.Abs(pair.Value) == 1 || Math.Abs(pair.Value) == 2) {
+                var typed = c.Search(pair.Key).FirstOrDefault();
+                Check(typed != null && typed.Kind == Kind.Scroll && typed.Step == pair.Value, "typed " + pair.Key);
+            }
+        }
+        Check(c.Exact("scroll up and send") == null, "multi-action refusal");
+        Check(Catalog.FollowUp(0, -1, true, 10000) == -1, "small up same document");
+        Check(Catalog.FollowUp(3, 1, true, 0) == 2, "full page down again");
+        Check(Catalog.FollowUp(3, -1, false, 30) == 0, "different tab");
+        Check(Catalog.FollowUp(0, 1, true, 10001) == 0, "expired direction");
+        Check(Catalog.FollowUp(0, 0, true, 1) == 0, "missing direction");
+        Check(Catalog.FollowUp(3, 2, true, 0) == 0, "invalid direction");
+        Check(Catalog.FollowUp(3, 1, true, -1) == 0, "invalid timestamp");
+        var key = new PageKey(new[] { 11, 1 }, new[] { 2 }, new[] { 103 }, new[] { 200 });
+        Check(key.Same(new PageKey(new[] { 11, 1 }, new[] { 2 }, new[] { 103 }, new[] { 200 })), "matching UIA IDs");
+        Check(!key.SameDocument(new PageKey(new[] { 11, 1 }, new[] { 3 }, new[] { 103 }, new[] { 200 })), "another selected tab");
+        Check(!key.SameDocument(new PageKey(new[] { 11, 2 }, new[] { 2 }, new[] { 103 }, new[] { 200 })), "navigation in same tab");
+        Check(!key.Same(new PageKey(new[] { 11, 1 }, new[] { 2 }, new[] { 104 }, new[] { 200 })), "editor replacement");
+        Check(!key.Same(new PageKey(new[] { 11, 1 }, new[] { 2 }, new[] { 103 }, null)), "search field disappeared");
+        Check(!key.Same(null), "window lost");
+        Check(c.Search("github").Any(x => x.Name == "GitHub"), "website shortcuts");
+        Check(c.Exact("open github").Kind == Kind.Website && c.Exact("open unknown.example") == null, "fixed websites only");
+        Check(!c.CanShow("send") && !c.CanShow("Senate") && c.CanShow("search for notes"), "unknown stays passive");
+        Check(c.Items.Count(x => x.Kind == Kind.Website && x.Picture != null) == 4, "bundled site icons");
+        foreach (var app in c.Items.Where(x => x.Kind == Kind.App)) {
+            Check(Path.IsPathRooted(app.Path) && File.Exists(app.Path) &&
+                Path.GetExtension(app.Path).Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
+                c.Exact("open " + app.Name) == app, "known app " + app.Name);
+        }
+        Console.WriteLine("Known applications found: {0}", c.Items.Count(x => x.Kind == Kind.App));
+        foreach (var q in new[] { "open note", "notepad", "send", "write this and send", "notepad or calculator", "no open notepad", "open notepad.exe", "open prefs", "run calc", "delete", "password", "pay", "open chrome https://example.org", "open np & start", "undo", "" })
+            Check(c.Exact(q) == null, q);
+        Check(Arithmetic.Evaluate(" 2+3*(5-1)") == "14", "precedence");
+        Check(Arithmetic.Evaluate("24 * 25%") == "6", "percent");
+        Check(Arithmetic.Evaluate("-5 / 2") == "-2.5", "decimal");
+        foreach (var q in new[] { "1/0", "(2+3", "2+", "NaN", "1 2", "", new string('9', 200) })
+            Check(Arithmetic.Evaluate(q) == null, "bad math " + q);
+        var clips = new MemoryClips();
+        var now = DateTime.UtcNow;
+        clips.Remember("example", now, false);
+        Check(clips.Read(now).Count == 0, "off by default");
+        for (int i = 0; i < 12; i++) clips.Remember(i.ToString(), now, true);
+        clips.Remember("3", now, true);
+        Check(clips.Read(now).Count == 10 && clips.Read(now)[0] == "3", "bounded recent copies");
+        Check(clips.Read(now.AddMinutes(15)).Count == 0, "expiry");
+        string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "owned-" + Guid.NewGuid() + ".dat");
+        try {
+            var p = Preferences.Load(path);
+            Check(!p.Voice && !p.Auto && !p.AutoOpen && !p.History && p.Theme==0, "defaults");
+            Check(p.Mode==ListenMode.Hold,"legacy default");
+            foreach(var word in new[]{"","x","a b","hey1","scroll down","a very long phrase","hey stop","a little more","open notepad"})
+                Check(!Listening.ValidWake(word,c),"reject wake "+word);
+            Check(Listening.ValidWake("hello atlas",c),"wake ok");
+            Check(Listening.Match(new Transcript("hello atlas scroll down",true),"hello atlas")=="scroll down","wake prefix");
+            Check(Listening.Match(new Transcript("hello atlas",true),"hello atlas")=="","arm");
+            Check(Listening.Match(new Transcript("hello atlases up",true),"hello atlas")==null,"partial prefix");
+            Check(Listening.Match(new Transcript("scroll down",true),"hello atlas")==null,"asleep");
+            Check(Listening.Match(new Transcript("hello atlas focus search",false),"hello atlas")==null,"uncertain wake");
+            Check(!Listening.MayAuto(c.Exact("open notepad"),"open notepad",false),"hands-free apps ask");
+            Check(!Listening.MayAuto(c.Exact("down"),"down",true),"ambient single word asks");
+            Check(Listening.MayAuto(c.Exact("scroll down"),"scroll down",true),"ambient exact command");
+            var silent=new SoundGate();
+            var zeros=new byte[640];
+            for(int i=0;i<5000;i++)silent.Feed(zeros,()=>{throw new Exception("silence triggered");},null);
+            Check(!silent.Speaking,"idle silence");
+            p.Snippets.Add("test", "harmless text");
+            p.Auto = true;
+            Check(p.Save() && !Preferences.Load(path).Auto, "voice off gates auto");
+            p.Voice = true;
+            p.Catalog.SetAlias(p.Catalog.Items.First(x => x.Name == "Notepad"), "np");
+            Check(p.Save(), "save");
+            var backup = Preferences.Load(path);
+            Check(backup.Auto && backup.Snippets["test"] == "harmless text" && backup.Catalog.Exact("open np") != null, "load");
+            Check(backup.Mode==ListenMode.Hold,"existing settings remain manual");
+            p.Theme=2; p.AutoOpen=true;
+            Check(p.Save() && Preferences.Load(path).Theme==2 && Preferences.Load(path).AutoOpen, "dark voice bar and explicit launch choice");
+            p.Mode=ListenMode.Wake;
+            p.Wake="hello atlas";
+            Check(p.Save() && Preferences.Load(path).Mode==ListenMode.Wake && Preferences.Load(path).Wake==p.Wake,"wake preference");
+            p.Mode=ListenMode.Always;
+            Check(p.Save() && Preferences.Load(path).Mode==ListenMode.Always,"always preference");
+            Check(!Preferences.Load(path).Keys.Custom,"previous format gets defaults");
+            string problem;
+            foreach (int id in Shortcuts.Order) Check(p.Keys[id].Valid,"default "+id);
+            foreach(int mask in new[]{3,5,6,7,8,9,15,16})
+                Check(!new BindingKey('B',mask).Valid,"forbidden modifier set "+mask);
+            foreach(int code in new[]{0,1,16,17,18,27,123,0x5b,0x5c,0xa1,256})
+                Check(!new BindingKey(code).Valid,"reserved key "+code);
+            Check(!p.Keys.Set(2,p.Keys[3],out problem) && problem.Contains("Dictate"),"internal duplicate");
+            Check(!p.Keys.Set(2,new BindingKey('Y',1),out problem),"confirm reserved");
+            var f8=new BindingKey(0x77);
+            Check(f8.Held(x=>x==0x77) && !f8.Held(x=>false),"one key hold");
+            foreach(int mod in new[]{1,2,4}) {
+                int modifier=mod==1?18:mod==2?17:16;
+                var pair=new BindingKey('G',mod);
+                Check(pair.Valid && pair.Held(x=>x=='G'||x==modifier) && !pair.Held(x=>x=='G') &&
+                    !pair.Held(x=>x==modifier),"both keys required "+mod);
+            }
+            Check(p.Keys.Set(2,f8,out problem) && p.Keys.Set(8,new BindingKey('G',2),out problem),"two new shortcuts");
+            Check(p.Save(),"save custom keys");
+            var saved=Preferences.Load(path);
+            Check(saved.Keys[2].ToString()=="F8" && saved.Keys[8].ToString()=="Ctrl + G" &&
+                saved.Wake==p.Wake && saved.Snippets["test"]=="harmless text","preserve voice and library");
+            var busy=new System.Collections.Generic.HashSet<int>();
+            var registry=new KeyRegistry(k=>busy.Add(k.Id), id=>busy.Remove(id));
+            Check(registry.Apply(saved,false,out problem) && busy.Count==8,"registration");
+            Check(registry.Resolve(f8.Id,0x77L<<16)==2 && registry.Resolve(f8.Id,0x78L<<16)==0,"stale message");
+            var occupied=new BindingKey('G',4);
+            busy.Add(occupied.Id);
+            saved.Keys.Set(1,new BindingKey(0x79),out problem);
+            saved.Keys.Set(2,occupied,out problem);
+            Check(!registry.Apply(saved,true,out problem) && busy.Count==9 && !busy.Contains(saved.Keys[1].Id) &&
+                registry.Has(2) && Preferences.Load(path).Keys[2].Id==f8.Id,"conflict preserves settings and bindings");
+            busy.Remove(occupied.Id);
+            saved.ReadOnly=true;
+            Check(!registry.Apply(saved,true,out problem) && busy.Count==8 && busy.Contains(f8.Id),"write failure rollback");
+            saved.ReadOnly=false;
+            Check(registry.Apply(saved,true,out problem) && busy.Count==8 && !busy.Contains(f8.Id),"old registration retired");
+            registry.Close();
+            Check(busy.Count==0,"clean close");
+            p.Voice=false;
+            Check(p.Save() && Preferences.Load(path).Mode==ListenMode.Hold,"off disables mode");
+            File.WriteAllText(path, "invalid");
+            backup = Preferences.Load(path);
+            Check(backup.ReadOnly && !backup.Auto && !backup.Save(), "damaged file preserved");
+        } finally { File.Delete(path); }
+        var timer = Stopwatch.StartNew();
+        for (int i = 0; i < 1000; ++i) c.Search("not");
+        Console.WriteLine("{0} assertions passed. 1,000 local searches {1} ms", total, timer.ElapsedMilliseconds);
+        timer.Restart();
+        for (int i = 0; i < 10000; ++i) {
+            var move = c.Exact("a little more up");
+            if (move == null || move.Step != -1) throw new Exception("Expected small upward step");
+        }
+        Console.WriteLine("{0} offline scroll phrases, 10,000 matches in {1:F2} ms", c.Gestures.Count, timer.Elapsed.TotalMilliseconds);
+        if (!speech) return;
+        var failed = false;
+        foreach (var q in new[] { "focus composer", "write this", "open notepad", "scroll down", "a little more up", "up", "a little more", "send it", "open notepad and send", "a quiet morning" }) {
+            byte[] audio = Spoken(q);
+            timer.Restart();
+            var text = Speech.Decode(audio, q == "a quiet morning" ? new string[0] : Speech.Commands(c), CancellationToken.None);
+            Console.WriteLine("Synthesized {0} -> {1} in {2} ms", q, text == null ? "unavailable" : text.Text + " exact=" + text.Clear, timer.ElapsedMilliseconds);
+            if (q.Contains("send")) Check(text == null || !text.Clear || c.Exact(text.Text) == null, "unsafe transcription");
+            else if (q == "a quiet morning") Check(text != null && !text.Clear, "dictation must stay a preview");
+            else if (text == null || !text.Clear || c.Exact(text.Text) == null || c.Exact(text.Text).Name != c.Exact(q).Name) failed = true;
+        }
+        Check(!failed, "recognized known commands");
+        var commands = Speech.Commands(c);
+        using (var cancelled = new CancellationTokenSource()) {
+            var live = new LiveSpeech(commands, cancelled.Token);
+            var sample = Spoken("scroll down");
+            live.Write(sample,0,sample.Length);
+            Thread.Sleep(220);
+            Check(!live.Completed.IsCompleted, "never act during hold");
+            cancelled.Cancel();
+            Check(live.Completed.Wait(3000) && live.Completed.Result == null, "Esc cancels pending decode");
+        }
+        var tiny = new LiveSpeech(commands,CancellationToken.None);
+        tiny.Write(new byte[200],0,200);
+        Check(tiny.Finish().Result==null && tiny.Completed.Wait(3000), "short capture rejected");
+        foreach (string phrase in new[] {"scroll down","focus composer","a little more up","a quiet morning","open notepad and send","send it"}) {
+            var sample = Spoken(phrase);
+            bool draft = phrase == "a quiet morning";
+            var live = new LiveSpeech(draft ? new string[0] : commands,CancellationToken.None);
+            for(int j=0;j<sample.Length;j+=640) live.Write(sample,j,Math.Min(640,sample.Length-j));
+            var transcript = live.Finish().Result;
+            if (draft) Check(transcript!=null && !transcript.Clear, "streamed preview only");
+            else if (phrase.Contains("send")) Check(transcript==null || !transcript.Clear || c.Exact(transcript.Text)==null, "unsafe streamed turn");
+            else Check(transcript!=null && transcript.Clear && Catalog.Clean(transcript.Text)==phrase, "streamed " + phrase);
+            Check(live.Finish().Result==null, "no repeated release");
+        }
+        var audioNow=Spoken("scroll down");
+        using(var release=new ManualResetEvent(false)) {
+            var watch=Stopwatch.StartNew();
+            var turn=new SpeechTurn(commands,CancellationToken.None,()=>release.WaitOne(2500));
+            turn.Audio.Write(audioNow,0,audioNow.Length);
+            var first=watch.Elapsed.TotalMilliseconds;
+            var task=turn.Finish();
+            Thread.Sleep(350);
+            bool held=!task.IsCompleted;
+            release.Set();
+            Check(held && task.Result!=null && task.Result.Clear,"early speech retained until target verified");
+            Console.WriteLine("Capture stream accepted speech at {0:F2}ms while target blocked 350ms",first);
+        }
+        var invalid=new SpeechTurn(commands,CancellationToken.None,()=>false);
+        invalid.Audio.Write(audioNow,0,audioNow.Length);
+        Check(invalid.Finish().Result==null,"failed binding discards captured result");
+        Check(ListenSample("scroll down","",c)=="scroll down","always command");
+        Check(ListenSample("focus search","",c)=="focus search","always focus");
+        Check(ListenSample("hello atlas","hello atlas",c)=="","wake-only");
+        Check(ListenSample("hello atlas scroll down","hello atlas",c)=="scroll down","joined wake command");
+        Check(ListenSample("scroll down","hello atlas",c)==null,"no wake");
+        Check(ListenSample("send it","",c)==null,"no sends");
+        Check(ListenSample("hey batto focus search","hey batto",c)=="focus search","default wake");
+        Console.WriteLine("{0} assertions passed including synthesized speech", total);
+    }
+    [STAThread] static int Main(string[] args) {
+        try { Run(args.SequenceEqual(new[] { "speech" })); return 0; }
+        catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+}

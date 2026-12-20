@@ -1,0 +1,245 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using NativeUI;
+
+namespace Batto {
+    // Construct and dispose on the UI thread. Only worker threads call the provider.
+    sealed class Target : IDisposable {
+        readonly IWindowScope owner;
+        readonly BrowserPipe direct;
+        readonly Stopwatch age = Stopwatch.StartNew();
+        readonly CancellationTokenSource stop = new CancellationTokenSource();
+        readonly Win.WindowEvent listener;
+        IntPtr foreground, selection, title;
+        IntPtr palette;
+        int used;
+        volatile bool focusing;
+        Page page;
+        internal CancellationToken Cancellation { get { return stop.Token; } }
+        internal bool Valid { get { return !stop.IsCancellationRequested && age.ElapsedMilliseconds < 35000 && owner.Active; } }
+        internal bool HasEditor { get { return direct != null ? direct.Editor : page != null && page.Editor != null; } }
+        internal string BrowserName { get { return owner.App == "msedge" ? "Edge" : owner.App == "chrome" ? "Chrome" : "this window"; } }
+        internal bool IsBrowser { get { return owner.Browser; } }
+        internal void AllowPalette(IntPtr hwnd) { palette = hwnd; }
+        internal void Resume() { palette = IntPtr.Zero; }
+        internal bool HasSearch { get { return direct != null ? direct.Search : page != null && page.Search != null; } }
+        internal bool SameDocument(Target other) {
+            return other != null && other.Valid && Valid && other.owner.Hwnd == owner.Hwnd &&
+                (direct != null ? direct.Same(other.direct) : page != null && page.SameDocument(other.page));
+        }
+
+        internal Target(IWindowScope original, bool fromPalette = false) {
+            owner = original;
+            direct = fromPalette ? null : BrowserPipe.For(owner.Pid);
+            listener = Changed;
+            foreground = Win.SetWinEventHook(3, 3, IntPtr.Zero, listener, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
+            if (owner.Browser) {
+                selection = Win.SetWinEventHook(0x8006, 0x8009, IntPtr.Zero, listener, owner.Pid, 0, 0);
+                title = Win.SetWinEventHook(0x800C, 0x800C, IntPtr.Zero, listener, owner.Pid, 0, 0);
+                if (selection == IntPtr.Zero || title == IntPtr.Zero) stop.Cancel();
+            }
+            if (foreground == IntPtr.Zero || !owner.Active) stop.Cancel();
+        }
+
+        void Changed(IntPtr hook, uint kind, IntPtr h, int obj, int child, uint thread, uint time) {
+            // Even a transient observed departure permanently retires this turn.
+            if (kind == 3) {
+                if (h == owner.Hwnd) return;
+                if (palette != IntPtr.Zero && h == palette) return;
+                // Chromium briefly activates the child rendering HWND during a focus change.
+                int pid;
+                if (focusing && Win.GetAncestor(h, 2) == owner.Hwnd &&
+                    Win.GetWindowThreadProcessId(h, out pid) != 0 && pid == owner.Pid) return;
+            } else if (kind == 0x800C && (h != owner.Hwnd || obj != 0)) return;
+            stop.Cancel();
+        }
+
+        internal bool Pin() {
+            if (!Valid) return false;
+            if (!owner.Browser) return true;
+            if (direct != null) return direct.Pin(() => Valid) && Valid;
+            page = Page.Read(owner);
+            return page != null && Valid;
+        }
+
+        internal bool Recheck() {
+            if (!Valid) return false;
+            if (!owner.Browser) return true;
+            if (direct != null) return direct.Run("check", () => Valid) && Valid;
+            return page != null && page.Same(Page.Read(owner)) && Valid;
+        }
+
+        internal bool Claim() {
+            return Interlocked.CompareExchange(ref used, 1, 0) == 0 && Valid;
+        }
+
+        internal bool Scroll(int step) {
+            try {
+                if (step == 0 || Math.Abs(step) > 2 || !Valid) return false;
+                if (direct != null) return Claim() && direct.Run("scroll" + step, () => Valid) && Valid;
+                if (page == null) return false;
+                const int ScrollPattern = 10004;
+                var scroll = page.Document.GetCurrentPattern(ScrollPattern) as IUIAutomationScrollPattern;
+                if (scroll == null || scroll.CurrentVerticallyScrollable == 0) return false;
+                double before = scroll.CurrentVerticalScrollPercent;
+                var amount = step == -2 ? ScrollAmount.ScrollAmount_LargeDecrement : step == -1 ? ScrollAmount.ScrollAmount_SmallDecrement :
+                    step == 1 ? ScrollAmount.ScrollAmount_SmallIncrement : ScrollAmount.ScrollAmount_LargeIncrement;
+                if (!page.SameDocument(Page.Read(owner, false)) || !Claim()) return false;
+                scroll.Scroll(ScrollAmount.ScrollAmount_NoAmount, amount);
+                for (int i = 0; i < 12 && Valid; i++) {
+                    if (i > 0) Thread.Sleep(i < 5 ? 3 : 16);
+                    if ((scroll.CurrentVerticalScrollPercent - before) * step > 0)
+                        return page.SameDocument(Page.Read(owner, false)) && Valid;
+                }
+            } catch (Exception) { }
+            return false;
+        }
+
+        internal bool Focus(bool search = false) {
+            try {
+                if (!(search ? HasSearch : HasEditor)) return false;
+                if (direct != null) return Claim() && direct.Run(search ? "search" : "composer", () => Valid) && Valid;
+                if (!Valid) return false;
+                // Never focus a newly resolved substitute, even when it has exactly the same name.
+                var editor = search ? page.Search : page.Editor;
+                const int LegacyAccessible = 10018;
+                var focus = editor.GetCurrentPattern(LegacyAccessible) as IUIAutomationLegacyIAccessiblePattern;
+                if (focus == null || !Recheck() || !Claim()) return false;
+                focusing = true;
+                focus.Select(1); // SELFLAG_TAKEFOCUS
+                for (int i = 0; i < 12 && Valid; i++) {
+                    if (i > 0) Thread.Sleep(i < 5 ? 3 : 16);
+                    if (Valid && owner.Focused(page.Document, editor)) {
+                        return Recheck() && owner.Focused(page.Document, editor) && Valid;
+                    }
+                }
+            } catch (Exception) { /* The provider may go away between any two calls. */ }
+            finally { focusing = false; }
+            return false;
+        }
+
+        public void Dispose() {
+            stop.Cancel();
+            foreach (var hook in new[] { foreground, selection, title })
+                if (hook != IntPtr.Zero) Win.UnhookWinEvent(hook);
+            foreground = selection = title = IntPtr.Zero;
+        }
+    }
+
+    sealed class PageKey {
+        readonly int[] document, tab, editor, search;
+        internal PageKey(int[] doc, int[] selected, int[] field, int[] box) {
+            document = doc; tab = selected;
+            editor = field ?? new int[0]; search = box ?? new int[0];
+            if (document.Length == 0 || tab.Length == 0 || (field != null && editor.Length == 0) || (box != null && search.Length == 0))
+                throw new InvalidOperationException();
+        }
+        internal bool Same(PageKey other) {
+            return SameDocument(other) && editor.SequenceEqual(other.editor) && search.SequenceEqual(other.search);
+        }
+        internal bool SameDocument(PageKey other) {
+            return other != null && document.SequenceEqual(other.document) && tab.SequenceEqual(other.tab);
+        }
+    }
+
+    sealed class Page {
+        // Windows SDK UIAutomationClient.h. One MTA client owns discovery, actions and readback.
+        const TreeScope Descendants = TreeScope.TreeScope_Descendants;
+        const int Type = 30003, Name = 30005, Focusable = 30009,
+            Enabled = 30010, Password = 30019, Offscreen = 30022, ReadOnly = 30046, Selected = 30079;
+        const int EditType = 50004, TabType = 50019, DocumentType = 50030;
+        static readonly Lazy<IUIAutomation2> client = new Lazy<IUIAutomation2>(() => {
+            var u = (IUIAutomation2)new CUIAutomation8();
+            u.AutoSetFocus = 0;
+            return u;
+        });
+        internal static IUIAutomation2 Client { get { return client.Value; } }
+        readonly PageKey key;
+        internal readonly IUIAutomationElement Document, Editor, Search;
+
+        Page(IUIAutomationElement doc, IUIAutomationElement selected, IUIAutomationElement field, IUIAutomationElement box) {
+            Document = doc; Search = box; Editor = field;
+            key = new PageKey(doc.GetRuntimeId(), selected.GetRuntimeId(),
+                field == null ? null : field.GetRuntimeId(), box == null ? null : box.GetRuntimeId());
+        }
+        internal bool Same(Page other) { return other != null && key.Same(other.key); }
+        internal bool SameDocument(Page other) { return other != null && key.SameDocument(other.key); }
+
+        static IUIAutomationCondition Is(int property, object value) {
+            return Client.CreatePropertyCondition(property, value);
+        }
+
+        // Reuse only immutable query definitions. Every result and property snapshot is new.
+        sealed class Queries {
+            internal readonly IUIAutomationCondition Chrome, Eligible;
+            internal readonly IUIAutomationCacheRequest Fields;
+            internal Queries() {
+                var u = Client;
+                var tab = u.CreateAndCondition(Is(Type, TabType), Is(Selected, true));
+                var visible = Is(Offscreen, false);
+                Chrome = u.CreateAndCondition(visible, u.CreateOrCondition(tab, Is(Type, DocumentType)));
+                Eligible = u.CreateAndCondition(visible, Is(Type, EditType));
+                foreach (var rule in new[] { Is(Password, false), Is(Enabled, true), Is(Focusable, true) })
+                    Eligible = u.CreateAndCondition(Eligible, rule);
+                Fields = u.CreateCacheRequest();
+                Fields.AddProperty(Name);
+                Fields.AddProperty(ReadOnly);
+            }
+        }
+        static readonly Lazy<Queries> queries = new Lazy<Queries>(() => new Queries());
+        internal static void Prepare() {
+            try { GC.KeepAlive(queries.Value); }
+            catch (Exception) { /* Unavailable automation must not block the launcher. */ }
+        }
+
+        internal static Page Read(IWindowScope owner, bool fields = true) {
+            if (!owner.Browser || !owner.Active) return null;
+            try {
+                var q = queries.Value;
+                var root = Client.ElementFromHandle(owner.Hwnd);
+                var found = root.FindAll(Descendants, q.Chrome);
+                IUIAutomationElement selected = null;
+                var docs = new System.Collections.Generic.List<IUIAutomationElement>();
+                for (int i = 0; i < found.Length; i++) {
+                    var node = found.GetElement(i);
+                    var type = node.CurrentControlType;
+                    if (type == DocumentType) docs.Add(node);
+                    else if (type != TabType || selected != null) return null;
+                    else selected = node;
+                }
+                if (selected == null || docs.Count == 0) return null;
+                var doc = docs.Count == 1 ? docs[0] : FocusedDocument(docs, owner);
+                if (doc == null) return null;
+                if (!fields) return new Page(doc, selected, null, null);
+                var edits = doc.FindAllBuildCache(Descendants, q.Eligible, q.Fields);
+                if (edits.Length > 64) return null;
+                IUIAutomationElement editor = null, search = null;
+                int composers = 0, searches = 0;
+                for (int i = 0; i < edits.Length; i++) {
+                    var field = edits.GetElement(i);
+                    if (!false.Equals(field.GetCachedPropertyValueEx(ReadOnly, 1))) continue;
+                    switch (Catalog.Clean(field.CachedName)) {
+                        case "message composer": case "message": case "write a message": case "type a message":
+                            editor = field; composers++; break;
+                        case "search": case "search box": case "search this site":
+                            search = field; searches++; break;
+                    }
+                }
+                return new Page(doc, selected, composers == 1 ? editor : null, searches == 1 ? search : null);
+            } catch (Exception) { return null; }
+        }
+
+        static IUIAutomationElement FocusedDocument(System.Collections.Generic.List<IUIAutomationElement> docs, IWindowScope owner) {
+            if (!owner.Active) return null;
+            var node = Client.GetFocusedElement();
+            for (int depth = 0; node != null && depth < 32; depth++) {
+                if (docs.Any(d => Client.CompareElements(d, node) != 0)) return node;
+                if (node.CurrentNativeWindowHandle == owner.Hwnd) break;
+                node = Client.RawViewWalker.GetParentElement(node);
+            }
+            return null;
+        }
+    }
+}

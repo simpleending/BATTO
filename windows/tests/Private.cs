@@ -1,0 +1,304 @@
+// Explicit integration test only. No activation, keyboard injection, remote debugging or personal profile.
+// A private desktop has no OS foreground. Only the test process's own browser window may stand in for that gate.
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using NativeUI;
+using Batto;
+
+sealed partial class Private : IWindowScope {
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern IntPtr CreateDesktop(string n,IntPtr p,IntPtr q,uint flags,uint rights,IntPtr attr);
+    [DllImport("user32.dll")]static extern bool CloseDesktop(IntPtr d);
+    [DllImport("user32.dll")]static extern IntPtr GetThreadDesktop(uint tid);
+    [DllImport("kernel32.dll")]static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool GetUserObjectInformation(IntPtr obj,int n,StringBuilder buf,int len,out int needed);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder text,int n);
+    [DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,int message,int w,int l);
+    delegate bool Callback(IntPtr h,IntPtr data);
+    [DllImport("user32.dll")]static extern bool EnumDesktopWindows(IntPtr d,Callback cb,IntPtr data);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct Start {
+        public int size; public string reserved,desktop,title;
+        public int x,y,w,h,cx,cy,fill,flags; public short show,cb;
+        public IntPtr res,stdin,stdout,stderr;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Info { public IntPtr process,thread; public int pid,tid; }
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool CreateProcess(string app,StringBuilder args,IntPtr a, IntPtr b,bool inherit,uint flag,IntPtr env,string cwd,ref Start s,out Info p);
+    [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr h);
+    static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
+    internal static string Desk(uint tid) {
+        var buf=new StringBuilder(256); int bytes;
+        if (!GetUserObjectInformation(GetThreadDesktop(tid),2,buf,512,out bytes))return "";
+        return buf.ToString();
+    }
+    internal static Process StartPrivate(string exe,string tail,string name) {
+        var start=new Start{size=Marshal.SizeOf(typeof(Start)),desktop=name};
+        Info info;
+        if(!CreateProcess(exe,new StringBuilder("\""+exe+"\" "+tail),IntPtr.Zero,IntPtr.Zero,false,0x08000000,IntPtr.Zero,Root,ref start,out info))
+            throw new System.ComponentModel.Win32Exception();
+        try {return Process.GetProcessById(info.pid);}
+        finally {CloseHandle(info.process);CloseHandle(info.thread);}
+    }
+    public IntPtr Hwnd {get; private set;}
+    public int Pid {get; private set;}
+    public bool Browser {get{return true;}}
+    public string App {get{return browser=="edge"?"msedge":"chrome";}}
+    string desktop;
+    static string browser, mode;
+    public bool Active {get{
+        int pid;
+        uint tid=Win.GetWindowThreadProcessId(Hwnd,out pid);
+        if(tid==0||pid!=Pid||Desk(tid)!=desktop||Win.GetForegroundWindow()!=IntPtr.Zero)return false;
+        var title=new StringBuilder(200);
+        GetWindowText(Hwnd,title,200);
+        return title.ToString().StartsWith("BATTO isolated navigation",StringComparison.Ordinal);
+    }}
+    public bool Focused(IUIAutomationElement document, IUIAutomationElement editor) {
+        if(!Active || editor.CurrentHasKeyboardFocus==0)return false;
+        var u=Page.Client;
+        var matches=document.FindAll(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30008,true));
+        return matches.Length==1 && u.CompareElements(editor,matches.GetElement(0))!=0;
+    }
+    string Proof() {
+        if (!Active)throw new Exception("Scope lost");
+        var u=Page.Client;
+        var labels=u.ElementFromHandle(Hwnd).FindAll(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30003,50020));
+        for(int i=0;i<labels.Length;i++) {
+            var label=labels.GetElement(i).CurrentName;
+            if(label!=null && label.StartsWith("proof-"))return label;
+        }
+        return "unavailable";
+    }
+    async Task Test() {
+        await Task.Run((Action)Page.Prepare);
+        var catalog=new Catalog();
+        var commands=Speech.Commands(catalog);
+        var hud=new Overlay();
+        hud.Show("Local benchmark", "Synthetic speech   ·   Microphone off");
+        await Task.Delay(250);
+        for(int n=0;n<15;n++){ if(await Task.Run(()=>Proof())!="unavailable")break; await Task.Delay(120); }
+        Console.WriteLine("Initial "+await Task.Run(()=>Proof()));
+        int acknowledgements=0;
+        const int trials=24;
+        for(int trial=0;trial<trials;trial++) {
+            int i=trial%4;
+            using(var t=new Target(this)) {
+                var audio=Verify.Spoken(Speed.Phrases[i]);
+                int endSample=audio.Length;
+                while(endSample>2 && Math.Abs((int)BitConverter.ToInt16(audio,endSample-2))<400)endSample-=2;
+                Array.Resize(ref audio,Math.Min(audio.Length,endSample+2560));
+                var time=Stopwatch.StartNew();
+                var bound=await Task.Run(()=>t.Pin());
+                Console.WriteLine("Bound {0} composer={1} search={2} valid={3} ms={4}",bound,t.HasEditor,t.HasSearch,t.Valid,time.ElapsedMilliseconds);
+                if (!bound)throw new Exception("Missing initial document");
+                var speech=new LiveSpeech(commands,t.Cancellation);
+                time.Restart();
+                for(int p=0;p<audio.Length;p+=640) {
+                    int n=Math.Min(640,audio.Length-p);
+                    int delay=(p+n)/32-(int)time.ElapsedMilliseconds;
+                    if(delay>0)await Task.Delay(delay);
+                    speech.Write(audio,p,n);
+                }
+                time.Restart();
+                long stamp=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var result=await speech.Finish();
+                var row=result!=null&&result.Clear?catalog.Exact(result.Text):null;
+                long recognized=time.ElapsedMilliseconds;
+                if(row==null||row.Name!=catalog.Exact(Speed.Phrases[i]).Name)throw new Exception("Unexpected transcript");
+                bool verified=await Task.Run(()=>row.Kind==Kind.Scroll?t.Scroll(row.Step):t.Focus(row.Kind==Kind.SearchField));
+                long end=time.ElapsedMilliseconds;
+                var proof=await Task.Run(()=>Proof());
+                // Browser accessibility updates can lag the DOM event by a frame.
+                int expectedFocus=(trial+1)/2, expectedScroll=trial/2+1;
+                for(int retry=0;retry<8;retry++) {
+                    var counters=proof.Split('-');
+                    if (counters.Length==8 && int.Parse(counters[3])==expectedFocus && int.Parse(counters[4])==expectedScroll)break;
+                    if(retry==7)throw new Exception("Missing or extra events "+proof);
+                    await Task.Delay(25);
+                    proof=await Task.Run(()=>Proof());
+                }
+                Console.WriteLine("DOM elapsed {0} ms, valid={1}",long.Parse(proof.Split('-')[5])-stamp,t.Valid);
+                Console.WriteLine("Trial {0} speech={1} verified={2} total={3} proofMs={4} {5}",i,recognized,verified,end,time.ElapsedMilliseconds,proof);
+                if(!proof.EndsWith("-0-0"))throw new Exception("Edit or send detected");
+                if(verified)acknowledgements++;
+                var parts=proof.Split('-');
+                if((i==0 && (int.Parse(parts[2])<=0 || parts[1]!=(trial==0?"blank":"search"))) || (i==1 && parts[1]!="composer") ||
+                   (i==2 && (parts[2]!="0" || parts[1]!="composer")) || (i==3 && parts[1]!="search"))
+                    throw new Exception("DOM result mismatch");
+            }
+        }
+        await Guards();
+        hud.View.Close();
+        if(acknowledgements!=trials)throw new Exception("UI Automation did not verify every action in isolation.");
+    }
+    async Task Guards() {
+        using(var cancelled=new Target(this)) {
+            if(!await Task.Run(()=>cancelled.Pin()))throw new Exception("No cancel target");
+            cancelled.Dispose();
+            if(await Task.Run(()=>cancelled.Focus() || cancelled.Scroll(2)))throw new Exception("Stop ignored");
+        }
+        using(var stale=new Target(this))
+        using(var step=new Target(this)) {
+            if(!await Task.Run(()=>stale.Pin() && stale.HasSearch && step.Pin() && step.Scroll(1)))
+                throw new Exception("Missing small scroll");
+            await Task.Delay(200);
+            if(await Task.Run(()=>step.Scroll(1) || stale.Recheck() || stale.Focus(true)))
+                throw new Exception("Replayed step or replaced field accepted");
+            var after=(await Task.Run(()=>Proof())).Split('-');
+            if(after[1]!="blank" || int.Parse(after[2])<=0 || int.Parse(after[2])>=120)
+                throw new Exception("Expected fresh unselected field after small step");
+        }
+        using(var reverse=new Target(this)) {
+            if(!await Task.Run(()=>reverse.Pin() && reverse.HasSearch && reverse.Scroll(-1)))
+                throw new Exception("Small step back failed");
+        }
+        await Task.Delay(180);
+        using(var ambiguous=new Target(this))
+        using(var move=new Target(this)) {
+            if(!await Task.Run(()=>ambiguous.Pin() && !ambiguous.HasEditor && !ambiguous.HasSearch &&
+                !ambiguous.Focus() && !ambiguous.Focus(true)))throw new Exception("Ineligible fields or missing snapshot, editor="+ambiguous.HasEditor+" search="+ambiguous.HasSearch);
+            if(!await Task.Run(()=>move.Pin() && move.Scroll(1)))throw new Exception("Missing movement");
+            await Task.Delay(500);
+            if(ambiguous.Valid || await Task.Run(()=>ambiguous.Scroll(2)))throw new Exception("Title departure ignored");
+        }
+        var proof=await Task.Run(()=>Proof());
+        if(!proof.EndsWith("-0-0") || proof.Split('-')[1]!="blank")throw new Exception("Unexpected page action");
+        Console.WriteLine("PASS cancel, small steps, replay, replacement, duplicate, disabled, readonly, hidden, password, title change "+proof);
+    }
+    // Select only the other owned test tab, even when both titles and fields match.
+    void SwitchFixtureTab() {
+        if(!Active)throw new Exception("Scope lost");
+        var u=Page.Client;
+        var tabs=u.ElementFromHandle(Hwnd).FindAll(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30003,50019));
+        if(tabs.Length!=2)throw new Exception("Two owned tabs required");
+        IUIAutomationSelectionItemPattern other=null;
+        for(int i=0;i<2;i++) {
+            var tab=tabs.GetElement(i);
+            if(!tab.CurrentName.StartsWith("BATTO isolated navigation"))throw new Exception("Unexpected fixture tab");
+            var selection=(IUIAutomationSelectionItemPattern)tab.GetCurrentPattern(10010);
+            if(selection.CurrentIsSelected==0) {
+                if(other!=null)throw new Exception("No selected tab");
+                other=selection;
+            }
+        }
+        if(other==null||!Active)throw new Exception("No other owned tab");
+        other.Select();
+        if(other.CurrentIsSelected==0)throw new Exception("Fixture tab not selected");
+    }
+    async Task Tabs() {
+        await Task.Run((Action)Page.Prepare);
+        for(int n=0;n<15;n++){ if(await Task.Run(()=>Proof())!="unavailable")break; await Task.Delay(120); }
+        using(var t=new Target(this)) {
+            if(!await Task.Run(()=>t.Pin() && t.HasSearch && t.HasEditor))throw new Exception("Cannot pin original tab");
+            var initial=await Task.Run(()=>Proof());
+            await Task.Run((Action)SwitchFixtureTab);
+            await Task.Delay(500);
+            if(await Task.Run(()=>t.Focus(true) || t.Scroll(2)))throw new Exception("Retargeted");
+            var peer=await Task.Run(()=>Proof());
+            if(!peer.StartsWith("proof-blank-0-0-0-") || !peer.EndsWith("-0-0"))throw new Exception("Peer changed");
+            await Task.Run((Action)SwitchFixtureTab);
+            await Task.Delay(500);
+            if(t.Valid || await Task.Run(()=>t.Focus() || t.Scroll(2)) || initial!=await Task.Run(()=>Proof()))
+                throw new Exception("Returned tab reactivated a stale turn");
+            Console.WriteLine("PASS tab departure and return, original "+initial+" peer "+peer);
+        }
+    }
+    async Task Run(string name) {
+        desktop=name;
+        var path=Path.Combine(Root,"page.html");
+        var chrome=App=="msedge" ? @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" : @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        if(browser=="chromium") {
+            chrome=Environment.GetEnvironmentVariable("BATTO_TEST_CHROMIUM");
+            if(Path.GetFileName(chrome)!="chrome.exe" || !chrome.Contains("ms-playwright\\chromium-"))
+                throw new Exception("Playwright Chromium required");
+        }
+        Console.WriteLine(App+" "+FileVersionInfo.GetVersionInfo(chrome).ProductVersion);
+        var profile=Path.Combine(Root,name);
+        if(Directory.Exists(profile))throw new Exception("Duplicate test profile");
+        if(Desk(GetCurrentThreadId())!=name || Win.GetForegroundWindow()!=IntPtr.Zero)throw new Exception("Noninteractive desktop required");
+        string flags="--user-data-dir=\""+profile+"\" --no-first-run --no-default-browser-check --disable-extensions --disable-background-networking --disable-sync --disable-component-update --disable-default-apps --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-breakpad --disable-features=msEdgeFirstRunExperience,msEdgeShowFirstRunExperience --noerrdialogs --window-size=1060,840 --host-resolver-rules=\"MAP * ~NOTFOUND\" ";
+        var url=new Uri(path).AbsoluteUri;
+        using(var process=StartPrivate(chrome,flags+url+(mode=="tabs"?" "+url+"?peer":""),name)) {
+            Pid=process.Id;
+            // Retain the original process handle for an accurate exit code.
+            var handle=process.Handle;
+            try {
+                for(int i=0;i<130&&!process.HasExited;i++) {
+                    await Task.Delay(150);
+                    EnumDesktopWindows(GetThreadDesktop(GetCurrentThreadId()),(h,p)=>{
+                        int id;
+                        if (Win.GetWindowThreadProcessId(h,out id)!=0 && id==Pid && Win.IsWindowVisible(h)) {
+                            Hwnd=h;
+                            if(Active)return false;
+                        }
+                        return true;
+                    },IntPtr.Zero);
+                    if(Hwnd!=IntPtr.Zero&&Active)break;
+                }
+                // Edge can relaunch itself on a fresh profile. Never adopt by title alone.
+                if(!Active && browser=="edge" && process.HasExited && process.ExitCode==0) {
+                    for(int i=0;i<70 && !Active;i++) {
+                        await Task.Delay(150);
+                        EnumDesktopWindows(GetThreadDesktop(GetCurrentThreadId()),(h,p)=>{
+                            int id;
+                            if(!Win.IsWindowVisible(h) || Win.GetWindowThreadProcessId(h,out id)==0) return true;
+                            var title=new StringBuilder(120);
+                            GetWindowText(h,title,title.Capacity);
+                            if(!title.ToString().StartsWith("BATTO isolated navigation",StringComparison.Ordinal))return true;
+                            using(var query=new System.Management.ManagementObjectSearcher(
+                                "SELECT ExecutablePath,CommandLine FROM Win32_Process WHERE ProcessId="+id))
+                            using(var results=query.Get()) foreach(System.Management.ManagementObject row in results) {
+                                string line=(string)row["CommandLine"];
+                                if(!String.Equals((string)row["ExecutablePath"],chrome,StringComparison.OrdinalIgnoreCase) ||
+                                    line==null || !line.Replace("\"","").Contains("--user-data-dir="+profile+" ")) continue;
+                                Hwnd=h; Pid=id;
+                                return !Active;
+                            }
+                            return true;
+                        },IntPtr.Zero);
+                    }
+                }
+                if(!Active)throw new Exception("Missing verified private test window");
+                await Task.Delay(600);
+                if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
+            } finally {
+                int pid;
+                if(Hwnd!=IntPtr.Zero && Win.GetWindowThreadProcessId(Hwnd,out pid)!=0 && pid==Pid &&
+                    (!process.HasExited || (pid!=process.Id && Desk(Win.GetWindowThreadProcessId(Hwnd,out pid))==desktop)))
+                    PostMessage(Hwnd,16,0,0);
+                if(!process.WaitForExit(4000)) {process.Kill();process.WaitForExit(2000);}
+            }
+        }
+    }
+
+    [STAThread] static int Main(string[] args) {
+        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys"}.Contains(args[1]) || !new[]{"chrome","edge","chromium"}.Contains(args[0]))return 2;
+        browser=args[0];
+        mode=args[1];
+        if(args.Length==2) {
+            var name="BATTO-Private-"+Guid.NewGuid().ToString("N");
+            var desk=CreateDesktop(name,IntPtr.Zero,IntPtr.Zero,0,0xc7,IntPtr.Zero);
+            if(desk==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
+            try {
+                using(var child=StartPrivate(typeof(Private).Assembly.Location,browser+" "+mode+" "+name,name)) {
+                    if(!child.WaitForExit(160000))throw new TimeoutException();
+                    Console.WriteLine(File.ReadAllText(Path.Combine(Root,name+".log")));
+                    return File.ReadAllText(Path.Combine(Root,name+".log")).Contains("END PRIVATE")?0:1;
+                }
+            } finally {CloseDesktop(desk);}
+        }
+        if(!System.Text.RegularExpressions.Regex.IsMatch(args[2],"^BATTO-Private-[a-f0-9]{32}$")||args[2]!=Desk(GetCurrentThreadId()))return 2;
+        Console.SetOut(new StreamWriter(Path.Combine(Root,args[2]+".log")){AutoFlush=true});
+        var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
+        app.Startup+=async (s,e)=>{
+            try{if(mode=="keys")await Launcher.CheckShortcuts(Path.Combine(Root,args[2]+".dat"));else await new Private().Run(args[2]);Console.WriteLine("END PRIVATE");app.Shutdown(0);}
+            catch(Exception ex){Console.WriteLine(ex);app.Shutdown(1);}
+        };
+        return app.Run();
+    }
+}

@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Batto {
+    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer }
+
+    sealed class Item {
+        internal readonly Kind Kind;
+        internal readonly string Name, Icon, Path;
+        internal string Hint;
+        internal int Step;
+        internal bool Launchable { get { return Kind == Kind.App || Kind == Kind.Website; } }
+        public ImageSource Picture { get; private set; }
+        internal string Alias { get; set; }
+        public string Title { get { return Name; } }
+        public string Description { get { return Hint; } }
+        public string Mark { get { return Icon; } }
+        public string Shortcut { get { return Alias; } }
+
+        internal Item(Kind type, string title, string hint, string icon, string path = null) {
+            Kind = type; Name = title; Hint = hint; Icon = icon; Path = path; Alias = "";
+            if (type == Kind.Website) {
+                using (var file = typeof(Item).Assembly.GetManifestResourceStream(hint)) {
+                    var frames = BitmapDecoder.Create(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
+                    Picture = frames.OrderByDescending(f => f.PixelWidth).First();
+                }
+            }
+            if (type == Kind.App) {
+                try {
+                    using (var image = System.Drawing.Icon.ExtractAssociatedIcon(path)) {
+                        if (image != null) Picture = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(image.Handle,
+                            System.Windows.Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    }
+                } catch (Exception) { /* Fall back to the built-in glyph. */ }
+            }
+            if (Picture != null) Picture.Freeze();
+        }
+    }
+
+    sealed class Catalog {
+        internal readonly List<Item> Items = new List<Item>();
+        internal readonly Dictionary<string, int> Gestures = new Dictionary<string, int>(StringComparer.Ordinal);
+        internal void ShowKeys(Shortcuts keys) {
+            foreach (var item in Items) {
+                if (item.Kind == Kind.Focus) item.Hint = keys[4].ToString();
+                if (item.Kind == Kind.SearchField) item.Hint = keys[5].ToString();
+                if (item.Kind == Kind.Scroll && Math.Abs(item.Step) == 2) item.Hint = keys[item.Step < 0 ? 6 : 7].ToString();
+                if (item.Kind == Kind.Draft) item.Hint = "Edit a draft   ·   " + keys[3];
+            }
+        }
+        internal Catalog() {
+            using (var file = new StreamReader(typeof(Item).Assembly.GetManifestResourceStream("Navigation"))) {
+                string line;
+                while ((line = file.ReadLine()) != null) {
+                    var parts = line.Split('|');
+                    foreach (var phrase in parts.Skip(1)) Gestures.Add(phrase, int.Parse(parts[0], CultureInfo.InvariantCulture));
+                }
+            }
+            Items.Add(new Item(Kind.Focus, "Focus composer", "", "\uE70F"));
+            App("Notepad", Environment.SystemDirectory, "notepad.exe", "\uE70B");
+            Items.Add(new Item(Kind.Website, "GitHub", "github.com", "\uE774", "https://github.com/"));
+            Items.Add(new Item(Kind.Website, "YouTube", "www.youtube.com", "\uE774", "https://www.youtube.com/"));
+            Items.Add(new Item(Kind.SearchField, "Focus search", "", "\uE721"));
+            Items.Add(new Item(Kind.Scroll, "Scroll down", "", "\uE74B") { Step = 2 });
+            Items.Add(new Item(Kind.Scroll, "Scroll up", "", "\uE74A") { Step = -2 });
+            Items.Add(new Item(Kind.Scroll, "Scroll down a little", "Small step", "\uE74B") { Step = 1 });
+            Items.Add(new Item(Kind.Scroll, "Scroll up a little", "Small step", "\uE74A") { Step = -1 });
+            Items.Add(new Item(Kind.Website, "Wikipedia", "www.wikipedia.org", "\uE774", "https://www.wikipedia.org/"));
+            Items.Add(new Item(Kind.Website, "Reddit", "www.reddit.com", "\uE774", "https://www.reddit.com/"));
+            App("Calculator", Environment.SystemDirectory, "calc.exe", "\uE8EF");
+            App("File Explorer", Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe", "\uE8B7");
+            Items.Add(new Item(Kind.Draft, "Dictation preview", "", "\uE720"));
+            Items.Add(new Item(Kind.Snippets, "Snippets", "Find saved text", "\uE8A5"));
+            Items.Add(new Item(Kind.Clips, "Clipboard history", "Copies made here", "\uE77F"));
+            Items.Add(new Item(Kind.NewSnippet, "New snippet", "Save text on this PC", "\uE710"));
+            Items.Add(new Item(Kind.Left, "Left half", "Move window", "\uE89B"));
+            Items.Add(new Item(Kind.Right, "Right half", "Move window", "\uE89C"));
+            Items.Add(new Item(Kind.Restore, "Restore window", "Undo last move", "\uE7A7"));
+            Items.Add(new Item(Kind.Settings, "Settings", "Voice, privacy and aliases   ·   Ctrl + ,", "\uE713"));
+            ShowKeys(new Shortcuts());
+            App("Paint", Environment.SystemDirectory, "mspaint.exe", "\uE790");
+            App("Character Map", Environment.SystemDirectory, "charmap.exe", "\uE8D2");
+            App("Snipping Tool", Environment.SystemDirectory, "SnippingTool.exe", "\uE8C8");
+            foreach (var folder in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }) {
+                var root = Environment.GetFolderPath(folder);
+                if (String.IsNullOrEmpty(root)) continue;
+                App("Chrome", root, @"Google\Chrome\Application\chrome.exe", "\uE774");
+                App("Edge", root, @"Microsoft\Edge\Application\msedge.exe", "\uE774");
+                App("Firefox", root, @"Mozilla Firefox\firefox.exe", "\uE774");
+                App("Brave", root, @"BraveSoftware\Brave-Browser\Application\brave.exe", "\uE774");
+                App("OBS Studio", root, @"obs-studio\bin\64bit\obs64.exe", "\uE714");
+                App("Steam", root, @"Steam\steam.exe", "\uE7FC");
+                App("Audacity", root, @"Audacity\Audacity.exe", "\uE720");
+                App("VLC", root, @"VideoLAN\VLC\vlc.exe", "\uE768");
+                App("Word", root, @"Microsoft Office\root\Office16\WINWORD.EXE", "\uE8A5");
+                App("Excel", root, @"Microsoft Office\root\Office16\EXCEL.EXE", "\uE80A");
+                App("PowerPoint", root, @"Microsoft Office\root\Office16\POWERPNT.EXE", "\uE7F4");
+                App("Visual Studio Code", root, @"Microsoft VS Code\Code.exe", "\uE943");
+                var blender = Path.Combine(root, "Blender Foundation");
+                if (Directory.Exists(blender)) {
+                    try {
+                        foreach (string dir in Directory.GetDirectories(blender, "Blender *").OrderByDescending(d => d))
+                            if (Regex.IsMatch(Path.GetFileName(dir), @"^Blender \d+\.\d+$"))
+                                App("Blender", dir, "blender.exe", "\uE7B8");
+                    } catch (IOException) { }
+                      catch (UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        void App(string name, string root, string file, string icon) {
+            if (String.IsNullOrEmpty(root) || Items.Any(x => x.Name == name)) return;
+            var path = Path.Combine(root, file);
+            if (File.Exists(path)) Items.Add(new Item(Kind.App, name, "Application", icon, path));
+        }
+
+        internal static string Clean(string value) {
+            return Regex.Replace(value.Trim().ToLowerInvariant(), @"\s+", " ");
+        }
+
+        internal bool SetAlias(Item item, string value) {
+            string alias = Clean(value);
+            if (alias.Length != 0 && (!Regex.IsMatch(alias, "^[a-z][a-z0-9]{0,17}$") ||
+                Regex.IsMatch(alias, "^(no|not|or|and|stop|cancel|never|send|submit|pay|buy|password|delete|remove|open|launch|start|search|find|focus|write|dictate|reply|run|undo)$") ||
+                Gestures.ContainsKey(alias) || Items.Any(x => Clean(x.Name) == alias || (x != item && x.Alias == alias)))) return false;
+            item.Alias = alias;
+            return true;
+        }
+
+        static int Rank(Item x, string q) {
+            var name = Clean(x.Name);
+            if (q == x.Alias || q == name) return 0;
+            if (x.Alias.StartsWith(q, StringComparison.Ordinal) || name.StartsWith(q, StringComparison.Ordinal)) return 1;
+            if (name.Contains(q)) return 2;
+            int i = 0;
+            foreach (char ch in name) if (ch == q[i] && ++i == q.Length) return 3;
+            return 4;
+        }
+
+        internal List<Item> Search(string input) {
+            string query = Clean(input);
+            if (query == "") return new List<Item>(Items);
+            int step;
+            if (Gestures.TryGetValue(query, out step) && step != 0 && step != 3)
+                return Items.Where(x => x.Kind == Kind.Scroll && x.Step == step).ToList();
+            string answer = Arithmetic.Evaluate(query.Replace('×', '*').Replace('÷', '/'));
+            if (answer != null)
+                return new List<Item> { new Item(Kind.Answer, answer, "Copy result", "\uE8EF") };
+            if (query == "write this") query = "focus composer";
+            var terms = Regex.Replace(query, @"^(open|launch|start|find|search for|search) ", "")
+                .Split(new[] { " or " }, StringSplitOptions.RemoveEmptyEntries);
+            return Items.Select(x => new { Row = x, Score = terms.Min(q => Rank(x, q)) })
+                .Where(r => r.Score < 4).OrderBy(r => r.Score).Select(r => r.Row).ToList();
+        }
+
+        // Only a complete final turn may propose an automatic action. Search never activates a row.
+        internal Item Exact(string phrase) {
+            string q = Clean(phrase);
+            int step;
+            if (Gestures.TryGetValue(q, out step)) return new Item(Kind.Scroll, q, "Browser", "\uE8CB") { Step = step };
+            if (q == "focus search" || q == "focus search box") return Items.First(x => x.Kind == Kind.SearchField);
+            if (q == "write this" || q == "focus composer") return Items.First(x => x.Kind == Kind.Focus);
+            var match = Regex.Match(q, @"^(open|launch|start) ([a-z0-9 ]+)$");
+            if (!match.Success) return null;
+            string name = match.Groups[2].Value;
+            return Items.SingleOrDefault(x => x.Launchable && (Clean(x.Name) == name || x.Alias == name));
+        }
+
+        internal static int FollowUp(int request, int direction, bool samePage, long ageMs) {
+            if ((request != 0 && request != 3) || (direction != 1 && direction != -1) ||
+                !samePage || ageMs < 0 || ageMs > 10000) return 0;
+            return direction * (request == 0 ? 1 : 2);
+        }
+
+        internal bool CanShow(string phrase) {
+            var q = Clean(phrase);
+            if (q.Length == 0 || q.Length > 128 || Regex.IsMatch(q, @"\b(no|cancel|stop|pay|password|send|delete|buy|submit)\b")) return false;
+            return q.StartsWith("search ") || q.StartsWith("find ") || Search(q).Count > 0;
+        }
+    }
+
+    // A small arithmetic grammar. No expression evaluator, scripting or shell interpretation.
+    sealed class Arithmetic {
+        readonly string source;
+        int pos;
+        Arithmetic(string text) { source = text; }
+        bool Take(char c) {
+            while (pos < source.Length && source[pos] == ' ') pos++;
+            if (pos == source.Length || source[pos] != c) return false;
+            pos++;
+            return true;
+        }
+        decimal Factor() {
+            if (Take('-')) return -Factor();
+            decimal value;
+            if (Take('(')) {
+                value = Sum();
+                if (!Take(')')) throw new FormatException();
+            } else {
+                int start = pos;
+                while (pos < source.Length && "0123456789.".IndexOf(source[pos]) >= 0) pos++;
+                value = decimal.Parse(source.Substring(start, pos - start), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+            }
+            return Take('%') ? value / 100m : value;
+        }
+        decimal Product() {
+            decimal n = Factor();
+            while (true) {
+                if (Take('*')) n *= Factor();
+                else if (Take('/')) n /= Factor();
+                else return n;
+            }
+        }
+        decimal Sum() {
+            decimal n = Product();
+            while (true) {
+                if (Take('+')) n += Product();
+                else if (Take('-')) n -= Product();
+                else return n;
+            }
+        }
+        internal static string Evaluate(string input) {
+            if (input.Length > 128 || !Regex.IsMatch(input, @"^[0-9. ()%+\-*/]+$")) return null;
+            try {
+                var calc = new Arithmetic(input);
+                decimal answer = calc.Sum();
+                return calc.pos == input.Length ? answer.ToString("G29", CultureInfo.InvariantCulture) : null;
+            } catch (FormatException) { return null; }
+              catch (ArithmeticException) { return null; }
+        }
+    }
+}

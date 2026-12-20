@@ -1,0 +1,341 @@
+// Explicit private-desktop integration test. Only generated PCM and a fake app sink.
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Linq;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Batto;
+using NativeUI;
+
+sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern IntPtr CreateDesktop(string name,IntPtr device,IntPtr mode,uint flags,uint rights,IntPtr attrs);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+
+    public Preferences Prefs { get; private set; }
+    public bool SessionEvents { get { return true; } }
+    public IntPtr Hwnd { get { return IntPtr.Zero; } }
+    public int Pid { get { return 0; } }
+    public string App { get { return "batto-fixture"; } }
+    public bool Active { get; private set; }
+    public bool Self { get { return false; } }
+    public bool Browser { get { return false; } }
+    public bool Focused(IUIAutomationElement document,IUIAutomationElement editor) { return false; }
+    public IWindowScope Foreground() { return this; }
+    public bool Down(int key) { return key!=27 && held; }
+    int approvalKey;
+    public bool Register(int id,uint modifiers,uint key) { if(key=='Y') approvalKey=id; return true; }
+    public void Unregister(int id) { }
+    public void Status(string text) { }
+    public void Settings(Item item) { throw new Exception("Unexpected settings"); }
+    public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
+    public void ShowResults(string message,bool spoken) { if (!spoken) throw new Exception("Unexpected palette"); }
+    public Target TakeBrowser() { return null; }
+    public void OpenApp(Item item) { launches.Add(item.Name); }
+
+    readonly List<string> launches = new List<string>();
+    bool held;
+    byte[] nextAudio;
+    Synthetic recording;
+    Voice voice;
+    int checks;
+
+    public ICapture Recorder(Action<byte[],int> write) {
+        if (recording!=null && recording.Live) throw new Exception("Overlapping simulated capture");
+        recording=new Synthetic(write);
+        if (nextAudio!=null) { recording.Feed(nextAudio); nextAudio=null; }
+        return recording;
+    }
+
+    sealed class Synthetic : ICapture {
+        readonly Action<byte[],int> write;
+        readonly byte[] frame=new byte[640];
+        readonly Stopwatch timer=new Stopwatch();
+        byte[] pcm;
+        int offset;
+        internal bool Done,Live;
+        internal Synthetic(Action<byte[],int> sink) { write=sink; }
+        internal void Feed(byte[] audio) { pcm=audio; offset=0; Done=false; timer.Restart(); }
+        public bool Start() { Live=true; return true; }
+        public bool Pump(bool closing=false) {
+            if (!Live) return false;
+            if (pcm==null) return true;
+            while(!Done && offset/640*20<=timer.ElapsedMilliseconds) {
+                Array.Clear(frame,0,frame.Length);
+                if(offset<pcm.Length) Buffer.BlockCopy(pcm,offset,frame,0,Math.Min(frame.Length,pcm.Length-offset));
+                write(frame,frame.Length);
+                offset+=frame.Length;
+                Done=offset>=pcm.Length+23040;
+            }
+            return true;
+        }
+        public bool Finish(bool keep) { Live=false; return keep; }
+        public void Dispose() { Live=false; }
+    }
+
+    string Label() {
+        var w=Application.Current.Windows.OfType<Window>().FirstOrDefault(x=>x.IsVisible && x.FindName("State")!=null);
+        return w==null ? "" : ((TextBlock)w.FindName("State")).Text;
+    }
+    void ClickPrompt(string action) {
+        var view=Application.Current.Windows.OfType<Window>().Single(x=>x.IsVisible && x.FindName("State")!=null);
+        var button=(Button)view.FindName(action);
+        Check(button.IsVisible && !view.IsActive && !view.ShowActivated,"inactive popup shows "+action);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+    async Task Until(Func<bool> done,string description) {
+        var watch=Stopwatch.StartNew();
+        while(!done()) {
+            if (watch.ElapsedMilliseconds>8500) throw new Exception(description+" not reached: "+Label());
+            await Task.Delay(30);
+        }
+    }
+    void Check(bool pass,string description) {
+        if(!pass) throw new Exception(description);
+        checks++; Console.WriteLine("PASS "+description);
+    }
+    async Task Hold(string phrase) {
+        var last=recording;
+        nextAudio=Verify.Spoken(phrase);
+        held=true;
+        voice.Start(Prefs.Keys[2].Code,false);
+        await Until(()=>recording!=null && recording!=last && recording.Done,"captured "+phrase);
+        held=false;
+        await Until(()=>!recording.Live,"released microphone");
+    }
+    async Task Say(string phrase) {
+        recording.Feed(Verify.Spoken(phrase));
+        await Until(()=>recording.Done,"ambient "+phrase);
+    }
+
+    async Task Run() {
+        Prefs=new Preferences("unused-fixture-profile"){Voice=true,Auto=true};
+        Active=true;
+        voice=new Voice(this);
+        try {
+            Check(!voice.Active && recording==null,"native startup leaves microphone closed");
+            voice.Confirm();
+            Check(launches.Count==0,"confirmation with no pending app is inert");
+            await Hold("open notepad");
+            await Until(()=>launches.Count>0 || Label()=="Open Notepad?","exact app decision");
+            Check(launches.Count==0,"Auto hold must not launch a named app before confirmation");
+            ClickPrompt("Confirm");
+            await Until(()=>launches.Count==1,"explicit app confirmation");
+            voice.Confirm();
+            await Task.Delay(170);
+            Check(launches.SequenceEqual(new[]{"Notepad"}),"only the exact displayed app launches once");
+            int stale=approvalKey;
+            await Hold("yes");
+            await Until(()=>!voice.Active,"unbound spoken yes");
+            Check(launches.Count==1,"spoken yes outside a pending turn never launches");
+
+            await Hold("open calculator");
+            await Until(()=>Label()=="Open Calculator?","second named confirmation");
+            Check(approvalKey!=stale,"each pending confirmation owns a fresh shortcut ID");
+            voice.ConfirmHotkey(stale,('Y'<<16)|1);
+            voice.ConfirmHotkey(approvalKey,('N'<<16)|1);
+            Check(launches.Count==1 && Label()=="Open Calculator?","stale shortcut and wrong chord cannot reply");
+            await Hold("confirm");
+            await Until(()=>launches.Count==2 && !voice.Active,"second held confirmation");
+            Check(launches.Last()=="Calculator","fresh spoken confirm launches its own named app");
+
+            await Hold("open notepad");
+            await Until(()=>Label()=="Open Notepad?","third named confirmation");
+            Active=false;
+            voice.Confirm();
+            await Until(()=>!voice.Active,"target loss retires named ticket");
+            Active=true;
+            voice.Confirm();
+            Check(launches.Count==2,"a lost target and duplicate confirmation cannot launch");
+            await Hold("open notepad");
+            await Until(()=>Label()=="Open Notepad?","app proposal before unrecognized approval");
+            await Hold("actually calculator");
+            await Until(()=>!voice.Active,"unmatched approval retires the old name");
+            voice.Confirm();
+            Check(launches.Count==2,"unmatched or corrective speech cannot leave the previous name pending");
+
+            var corrected=SpokenIntents.Resolve(Prefs.Catalog,new Transcript("Open Notepad, actually Calculator",false));
+            Check(corrected.Corrected && !corrected.AllowAuto && corrected.Item.Name=="Calculator",
+                "determinate full-string correction proposes only the new name without Auto");
+            await Hold("open notepad actually calculator");
+            await Until(()=>Label()=="Open Calculator?","synthesized correction offers the new name");
+            Check(launches.Count==2,"synthesized exact correction is not an approval");
+            ClickPrompt("Stop");
+            voice.Confirm();
+            Check(!voice.Active && launches.Count==2,"thumbs down cancels the exact pending action");
+            Prefs.Mode=ListenMode.Wake;
+            Prefs.Wake="hey batto";
+            voice.Listen();
+            await Until(()=>Label().StartsWith("Say"),"model-free wake waiting");
+            await Say("open calculator");
+            await Until(()=>Label().StartsWith("Say"),"unprefixed request safely ignored");
+            Check(launches.Count==2,"wake mode does not act until its wake phrase");
+            await Say("hey batto");
+            await Until(()=>Label()=="Ready for one command","wake recognized without a model");
+            await Say("open notepad");
+            await Until(()=>Label()=="Open Notepad?","wake proposal shows explicit app");
+            await Say("no");
+            await Until(()=>Label().StartsWith("Say"),"negative voice approval");
+            Check(launches.Count==2,"No dismisses the named wake proposal");
+            await Say("hey batto open calculator");
+            await Until(()=>Label()=="Open Calculator?","wake plus exact app proposal");
+            await Say("yes");
+            await Until(()=>launches.Count==3 && Label().StartsWith("Say"),"voice approval");
+            Check(launches.SequenceEqual(new[]{"Notepad","Calculator","Calculator"}),"wake Yes commits exactly one pending app");
+            Check(recording.Live && voice.Active,"explicit ambient session stays on until Stop");
+            voice.Stop();
+            Prefs.AutoOpen=true;
+            await Hold("open notepad");
+            await Until(()=>launches.Count==4 && !voice.Active,"open by name without a second prompt");
+            Check(launches.Last()=="Notepad","explicit Auto open targets only the named app");
+            await Hold("open notepad actually calculator");
+            await Until(()=>Label()=="Open Calculator?","Auto correction preview");
+            Check(launches.Count==4,"Auto open still reviews corrections");
+            ClickPrompt("Stop");
+            Prefs.Mode=ListenMode.Always;
+            voice.Listen();
+            await Until(()=>Label()=="Always listening","ambient start");
+            await Say("open notepad");
+            await Until(()=>Label()=="Open Notepad?","ambient proposal");
+            Check(launches.Count==4,"ambient speech still asks before opening");
+        } finally { voice.Stop(); }
+        Check(!recording.Live && !voice.Active,"Stop retires the ambient microphone and ticket");
+        Check(!LocalModels.AvailableAttributes(FileAttributes.Offline) &&
+            !LocalModels.AvailableAttributes((FileAttributes)0x00040000) &&
+            !LocalModels.AvailableAttributes((FileAttributes)0x00400000) &&
+            !LocalModels.AvailableAttributes(FileAttributes.ReparsePoint) &&
+            LocalModels.AvailableAttributes(FileAttributes.Archive),"deferred or linked model attributes stay out of the reader");
+        await Launcher.CheckVoiceSetup(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"only-fixture-"+Guid.NewGuid().ToString("N")+".dat"));
+        Console.WriteLine("{0} isolated native orchestration assertions passed",checks);
+    }
+
+    [STAThread] static int Main(string[] args) {
+        var root=AppDomain.CurrentDomain.BaseDirectory;
+        if(args.Length==0) {
+            var name="BATTO-Flow-"+Guid.NewGuid().ToString("N");
+            var desk=CreateDesktop(name,IntPtr.Zero,IntPtr.Zero,0,0xc7,IntPtr.Zero);
+            if(desk==IntPtr.Zero) throw new Win32Exception();
+            try {
+                using(var child=Private.StartPrivate(typeof(DesktopFlowVerify).Assembly.Location,name,name)) {
+                    if(!child.WaitForExit(85000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
+                    string log=Path.Combine(root,name+".log");
+                    if(File.Exists(log)) Console.WriteLine(File.ReadAllText(log));
+                    string status=Path.Combine(root,name+".status");
+                    int exit;
+                    return File.Exists(status) && Int32.TryParse(File.ReadAllText(status),out exit) &&
+                        (exit==0 || exit==1) ? exit : 1;
+                }
+            } finally { CloseDesktop(desk); }
+        }
+        if(args.Length!=1 || !Regex.IsMatch(args[0],@"\ABATTO-Flow-[a-f0-9]{32}\z") ||
+           args[0]!=Private.Desk(GetCurrentThreadId())) return 2;
+        using(var log=new StreamWriter(Path.Combine(root,args[0]+".log")){AutoFlush=true}) {
+            Console.SetOut(log); Console.SetError(log);
+            var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            app.Dispatcher.BeginInvoke(new Action(async () => {
+                try { await new DesktopFlowVerify().Run(); app.Shutdown(0); }
+                catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
+            }));
+            int result=app.Run();
+            File.WriteAllText(Path.Combine(root,args[0]+".status"),result.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return result;
+        }
+    }
+}
+
+namespace Batto {
+    sealed partial class Launcher {
+        sealed class Probe : ICapture {
+            readonly Action<byte[],int> receive;
+            readonly byte[] frame=new byte[640];
+            internal bool Live,Muted;
+            internal Probe(Action<byte[],int> callback) { receive=callback; }
+            public bool Start() { Live=true; return true; }
+            public bool Pump(bool closing=false) {
+                if(!Live) return false;
+                if(!Muted) for(int i=0;i<frame.Length;i+=2) { frame[i]=10; frame[i+1]=15; }
+                receive(frame,frame.Length);
+                return true;
+            }
+            public bool Finish(bool keep) { Live=false; return false; }
+            public void Dispose() { Live=false; }
+        }
+        internal static async Task CheckVoiceSetup(string path) {
+            if(File.Exists(path) || Win.GetForegroundWindow()!=IntPtr.Zero) throw new Exception("Private desktop required");
+            var launcher=new Launcher(new Preferences(path));
+            try {
+                launcher.view.Show();
+                await Task.Delay(180);
+                launcher.Settings();
+                long clock=0;
+                Probe probe=null;
+                int starts=0;
+                launcher.micCheck=new MicrophoneCheck(onFrame=>{
+                    starts++;
+                    return probe=new Probe(onFrame);
+                },()=>clock);
+                launcher.RefreshVoiceSetup();
+                Require(!launcher.Get<Button>("FindLocalModels").IsEnabled && starts==0,"model selection cannot precede mic check");
+                var scroll=launcher.Get<ScrollViewer>("VoicePanel");
+                launcher.view.UpdateLayout();
+                Require(scroll.ViewportHeight>0 && scroll.ScrollableHeight>=0,"real WPF voice setup uses a bounded scroll pane");
+                launcher.Tap("TestMicrophone");
+                Require(probe.Live && launcher.micCheck.Running && !launcher.voice.Active &&
+                    !launcher.Get<Button>("FindLocalModels").IsEnabled,"test is explicit and not a command capture");
+                for(int i=0;i<3;i++) launcher.MicStep(launcher.micCheck.Tick);
+                clock=3100;
+                launcher.MicStep(launcher.micCheck.Tick);
+                Require(!probe.Live && launcher.Get<Button>("FindLocalModels").IsEnabled &&
+                    launcher.Get<TextBlock>("MicCheckStatus").Text.Contains("Microphone off"),"positive mic check closes input before optional model selection");
+                Require(!File.Exists(path),"mic check did not save or enable new settings");
+                scroll.ScrollToEnd();
+                launcher.view.UpdateLayout();
+                var content=(System.Windows.Media.Visual)launcher.view.Content;
+                int width=(int)Math.Ceiling(((FrameworkElement)content).ActualWidth);
+                int height=(int)Math.Ceiling(((FrameworkElement)content).ActualHeight);
+                if(width>0 && height>0) {
+                    var preview=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                    preview.Render(content);
+                    var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(preview));
+                    using(var stream=new FileStream(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"BATTO-Voice-Setup-Preview.png"),FileMode.Create))
+                        png.Save(stream);
+                }
+                bool published=false, duplicateRead=false;
+                using(var release=new System.Threading.ManualResetEventSlim(false)) {
+                    var work=launcher.ReadModel(()=>{ if(!release.Wait(2000)) throw new TimeoutException(); return 1; },
+                        ignored=>published=true,"Fixture model read.");
+                    try {
+                        launcher.Tap("PrivacyTab");
+                        launcher.Tap("VoiceTab");
+                        Require(!launcher.Get<Button>("FindLocalModels").IsEnabled,
+                            "returning to Voice cannot start another model read while one is in flight");
+                        await launcher.ReadModel(()=>{duplicateRead=true; return 2;},ignored=>published=true,"Fixture duplicate.");
+                    } finally { release.Set(); }
+                    await work;
+                }
+                Require(!published && !duplicateRead && launcher.Get<Button>("FindLocalModels").IsEnabled,
+                    "retired model results do not reappear; a fresh explicit check is available");
+                launcher.Tap("TestMicrophone");
+                launcher.Press(System.Windows.Input.Key.Escape);
+                Require(!probe.Live && !launcher.Get<Button>("FindLocalModels").IsEnabled,"Esc closes input and revokes the incomplete setup");
+                launcher.Tap("TestMicrophone");
+                probe.Muted=true;
+                clock+=3100;
+                launcher.MicStep(launcher.micCheck.Tick);
+                Require(!probe.Live && !launcher.Get<Button>("FindLocalModels").IsEnabled &&
+                    launcher.Get<TextBlock>("MicCheckStatus").Text.Contains("No clear input"),"quiet check never admits a model");
+                launcher.Tap("TestMicrophone");
+                launcher.Tap("PrivacyTab");
+                Require(!probe.Live && !launcher.voice.Active,"leaving Voice settings shuts the input off");
+            } finally { launcher.view.Close(); }
+        }
+    }
+}

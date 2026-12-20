@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Speech.AudioFormat;
+using System.Speech.Recognition;
+using System.Threading;
+
+namespace Batto {
+    // A bounded WinMM queue. Only completed headers enter the recognizer.
+    sealed class HoldRecorder : ICapture {
+        [StructLayout(LayoutKind.Sequential, Pack = 2)]
+        struct Format {
+            public ushort tag, channels;
+            public uint rate, bytes;
+            public ushort align, bits, extra;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Header {
+            public IntPtr data;
+            public uint length, recorded;
+            public IntPtr user;
+            public uint flags, loops;
+            public IntPtr next, reserved;
+        }
+        [DllImport("winmm.dll")] static extern uint waveInOpen(out IntPtr device, uint id, ref Format format, IntPtr cb, IntPtr state, uint flags);
+        [DllImport("winmm.dll")] static extern uint waveInPrepareHeader(IntPtr device, IntPtr header, int size);
+        [DllImport("winmm.dll")] static extern uint waveInAddBuffer(IntPtr device, IntPtr header, int size);
+        [DllImport("winmm.dll")] static extern uint waveInStart(IntPtr device);
+        [DllImport("winmm.dll")] static extern uint waveInReset(IntPtr device);
+        [DllImport("winmm.dll")] static extern uint waveInUnprepareHeader(IntPtr device, IntPtr header, int size);
+        [DllImport("winmm.dll")] static extern uint waveInClose(IntPtr device);
+        readonly int size = Marshal.SizeOf(typeof(Header));
+        const int chunk = 640, slots = 20; // 20 ms per header, 400 ms of scheduling headroom
+        static readonly int flagOffset = Marshal.OffsetOf(typeof(Header), "flags").ToInt32();
+        static readonly int countOffset = Marshal.OffsetOf(typeof(Header), "recorded").ToInt32();
+        readonly byte[] block = new byte[chunk];
+        readonly Action<byte[], int> consume;
+        IntPtr device, headers, buffer;
+        int prepared, next;
+        internal HoldRecorder(Action<byte[], int> receive) { consume = receive; }
+        IntPtr At(int slot) { return IntPtr.Add(headers, slot * size); }
+        bool Ready(int slot) { return (Marshal.ReadInt32(At(slot), flagOffset) & 1) != 0; }
+
+        public bool Start() {
+            var format = new Format { tag = 1, channels = 1, rate = 16000, bytes = 32000, align = 2, bits = 16 };
+            if (device != IntPtr.Zero || waveInOpen(out device, uint.MaxValue, ref format, IntPtr.Zero, IntPtr.Zero, 0) != 0)
+                return false;
+            buffer = Marshal.AllocHGlobal(slots * chunk);
+            headers = Marshal.AllocHGlobal(slots * size);
+            for (int i = 0; i < slots; i++) {
+                var h = At(i);
+                Marshal.StructureToPtr(new Header { data = IntPtr.Add(buffer, chunk * i), length = chunk }, h, false);
+                if (waveInPrepareHeader(device, h, size) != 0) return false;
+                prepared++;
+                if (waveInAddBuffer(device, h, size) != 0) return false;
+            }
+            return waveInStart(device) == 0;
+        }
+
+        public bool Pump(bool closing = false) {
+            for (int i = 0; i < slots && Ready(next); i++) {
+                // The last outstanding header has returned. There may have been a gap.
+                if (!closing && Ready((next + slots - 1) % slots)) return false;
+                var h = At(next);
+                var part = (Header)Marshal.PtrToStructure(h, typeof(Header));
+                if (part.recorded > chunk || (!closing && part.recorded != chunk) || (part.recorded & 1) != 0)
+                    return false;
+                if (part.recorded > 0) {
+                    Marshal.Copy(part.data, block, 0, (int)part.recorded);
+                    consume(block, (int)part.recorded);
+                }
+                if (!closing) {
+                    Marshal.WriteInt32(h, countOffset, 0);
+                    if (waveInAddBuffer(device, h, size) != 0) return false;
+                }
+                next = (next + 1) % slots;
+            }
+            return true;
+        }
+
+        public bool Finish(bool keep) {
+            if (device == IntPtr.Zero) return false;
+            bool continuous = keep && prepared == slots && !Ready((next + slots - 1) % slots);
+            bool reset = waveInReset(device) == 0;
+            bool success = continuous && reset && Pump(true);
+            for (int i = 0; i < prepared; i++)
+                if (waveInUnprepareHeader(device, At(i), size) != 0)
+                    throw new IOException("The microphone did not release its buffer.");
+            if (waveInClose(device) != 0) throw new IOException("The microphone did not close.");
+            Array.Clear(block, 0, chunk);
+            Marshal.Copy(new byte[slots * chunk], 0, buffer, slots * chunk);
+            Marshal.FreeHGlobal(headers);
+            Marshal.FreeHGlobal(buffer);
+            device = IntPtr.Zero;
+            return success;
+        }
+        public void Dispose() { Finish(false); }
+    }
+
+    sealed class Transcript {
+        internal readonly string Text;
+        internal readonly bool Clear;
+        internal Transcript(string text, bool clear) { Text = text; Clear = clear; }
+    }
+
+    static class Speech {
+        internal static readonly SpeechAudioFormatInfo Pcm = new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
+        static readonly object gate = new object();
+        // Only the installed, in-process Windows desktop recognizer. No default audio input.
+        internal static Transcript Decode(byte[] audio, string[] commands, CancellationToken cancel) {
+            try {
+                using (var stream = new MemoryStream(audio))
+                    return DecodeStream(stream, commands, cancel, 8000);
+            } finally { Array.Clear(audio, 0, audio.Length); }
+        }
+
+        internal static Transcript DecodeStream(Stream stream, string[] commands, CancellationToken cancel, int timeout) {
+            if (!Monitor.TryEnter(gate)) return null;
+            try {
+                var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(
+                    r => r.Id.Equals("MS-1033-80-DESK", StringComparison.OrdinalIgnoreCase));
+                if (info == null || cancel.IsCancellationRequested) return null;
+                using (var done = new ManualResetEvent(false))
+                using (var engine = new SpeechRecognitionEngine(info)) {
+                    engine.SetInputToAudioStream(stream, Pcm);
+                    engine.LoadGrammar(new DictationGrammar());
+                    if (commands.Length > 0) {
+                        var grammar = new GrammarBuilder { Culture = info.Culture };
+                        grammar.Append(new Choices(commands));
+                        engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
+                    }
+                    var parts = new List<string>();
+                    bool clear = true, error = false;
+                    engine.SpeechRecognized += (s, e) => {
+                        parts.Add(e.Result.Text);
+                        // Only the explicit, reversible two-word scroll requests have a
+                        // relaxed threshold. Short directions and app/focus keep the higher one.
+                        var q = Catalog.Clean(e.Result.Text);
+                        float threshold = q == "scroll down" || q == "scroll up" ? .70f : .80f;
+                        clear &= e.Result.Confidence >= threshold && e.Result.Grammar.Name == "local";
+                    };
+                    engine.SpeechRecognitionRejected += (s, e) => clear = false;
+                    engine.RecognizeCompleted += (s, e) => {
+                        error = e.Error != null || e.Cancelled || !e.InputStreamEnded;
+                        done.Set();
+                    };
+                    engine.RecognizeAsync(RecognizeMode.Multiple);
+                    if (WaitHandle.WaitAny(new[] { done, cancel.WaitHandle }, timeout) != 0) {
+                        engine.RecognizeAsyncCancel();
+                        done.WaitOne(500);
+                        return null;
+                    }
+                    if (error || cancel.IsCancellationRequested || parts.Count == 0) return null;
+                    return new Transcript(string.Join(" ", parts), clear && parts.Count == 1);
+                }
+            } catch (Exception) { return null; }
+            finally { Monitor.Exit(gate); }
+        }
+
+        internal static string[] Commands(Catalog catalog) {
+            var list = new List<string> { "write this", "focus composer", "focus search", "focus search box", "cancel", "stop" };
+            list.AddRange(catalog.Gestures.Keys);
+            foreach (var x in catalog.Items.Where(i => i.Launchable)) {
+                list.Add("open " + x.Name);
+                list.Add("launch " + x.Name);
+                list.Add("start " + x.Name);
+                if (x.Alias != "") list.Add("open " + x.Alias);
+            }
+            return list.ToArray();
+        }
+    }
+}

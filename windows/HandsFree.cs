@@ -1,0 +1,117 @@
+using System;
+using System.Threading.Tasks;
+using System.Windows;
+
+namespace Batto {
+    // All state transitions happen on the launcher dispatcher. The recognizer and
+    // window lookup receive only this segment's stream and cancellation token.
+    sealed partial class Voice {
+        readonly SoundGate gate = new SoundGate();
+        bool handsFree, armed, afterWake, badBlock;
+        string[] localCommands, wakeCommands;
+        Task<bool> wakeBinding;
+        string Wake { get { return app.Prefs.Mode == ListenMode.Wake ? app.Prefs.Wake : ""; } }
+
+        internal void Listen() {
+            if (Active || !app.Prefs.Voice || app.Prefs.Mode == ListenMode.Hold) return;
+            if (!app.SessionEvents) { Stop("Can’t detect screen lock. Use push to talk."); return; }
+            Stop();
+            localCommands = Speech.Commands(app.Prefs.Catalog);
+            wakeCommands = Listening.Grammar(localCommands, Wake);
+            badBlock = false;
+            handsFree = true;
+            Ready("");
+            if (!hud.Visible) { Stop(); return; }
+            mic = app.Recorder((block, size) => {
+                if (size != 640) { badBlock = true; return; }
+                if (!checkingApproval && (turn==null || gate.Speaking || armed || (pending!=null && pending.Item.Launchable)))
+                    gate.Feed(block, BeginSegment, speech == null ? null : speech.Audio);
+            });
+            if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
+            tick.Start();
+        }
+
+        void Ready(string note) {
+            hud.Show(Wake == "" ? "Always listening" : "Say “" + Wake + "”",
+                "Mic on   ·   " + (note == "" ? "Local commands only" : note));
+            elapsed.Restart();
+            limit = note == "" ? Int32.MaxValue : 1800;
+        }
+
+        LiveSpeech BeginSegment() {
+            if (pending!=null) return BeginApprovalAudio(pending);
+            if (turn == null) {
+                var owner = app.Foreground();
+                if (owner == null || owner.Self) return null;
+                turn = new Target(owner);
+            }
+            if (!turn.Valid || (armed && elapsed.ElapsedMilliseconds > limit)) return null;
+            var current = turn;
+            speech = new SpeechTurn(armed ? localCommands : wakeCommands, current.Cancellation,
+                current.Pin, armed ? wakeBinding : null);
+            afterWake = armed;
+            armed = false;
+            Phase(9300);
+            hud.Show(afterWake || Wake == "" ? "Listening for a command" : "Listening for “" + Wake + "”", "Mic on   ·   Local recognition");
+            return speech.Audio;
+        }
+
+        void PumpHandsFree() {
+            if (!hud.Visible || mic == null) { Stop(); return; }
+            if (!mic.Pump() || badBlock) { Stop("Audio interrupted. Start listening again."); return; }
+            if (turn == null) {
+                if (elapsed.ElapsedMilliseconds > limit) Ready("");
+                return;
+            }
+            if (!turn.Valid || elapsed.ElapsedMilliseconds > limit) { End(""); return; }
+            if (speech == null) return;
+            if (speech.Binding.IsCompleted && !speech.Binding.Result) { End(""); return; }
+            if (speech.Audio.Failed) { Stop("Speech unavailable. Try again."); return; }
+            if (gate.TooLong) { End(""); return; }
+            if (gate.Finished) FinishSegment();
+        }
+
+        async void FinishSegment() {
+            var current = turn;
+            if (approvalCapture) {
+                gate.Clear(false);
+                hud.Show("Checking confirmation.","Mic on");
+                await Recognize(current);
+                return;
+            }
+            wakeBinding = speech.Binding;
+            gate.Clear(false);
+            Phase(3500);
+            hud.Show("Checking locally…", "Mic on");
+            await Recognize(current);
+        }
+
+        void AmbientResult(Target current, Transcript result) {
+            string phrase = Listening.Match(result, afterWake ? "" : Wake);
+            if (phrase == null) { End(""); return; }
+            if (phrase == "stop" || phrase == "cancel") { Stop("Listening stopped."); return; }
+            if (!afterWake && Wake != "" && phrase == "") {
+                armed = true;
+                Phase(6000);
+                hud.Show("Ready for one command", "Mic on   ·   Same window   ·   6 seconds");
+                return;
+            }
+            var item = app.Prefs.Catalog.Exact(phrase);
+            if (item == null) { End(""); return; }
+            Route(current, item, item.Launchable ? Wake != "" && app.Prefs.AutoOpen : Listening.MayAuto(item, phrase, Wake == ""));
+        }
+
+        void End(string message, bool keepDirection = false) {
+            if (!handsFree) { Stop(message, keepDirection); return; }
+            if (speech != null) speech.Audio.Abort();
+            speech = null;
+            if (turn != null) turn.Dispose();
+            turn = null;
+            armed = false;
+            wakeBinding = null;
+            ClearApproval();
+            gate.Clear(gate.Speaking);
+            Ready(message);
+        }
+    }
+}

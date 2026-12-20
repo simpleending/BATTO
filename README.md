@@ -1,0 +1,71 @@
+# BATTO
+
+A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, follow with **“a little more”**, or put the cursor in a message box without switching away from Chrome or Edge.
+
+[Download the Windows ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) · [Try the browser demo](https://trybatto.vercel.app/) · [Windows guide](docs/windows.md) · [License](LICENSE)
+
+![BATTO launcher with app, site and browser actions](docs/launcher.png)
+
+## Start in a minute
+
+1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
+2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
+3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. You need ordinary Windows microphone permission and the US English desktop recognizer. Keyboard control works without them.
+4. Return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. Choose thumbs up or **Alt + Y** to confirm. Thumbs down or **Esc** stops the turn. Try “focus composer” on a page with one visible message box.
+
+![BATTO voice approval in light mode](docs/light.png)
+![BATTO voice approval in dark mode](docs/dark.png)
+
+## Make it yours
+
+| I want to… | What to do |
+| --- | --- |
+| Use one key | Click the shortcut in Voice, press F8, then save. Shortcuts also accepts Ctrl, Alt or Shift plus one key. |
+| Skip routine prompts | Enable **Auto** for clear scroll and focus commands. Enable **Open by name** as well to open exact known apps and sites by hold or wake phrase. |
+| Use a wake word | Choose **Wake word**, enter a phrase and select **Save and listen**. Try “hello atlas scroll down”. |
+| Listen continuously | Choose **Always listening** and start explicitly. Nearby voices can trigger commands. Opening apps and sites in this mode still asks. |
+| Dictate | Hold **Alt + N**. Edit and copy the draft. You choose where to paste it. |
+| Navigate by keyboard | **Alt + J** focuses the composer, **Alt + K** focuses search and **Alt + Page Up / Down** scrolls. |
+| Change the voice bar | Choose System, Light or Dark in Voice settings. The lens effect uses a local light field. It does not capture the screen. |
+
+Voice, Auto and copy history start off. BATTO never starts a listening session at launch. **Alt + L** toggles a saved hands-free mode. **Esc** or the tray's **Stop** ends it. Use **Quit** in the tray to exit.
+
+## What runs locally
+
+The Windows app uses WPF, Windows UI Automation and the installed desktop speech recognizer. No extension, sign-in, server or API key is required. The launcher works with its catalog of installed apps and four fixed sites. It cannot run arbitrary shell commands or send messages. Missing or ambiguous browser fields, inaccessible pages, and tab changes can prevent an action. Keep the intended tab in front.
+
+Exact commands use a small local grammar. The ZIP includes **Needle 3** as a fallback for unfamiliar push-to-talk navigation requests. It can propose a scroll or focus action for review. It cannot open apps, approve its own proposals or act on dictation. Remove the adjacent `Needle` folder to use just the exact command path. See [the model notes](docs/models.md) for packaging and limitations.
+
+Preferences, aliases and snippets use Windows per-user protection. Copy history holds only recent copies made through BATTO in memory. It does not monitor your clipboard. See [privacy and browser limits](docs/windows.md#keyboard-and-privacy).
+
+## Build and test
+
+Use x64 Windows, Rust with the MSVC toolchain, Visual Studio C++ Build Tools and the .NET Framework 4.8 SDK with x64 TlbImp. From the repository root, build the core app without any model downloads.
+
+```powershell
+cargo run --locked --offline -- app
+```
+
+```powershell
+cargo test --locked --offline --tests
+cargo clippy --locked --offline --all-targets -- -D warnings
+.\windows\tests\check.ps1
+.\windows\tests\check.ps1 -Speech
+.\windows\tests\check.ps1 -Model
+.\windows\tests\check.ps1 -Flow
+```
+
+For the release package with the local model, use Zig 0.16.0 and PowerShell 7. The explicit pack command downloads pinned Cactus files on the first run and verifies their hashes. Use a fresh output folder.
+
+```powershell
+.\model\pack.ps1 -Output .\target\package
+.\model\test.ps1 .\target\package
+```
+
+The [isolated browser tests and Linux experiment](docs/navigation.md) are separate from the Windows release. The [Rust command fixture](docs/architecture.md) exercises routing independently. The [landing page](landing/README.md) has a typed demo that stays in the browser.
+
+## Contributing
+
+Include steps to reproduce the problem and a focused test. Use synthetic examples, keep microphone and browser tests opt-in, and leave personal recordings, profiles, keys and compiled models out of commits. For browser changes, check that changing tabs cancels a pending command.
+
+BATTO code is available under the [MIT license](LICENSE). Models, third-party tools and brand marks have [separate notices](THIRD_PARTY.md).

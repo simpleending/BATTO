@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+
+namespace Batto {
+    sealed class Preferences {
+        internal readonly Catalog Catalog = new Catalog();
+        internal readonly SortedDictionary<string, string> Snippets = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        internal bool Voice, Auto, History, ReadOnly, AutoOpen;
+        internal byte Theme;
+        internal ListenMode Mode;
+        internal Shortcuts Keys = new Shortcuts();
+        internal string Wake = "hey batto";
+        readonly string path;
+        const string Format = "batto.windows.1";
+
+        internal Preferences(string file) { path = file; }
+
+        // A damaged or newer file must neither grant Auto nor be silently overwritten.
+        internal static Preferences Load(string file) {
+            var data = new Preferences(file);
+            if (!File.Exists(file)) return data;
+            try {
+                if (new FileInfo(file).Length > 1024 * 1024) throw new InvalidDataException();
+                var raw = ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser);
+                using (var reader = new BinaryReader(new MemoryStream(raw), Encoding.UTF8)) {
+                    if (reader.ReadString() != Format) throw new InvalidDataException();
+                    data.Voice = reader.ReadBoolean();
+                    data.Auto = reader.ReadBoolean() && data.Voice;
+                    data.History = reader.ReadBoolean();
+                    int count = reader.ReadInt32();
+                    for (int i = 0; i < count; ++i) {
+                        string name = reader.ReadString(), alias = reader.ReadString();
+                        var row = data.Catalog.Items.FirstOrDefault(x => x.Name == name);
+                        if (row != null && !data.Catalog.SetAlias(row, alias)) throw new InvalidDataException();
+                    }
+                    count = reader.ReadInt32();
+                    for (int i = 0; i < count; ++i) data.Snippets.Add(reader.ReadString(), reader.ReadString());
+                    // Existing profiles end after snippets. A saved preference is never a live session.
+                    if (reader.BaseStream.Position < raw.Length) {
+                        data.Mode = (ListenMode)reader.ReadByte();
+                        data.Wake = reader.ReadString();
+                        if (data.Mode > ListenMode.Always || !Listening.ValidWake(data.Wake, data.Catalog))
+                            throw new InvalidDataException();
+                        if (!data.Voice) data.Mode = ListenMode.Hold;
+                    }
+                    if (reader.BaseStream.Position < raw.Length) {
+                        if (reader.ReadString() != "keys.1") throw new InvalidDataException();
+                        data.Keys = Shortcuts.Read(reader);
+                    }
+                    if (reader.BaseStream.Position < raw.Length) {
+                        if (reader.ReadString() != "options.1") throw new InvalidDataException();
+                        data.Theme = reader.ReadByte();
+                        if (data.Theme > 2) throw new InvalidDataException();
+                        data.AutoOpen = reader.ReadBoolean() && data.Auto;
+                    }
+                    if (reader.BaseStream.Position != raw.Length) throw new InvalidDataException();
+                }
+                return data;
+            } catch (Exception) { return new Preferences(file) { ReadOnly = true }; }
+        }
+
+        internal bool Save() {
+            if (ReadOnly) return false;
+            string pending = path + "." + Guid.NewGuid().ToString("N");
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using (var buffer = new MemoryStream())
+                using (var writer = new BinaryWriter(buffer, Encoding.UTF8)) {
+                    writer.Write(Format);
+                    writer.Write(Voice); writer.Write(Auto && Voice); writer.Write(History);
+                    var rows = Catalog.Items.Where(x => x.Alias != "").ToList();
+                    writer.Write(rows.Count);
+                    foreach (var item in rows) { writer.Write(item.Name); writer.Write(item.Alias); }
+                    writer.Write(Snippets.Count);
+                    foreach (var pair in Snippets) { writer.Write(pair.Key); writer.Write(pair.Value); }
+                    bool options = Theme != 0 || (AutoOpen && Auto && Voice);
+                    if (Mode != ListenMode.Hold || Wake != "hey batto" || Keys.Custom || options) {
+                        if (Mode > ListenMode.Always || !Listening.ValidWake(Wake, Catalog)) return false;
+                        writer.Write((byte)(Voice ? Mode : ListenMode.Hold));
+                        writer.Write(Wake);
+                    }
+                    if (Keys.Custom || options) { writer.Write("keys.1"); Keys.Write(writer); }
+                    if (options) { writer.Write("options.1"); writer.Write(Theme); writer.Write(AutoOpen && Auto && Voice); }
+                    writer.Flush();
+                    var bytes = ProtectedData.Protect(buffer.ToArray(), null, DataProtectionScope.CurrentUser);
+                    if (bytes.Length > 1024 * 1024) return false;
+                    File.WriteAllBytes(pending, bytes);
+                }
+                if (File.Exists(path)) File.Replace(pending, path, null);
+                else File.Move(pending, path);
+                return true;
+            } catch (Exception) { return false; }
+            finally {
+                try { if (File.Exists(pending)) File.Delete(pending); } catch (IOException) { }
+            }
+        }
+    }
+
+    sealed class MemoryClips {
+        readonly List<KeyValuePair<DateTime, string>> entries = new List<KeyValuePair<DateTime, string>>();
+        internal void Clear() { entries.Clear(); }
+        internal List<string> Read(DateTime now) {
+            entries.RemoveAll(e => now - e.Key >= TimeSpan.FromMinutes(15) || e.Key > now);
+            return entries.Select(e => e.Value).ToList();
+        }
+        internal void Remember(string value, DateTime now, bool enabled) {
+            if (!enabled) { Clear(); return; }
+            entries.RemoveAll(x => x.Value == value);
+            entries.Insert(0, new KeyValuePair<DateTime, string>(now, value));
+            if (entries.Count > 10) entries.RemoveAt(10);
+        }
+
+        // Write only. Never subscribe to clipboard updates or read another app's data.
+        internal bool Copy(string text, bool keep) {
+            if (String.IsNullOrWhiteSpace(text) || text.Length > 4096) return false;
+            try {
+                var payload = new DataObject();
+                payload.SetText(text, TextDataFormat.UnicodeText);
+                payload.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
+                Clipboard.SetDataObject(payload, true);
+                Remember(text, DateTime.UtcNow, keep);
+                return true;
+            } catch (System.Runtime.InteropServices.ExternalException) { return false; }
+        }
+    }
+}

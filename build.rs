@@ -1,0 +1,49 @@
+use std::{env, path::PathBuf, process::Command};
+
+fn main() {
+    println!("cargo:rerun-if-changed=windows");
+    if env::var("CARGO_CFG_TARGET_OS").unwrap() != "windows" {
+        return;
+    }
+    let root = PathBuf::from(env::var_os("SystemRoot").expect("Build the desktop app on Windows"));
+    let dotnet = root.join(r"Microsoft.NET\Framework64\v4.0.30319");
+    let speech = root.join(r"Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll");
+    let output = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("Batto.Windows.exe");
+    // Embed the COM interfaces in the standalone launcher. No extra DLL at runtime.
+    let importer =
+        PathBuf::from(env::var_os("ProgramFiles(x86)").expect("64-bit Windows required"))
+            .join(r"Microsoft SDKs\Windows\v10.0A\bin\NETFX 4.8 Tools\x64\TlbImp.exe");
+    let interop = output.with_file_name("Batto.NativeUI.dll");
+    let imported = Command::new(importer)
+        .arg(root.join(r"System32\UIAutomationCore.dll"))
+        .args(["/silent", "/namespace:NativeUI"])
+        .arg(format!("/out:{}", interop.display()))
+        .status()
+        .expect("Install the .NET Framework 4.8 SDK with TlbImp.exe to build BATTO");
+    assert!(imported.success(), "Could not import Windows UI Automation");
+    println!("cargo:rerun-if-env-changed=BATTO_NEEDLE_SHA256");
+    let pin = env::var("BATTO_NEEDLE_SHA256").unwrap_or_default();
+    assert!(pin.is_empty() || (pin.len() == 64 && pin.bytes().all(|b| b.is_ascii_hexdigit())));
+    let manifest = output.with_file_name("engine.txt");
+    std::fs::write(&manifest, pin).expect("Write local model manifest");
+    let status = Command::new(dotnet.join("csc.exe"))
+        .arg(format!("/resource:{},EnginePin", manifest.display()))
+        .arg(format!("/link:{}", interop.display()))
+        .args(["/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/warnaserror+", "/codepage:65001"])
+        .arg(format!("/lib:{}", dotnet.join("WPF").display()))
+        .arg(format!("/reference:{}", speech.display()))
+        .arg("/reference:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll")
+        .arg("/resource:windows/Launcher.xaml,Launcher")
+        .arg("/resource:windows/Overlay.xaml,Overlay")
+        .arg("/resource:windows/thumb.png,Thumb")
+        .arg("/resource:windows/navigation.txt,Navigation")
+        .arg("/win32icon:windows/batto.ico")
+        .arg("/resource:windows/batto.ico,BattoIcon")
+        .args(["github.com", "www.reddit.com", "www.wikipedia.org", "www.youtube.com"].map(|host| format!("/resource:windows/icons/{host}.ico,{host}")))
+        .arg(format!("/out:{}", output.display()))
+        .arg(r"windows\*.cs")
+        .status()
+        .expect("Windows requires the inbox .NET Framework 4.8 compiler");
+    assert!(status.success(), "Could not compile the Windows launcher");
+    println!("cargo:rustc-env=BATTO_DESKTOP={}", output.display());
+}

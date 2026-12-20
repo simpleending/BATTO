@@ -1,0 +1,244 @@
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Batto {
+    // One owner for the capture lease, pending confirmation and asynchronous continuations.
+    sealed partial class Voice {
+        readonly IVoiceHost app;
+        readonly Overlay hud = new Overlay();
+        readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(12) };
+        readonly Stopwatch elapsed = new Stopwatch();
+        Target turn;
+        Target lastScroll;
+        readonly Stopwatch sinceScroll = new Stopwatch();
+        int direction;
+        ICapture mic;
+        SpeechTurn speech;
+        int limit;
+        BindingKey trigger;
+        bool dictation;
+        internal bool Active { get { return turn != null || handsFree; } }
+
+        internal Voice(IVoiceHost parent) {
+            app = parent;
+            RefreshTheme();
+            hud.Cancel = () => Stop();
+            tick.Tick += (s, e) => Tick();
+        }
+
+        internal void RefreshTheme() { hud.Theme(app.Prefs.Theme); }
+
+        void Forget() {
+            if (lastScroll != null) lastScroll.Dispose();
+            lastScroll = null;
+            direction = 0;
+        }
+
+        internal void Stop(string message = "", bool keepDirection = false) {
+            handsFree = armed = afterWake = false;
+            wakeBinding = null;
+            gate.Clear(false);
+            if (!keepDirection) Forget();
+            var prior = turn;
+            turn = null;
+            if (speech != null) { speech.Audio.Abort(); speech = null; }
+            if (prior != null) prior.Dispose();
+            ClearApproval();
+            tick.Stop();
+            app.Unregister(10);
+            if (mic != null) {
+                try { mic.Dispose(); }
+                catch (System.IO.IOException) { Application.Current.Shutdown(1); return; }
+                mic = null;
+            }
+            hud.Hide();
+            if (message != "") {
+                app.Status(message);
+                hud.Receipt(message);
+                Phase(2400);
+            }
+        }
+
+        void Phase(int milliseconds) {
+            limit = milliseconds; elapsed.Restart(); tick.Start();
+        }
+
+        bool Held() {
+            return trigger.Held(app.Down);
+        }
+
+        void Tick() {
+            if (lastScroll != null && (sinceScroll.ElapsedMilliseconds > 10000 || !lastScroll.Valid)) Forget();
+            if (!Active) {
+                if (elapsed.ElapsedMilliseconds > limit) {
+                    hud.Hide();
+                    if (lastScroll == null) tick.Stop();
+                }
+                return;
+            }
+            if (app.Down(27)) { Stop(); return; }
+            if (pending!=null && !CurrentApproval(pending)) {
+                End("Confirmation expired or the target changed."); return;
+            }
+            if (handsFree) { PumpHandsFree(); return; }
+            if (turn.Cancellation.IsCancellationRequested || (mic != null && (!turn.Valid || !hud.Visible))) {
+                Stop("The target changed. Try again."); return;
+            }
+            if (elapsed.ElapsedMilliseconds > limit) { Stop("Time’s up. Hold to try again."); return; }
+            if (mic == null) return;
+            if (speech.Binding.IsCompleted && !speech.Binding.Result) { Stop("Can’t verify this window. Try again."); return; }
+            if (speech.Audio.Failed) { Stop("Local speech unavailable. Try again or type."); return; }
+            if (!Held()) { Release(); return; }
+            if (!mic.Pump()) { Stop("Audio interrupted. Hold to try again."); return; }
+            if (!approvalCapture) hud.Show(dictation ? "Listening for a draft" : "Listening for a command",
+                String.Format("Release to finish   ·   {0}s left", 20 - elapsed.ElapsedMilliseconds / 1000));
+        }
+
+        internal async void Start(int heldKey, bool draft, string keyboardAction = null) {
+            if (handsFree) Stop();
+            if (pending!=null) {
+                if (!draft && keyboardAction==null && pending.Item.Launchable) HoldApproval(heldKey);
+                return;
+            }
+            if (Active) return;
+            bool keyboardOnly = keyboardAction != null;
+            Stop("", true);
+            if (!keyboardOnly && !app.Prefs.Voice) { app.Settings(); return; }
+            trigger = heldKey == 1 || keyboardOnly ? new BindingKey(heldKey) : app.Prefs.Keys[draft ? 3 : 2];
+            dictation = draft;
+            if (!keyboardOnly && !Held()) return;
+            var owner = app.Foreground();
+            if (owner == null) { Stop("Choose an app and try again."); return; }
+            var saved = owner.Self && !draft ? app.TakeBrowser() : null;
+            if (!app.Register(10, 0x4000, 27)) {
+                if (saved != null) saved.Dispose();
+                Stop("Esc unavailable. Check your shortcuts."); return;
+            }
+            var current = turn = saved ?? new Target(owner);
+            if (keyboardOnly) {
+                Phase(3200);
+                hud.Show("Checking the active tab…", "Microphone off");
+                bool bound = saved != null || await Task.Run(() => current.Pin());
+                if (current != turn) return;
+                if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
+                Execute(current, app.Prefs.Catalog.Exact(keyboardAction));
+                return;
+            }
+            hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
+            if (!Held() || !current.Valid || !hud.Visible) { Stop("Hold to speak."); return; }
+            speech = new SpeechTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog), current.Cancellation,
+                current.Pin, saved == null ? null : Task.FromResult(true));
+            mic = app.Recorder((block, size) => speech.Audio.Write(block, 0, size));
+            if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
+            Phase(19800);
+            Tick();
+        }
+
+        async void Release() {
+            var current = turn;
+            bool captured;
+            try { captured = mic.Finish(true); }
+            catch (System.IO.IOException) { Stop(); Application.Current.Shutdown(1); return; }
+            mic = null;
+            if (!captured) { Stop("Try holding a little longer."); return; }
+            if (!approvalCapture) Phase(9500);
+            hud.Show(approvalCapture ? "Checking confirmation." : "Recognizing locally.", "Microphone off");
+            await Recognize(current);
+        }
+
+        async Task Recognize(Target current) {
+            var offered=approvalCapture ? pending : null;
+            if (offered!=null) { approvalCapture=false; checkingApproval=true; }
+            var completion = speech.Finish();
+            speech = null;
+            var result = await completion;
+            if (current != turn) return;
+            if (offered!=null) {
+                if (pending==offered) ApprovalResult(offered,result);
+                return;
+            }
+            if (!current.Valid) { End("The target changed. Try again."); return; }
+            if (handsFree) { AmbientResult(current, result); return; }
+            if (result == null || String.IsNullOrWhiteSpace(result.Text)) {
+                Stop("Try again or type a command."); return;
+            }
+            var phrase=result.Text.Trim();
+            var intent=dictation ? null : SpokenIntents.Resolve(app.Prefs.Catalog,result);
+            if (!dictation && intent.Decision==SpokenDecision.Cancelled) { Stop("Listening stopped."); return; }
+            if (!dictation && intent.Decision==SpokenDecision.ConfirmationWord) { Stop("No app is waiting for confirmation."); return; }
+            if (!dictation && intent.Decision==SpokenDecision.Candidate &&
+                (!intent.Item.Launchable || result.Clear || intent.Corrected)) {
+                Route(current,intent.Item,intent.AllowAuto || (intent.Item.Launchable && app.Prefs.AutoOpen && result.Clear && !intent.Corrected)); return;
+            }
+            if (!dictation && intent.Decision!=SpokenDecision.Preview &&
+                (intent.Decision!=SpokenDecision.Candidate || !intent.Item.Launchable)) {
+                string request = Catalog.Clean(phrase).TrimEnd('.', '?');
+                if (current.IsBrowser && Needle.Available && Needle.Eligible(request)) {
+                    hud.Show("Checking a suggestion…","Needle 3 on this PC   ·   Mic off");
+                    string suggestion = await Task.Run(() => Needle.Suggest(request,current.Cancellation));
+                    if (current!=turn) return;
+                    if (suggestion!=null && current.Valid) {
+                        bool bound = await Task.Run(() => current.Recheck());
+                        if (current!=turn) return;
+                        if (bound && current.Valid) {
+                            Route(current,app.Prefs.Catalog.Exact(suggestion),false);
+                            return;
+                        }
+                    }
+                }
+                Stop("Try \"scroll down\" or \"open Notepad\"."); return;
+            }
+            bool same=await Task.Run(()=>current.Recheck());
+            if (current!=turn) return;
+            if (!same || !current.Valid) { Stop("The target changed. Try again."); return; }
+            Stop();
+            if (dictation) app.Library(Kind.Draft,phrase);
+            else app.ShowResults(intent.Decision==SpokenDecision.Preview ? intent.Query : intent.Item.Name,true);
+        }
+
+        void Route(Target current, Item item, bool clear) {
+            if (item.Kind == Kind.Scroll && (item.Step == 0 || item.Step == 3)) {
+                item.Step = Catalog.FollowUp(item.Step, direction, current.SameDocument(lastScroll), sinceScroll.ElapsedMilliseconds);
+                if (item.Step == 0) {
+                    End("Which way? Say “up” or “down”."); return;
+                }
+            }
+            if (app.Prefs.Auto && clear && (!item.Launchable || app.Prefs.AutoOpen)) { Execute(current,item,true); return; }
+            OfferApproval(current,item);
+        }
+
+        async void Execute(Target current,Item item,bool approved=false) {
+            if (item==null || (item.Launchable && (!approved || !app.Prefs.Catalog.Items.Contains(item)))) {
+                End("Choose a known action first."); return;
+            }
+            Phase(3000);
+            hud.Show("Checking " + item.Name + "…", handsFree ? "Microphone on" : "Microphone off");
+            if (item.Kind == Kind.Scroll) {
+                bool moved = await Task.Run(() => current.Scroll(item.Step));
+                if (current != turn) return;
+                if (!moved) { End("Scroll unverified. Check the page."); return; }
+                Forget(); lastScroll = current; turn = null;
+                direction = Math.Sign(item.Step); sinceScroll.Restart();
+                End("Scrolled. Try “a little more”.", true);
+                return;
+            }
+            if (item.Kind == Kind.Focus || item.Kind == Kind.SearchField) {
+                bool search = item.Kind == Kind.SearchField;
+                if (!(search ? current.HasSearch : current.HasEditor)) {
+                    End(search ? "Use a tab with one search box." : "Use a tab with one message composer."); return;
+                }
+                bool verified = await Task.Run(() => current.Focus(search));
+                if (current == turn) End(verified ? (search ? "Search focused." : "Composer focused.") : "Focus unverified. Check the tab.");
+                return;
+            }
+            bool same = await Task.Run(() => current.Recheck());
+            if (current != turn) return;
+            if (!item.Launchable || !same || !current.Claim()) { End("Target changed. Try again."); return; }
+            End("");
+            app.OpenApp(item);
+        }
+    }
+}

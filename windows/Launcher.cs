@@ -1,0 +1,497 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+namespace Batto {
+    sealed partial class Launcher {
+        readonly Window view = Overlay.Load("Launcher");
+        readonly IntPtr handle;
+        readonly TextBox query;
+        readonly ListBox rows;
+        readonly MemoryClips history = new MemoryClips();
+        readonly WindowMoves moves = new WindowMoves();
+        readonly Forms.NotifyIcon tray;
+        readonly Voice voice;
+        internal readonly Preferences Prefs;
+        Owner previous;
+        bool asking;
+        Target browserTurn;
+        int opening;
+        readonly DispatcherTimer expiryMenu = new DispatcherTimer { Interval = TimeSpan.FromSeconds(18) };
+        string active, category = "All";
+        readonly string[] filters = { "All", "Apps", "Websites", "Actions" };
+        readonly string[] panels = { "Voice", "Alias", "Privacy", "Shortcuts" };
+        void Accent(string id, bool selected) {
+            var b = Get<Button>(id);
+            b.Background = selected ? new SolidColorBrush(Color.FromRgb(237,235,230)) : Brushes.Transparent;
+            b.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+            b.Foreground = (Brush)view.FindResource(selected ? "Ink" : "Grey");
+        }
+        void Category(string value) {
+            category = value;
+            foreach (string id in filters) Accent(id, id == value);
+            Refresh();
+            query.Focus();
+        }
+        void Panel(string value) {
+            ResetVoiceSetup();
+            CancelRecording();
+            foreach (string id in panels) {
+                Accent(id + "Tab", id == value);
+                Visible(id + "Panel", id == value);
+            }
+            VoiceOptions();
+            Visible("Save", value != "Alias");
+        }
+        const string SaveError = "Couldn’t save. Your previous settings are intact.";
+
+        [STAThread] static int Main(string[] args) {
+            if (!BrowserPipe.Configure(args)) return 2;
+            bool first;
+            using (var instance = new Mutex(true, @"Local\Batto.Windows.Launcher.1", out first)) {
+                if (!first) { MessageBox.Show("BATTO is running. Use your launcher shortcut or the tray icon.", "BATTO"); return 0; }
+                try {
+                    var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                    var launcher = new Launcher();
+                    app.MainWindow = launcher.view;
+                    return app.Run(launcher.view);
+                } catch (Exception ex) {
+                    MessageBox.Show("BATTO couldn’t start. " + ex.GetBaseException().Message, "BATTO");
+                    return 1;
+                }
+            }
+        }
+
+        T Get<T>(string name) where T : FrameworkElement { return (T)view.FindName(name); }
+        bool Ask(string title, string detail, string action) {
+            if (asking) return false;
+            asking = true;
+            try {
+                var dialog = new Window {
+                    Owner = view, Icon = view.Icon, Title = title, ShowInTaskbar = false,
+                    WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+                    Width = 410, SizeToContent = SizeToContent.Height,
+                    Background = Brushes.Transparent, AllowsTransparency = true,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    FontFamily = view.FontFamily, FontSize = 14
+                };
+                var panel = new StackPanel();
+                var heading = new DockPanel();
+                var crest = new Image { Source = view.Icon, Width = 28, Height = 28, Margin = new Thickness(0,0,10,0) };
+                RenderOptions.SetBitmapScalingMode(crest, BitmapScalingMode.HighQuality);
+                heading.Children.Add(crest);
+                heading.Children.Add(new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                panel.Children.Add(heading);
+                panel.Children.Add(new TextBlock { Text = detail, Style = (Style)view.FindResource("Small"), Margin = new Thickness(0,10,0,24) });
+                var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+                var cancel = new Button { Content = "Cancel", IsCancel = true, IsDefault = true, Style = (Style)view.FindResource(typeof(Button)), Margin = new Thickness(0,0,10,0) };
+                var accept = new Button { Content = action, Style = (Style)view.FindResource("Primary"), Background = (Brush)view.FindResource("Seal") };
+                accept.Click += (s, e) => dialog.DialogResult = true;
+                actions.Children.Add(cancel); actions.Children.Add(accept); panel.Children.Add(actions);
+                dialog.Content = new Border {
+                    CornerRadius = new CornerRadius(16), Background = Brushes.White, Padding = new Thickness(23),
+                    BorderThickness = new Thickness(1), BorderBrush = (Brush)view.FindResource("Line"), Child = panel
+                };
+                dialog.ContentRendered += (s, e) => cancel.Focus();
+                return dialog.ShowDialog() == true;
+            } finally { asking = false; }
+        }
+        void Click(string name, Action handler) { Get<Button>(name).Click += (s, e) => handler(); }
+        void Visible(string name, bool show) { Get<FrameworkElement>(name).Visibility = show ? Visibility.Visible : Visibility.Collapsed; }
+        void Text(string name, string value) { Get<TextBlock>(name).Text = value; }
+        public void Status(string text) { Text("Status", text); }
+
+        Launcher() : this(Preferences.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BATTO", "desktop.v1"))) {}
+        Launcher(Preferences prefs) {
+            Prefs = prefs;
+            handle = new WindowInteropHelper(view).EnsureHandle();
+            HwndSource.FromHwnd(handle).AddHook(Hotkey);
+            query = Get<TextBox>("Query");
+            rows = Get<ListBox>("Results");
+            SessionEvents = Win.WTSRegisterSessionNotification(handle, 0);
+            voice = new Voice(this);
+            shortcuts = new KeyRegistry(k => Win.RegisterHotKey(handle, k.Id, (uint)(0x4000 | k.Mod), (uint)k.Code),
+                id => Win.UnregisterHotKey(handle,id));
+            string startupError;
+            shortcuts.Apply(Prefs,false,out startupError);
+            using (var icon = typeof(Launcher).Assembly.GetManifestResourceStream("BattoIcon"))
+                tray = new Forms.NotifyIcon { Text = "BATTO",
+                    Icon = new System.Drawing.Icon(icon, Forms.SystemInformation.SmallIconSize) };
+            var menu = tray.ContextMenu = new Forms.ContextMenu();
+            menu.MenuItems.Add("Open BATTO", (s, e) => ShowResults(""));
+            menu.MenuItems.Add("Settings", (s, e) => Settings());
+            menu.MenuItems.Add("Start or stop listening", (s, e) => ToggleListening());
+            menu.MenuItems.Add("Stop", (s, e) => voice.Stop());
+            menu.MenuItems.Add("Quit", (s, e) => view.Close());
+            tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowResults(""); };
+            ConnectShortcuts();
+            UpdateHints();
+            tray.Visible = true;
+            expiryMenu.Tick += (s, e) => ForgetMenu();
+            view.Closing += (s, e) => {
+                ResetVoiceSetup();
+                ForgetMenu();
+                voice.Stop();
+                if (BrowserPipe.Connected && !Ask("Close the BATTO browser?",
+                    "Quitting closes the temporary tabs too. Save any work you want to keep first.", "Close tabs")) {
+                    e.Cancel = true;
+                    return;
+                }
+                if (!DiscardChanges()) { e.Cancel = true; return; }
+                Win.WTSUnRegisterSessionNotification(handle);
+                shortcuts.Close();
+                var icon = tray.Icon;
+                tray.Dispose();
+                icon.Dispose();
+            };
+            view.Deactivated += (s, e) => { CancelMicCheck(); ForgetMenu(); };
+            view.ContentRendered += (s, e) => {
+                query.Focus();
+                // Prepare native query definitions without enumerating any window.
+                Task.Run((Action)Page.Prepare);
+            };
+            Get<Grid>("TitleBar").MouseLeftButtonDown += (s, e) => { if (e.LeftButton == MouseButtonState.Pressed) view.DragMove(); };
+            view.PreviewKeyDown += Keys;
+            Click("Hide", Hide);
+            Click("Quit", view.Close);
+            Click("Options", () => { if (active == "Settings") ShowResults(""); else Settings(); });
+            Click("Back", () => ShowResults(""));
+            Click("Alias", EditAlias);
+            Click("Save", () => SaveSettings(false));
+            Click("StartListening", () => SaveSettings(true));
+            foreach (var id in new[] { "HoldMode", "WakeMode", "AlwaysMode" })
+                Get<RadioButton>(id).Checked += (s, e) => VoiceOptions();
+            Get<CheckBox>("EnableVoice").Checked += (s, e) => VoiceOptions();
+            Get<CheckBox>("EnableVoice").Unchecked += (s, e) => VoiceOptions();
+            Click("SaveAlias", SaveAlias);
+            Click("Clear", () => { history.Clear(); Status("BATTO copy history cleared."); });
+            Get<ListBox>("AliasItem").SelectionChanged += (s, e) => {
+                var item = Get<ListBox>("AliasItem").SelectedItem as Item;
+                Get<TextBox>("AliasValue").Text = item == null ? "" : item.Alias;
+            };
+            var talk = Get<Button>("Talk");
+            talk.PreviewMouseLeftButtonDown += (s, e) => {
+                if (Prefs.Voice) { e.Handled = true; voice.Start(1, false); }
+            };
+            Click("Talk", () => { if (!Prefs.Voice) Settings(); else Status("Hold " + Prefs.Keys[2] + " to speak."); });
+            query.TextChanged += (s, e) => Refresh();
+            rows.SelectionChanged += (s, e) => Get<Button>("Alias").IsEnabled = Selected != null && Selected.Kind != Kind.Answer;
+            rows.MouseDoubleClick += (s, e) => {
+                if (ItemsControl.ContainerFromElement(rows, e.OriginalSource as DependencyObject) is ListBoxItem) Run();
+            };
+            foreach (string id in filters) Click(id, () => Category(id));
+            foreach (string id in panels) Click(id + "Tab", () => Panel(id));
+            Category("All");
+            ConnectLibrary();
+            ConnectVoiceSetup();
+            if (BrowserPipe.Connected) Text("VoiceTitle", "Private browser   ·   Try “scroll down”");
+            Switch("Home");
+            Refresh();
+            Status(ShortcutStatus());
+        }
+
+        ListenMode SelectedMode {
+            get { return Get<RadioButton>("WakeMode").IsChecked == true ? ListenMode.Wake :
+                Get<RadioButton>("AlwaysMode").IsChecked == true ? ListenMode.Always : ListenMode.Hold; }
+        }
+        void VoiceOptions() {
+            bool wake = SelectedMode == ListenMode.Wake;
+            bool ambient = SelectedMode != ListenMode.Hold;
+            bool panel = Get<FrameworkElement>("VoicePanel").Visibility == Visibility.Visible;
+            Visible("WakeRow", wake);
+            Visible("StartListening", ambient && panel);
+            Get<Button>("Save").Style = ambient && panel ? (Style)view.FindResource(typeof(Button)) : (Style)view.FindResource("Primary");
+            Get<Button>("StartListening").IsEnabled = Get<CheckBox>("EnableVoice").IsChecked == true;
+            Text("SaveHint", ambient && panel ? "Local only" : "Saved only on this PC");
+            UpdateKeyButtons();
+            Text("ListenHint", !ambient ? "Hold your shortcut and speak. Release to finish. The mic stays off between holds." :
+                (wake ? "Say your phrase with a command, or wait for Ready. " :
+                "Speak a command without a wake word. Nearby speech can trigger actions. ") +
+                "Thumbs down or Esc stops listening.");
+            Text("AutoHint","Skip confirmation for clear scroll and focus commands.");
+            RefreshVoiceSetup();
+        }
+
+        void ToggleListening() {
+            CancelMicCheck();
+            if (voice.Active) { voice.Stop("Listening stopped."); return; }
+            if (!Prefs.Voice || Prefs.Mode == ListenMode.Hold) { Settings(); return; }
+            if (view.IsVisible) { Hide(); if (view.IsVisible) return; }
+            voice.Listen();
+        }
+
+        void ForgetMenu() {
+            opening++;
+            expiryMenu.Stop();
+            previous = null;
+            if (browserTurn != null) browserTurn.Dispose();
+            browserTurn = null;
+        }
+
+        // A browser command typed after Ctrl+Space must use the tab from before
+        // the palette opened. Only our own foreground transition is expected.
+        async void OpenHere() {
+            ForgetMenu();
+            voice.Stop();
+            var original = Owner.Current();
+            Target bound = null;
+            if (original != null && original.Browser) {
+                int generation = opening;
+                // Opening our own palette deliberately blurs the page. Capture
+                // Windows tab identities for this path before changing focus.
+                bound = new Target(original, true);
+                var capture = Task.Run(new Func<bool>(bound.Pin));
+                await Task.WhenAny(capture, Task.Delay(320));
+                if (opening != generation || !original.Active) { bound.Dispose(); return; }
+                if (!capture.IsCompleted || !capture.Result || !bound.Valid) {
+                    bound.Dispose();
+                    bound = null;
+                } else bound.AllowPalette(handle);
+            }
+            ShowResults("");
+            previous = original;
+            browserTurn = bound;
+            expiryMenu.Start();
+        }
+
+        public Target TakeBrowser() {
+            if (!view.IsActive || active != "Home" || browserTurn == null) return null;
+            var saved = browserTurn;
+            browserTurn = null;
+            Hide();
+            saved.Resume();
+            return saved;
+        }
+
+        IntPtr Hotkey(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) {
+            if (msg==0x02B1 || (msg==0x0218 && w.ToInt32()==4)) {
+                ResetVoiceSetup(); voice.Stop();
+            }
+            if (msg != 0x312 || asking) return IntPtr.Zero;
+            handled = true;
+            int token = w.ToInt32();
+            if (token == 10) { voice.Stop(); return IntPtr.Zero; }
+            if (voice.ConfirmHotkey(token,l.ToInt64())) return IntPtr.Zero;
+            int action = shortcuts.Resolve(token,l.ToInt64());
+            if (action!=0) CancelMicCheck();
+            if (recording != 0) {
+                if (action != 0) Choose(Prefs.Keys[action]);
+                return IntPtr.Zero;
+            }
+            switch (action) {
+                case 1:
+                    if (view.IsActive) Hide();
+                    else OpenHere();
+                    break;
+                case 2: voice.Start(Prefs.Keys[2].Code, false); break;
+                case 3: voice.Start(Prefs.Keys[3].Code, true); break;
+                case 4: voice.Start(0, false, "focus composer"); break;
+                case 5: voice.Start(0, false, "focus search"); break;
+                case 6: voice.Start(0, false, "scroll up"); break;
+                case 7: voice.Start(0, false, "scroll down"); break;
+                case 8: ToggleListening(); break;
+            }
+            return IntPtr.Zero;
+        }
+
+        void Switch(string panel) {
+            ResetVoiceSetup();
+            CancelRecording();
+            active = panel;
+            foreach (var name in new[] { "Home", "Settings", "Library" }) Visible(name, name == panel);
+            Visible("Back", panel != "Home"); Visible("Keys", panel == "Home");
+            Status(ShortcutStatus());
+        }
+        void Present() {
+            if (!view.IsVisible) view.Show();
+            view.Activate();
+        }
+        void Hide() {
+            ResetVoiceSetup();
+            CancelRecording();
+            voice.Stop(); ForgetMenu();
+            if (!DiscardChanges()) return;
+            view.Hide(); query.Clear(); ClearEditor();
+        }
+        public void ShowResults(string input, bool spoken = false) {
+            voice.Stop();
+            if (!DiscardChanges()) return;
+            ClearEditor();
+            Switch("Home");
+            Present();
+            Category("All");
+            query.Text = input.Length > 128 ? "" : input;
+            Refresh();
+            query.Focus();
+            query.SelectAll();
+            if (spoken) {
+                rows.SelectedIndex = -1;
+                Status(rows.Items.Count == 0 ? "Try a shorter name or type a new command." : "Choose with ↓, then press Enter.");
+            }
+        }
+
+        Item Selected { get { return rows.SelectedItem as Item; } }
+        void Refresh() {
+            var result = Prefs.Catalog.Search(query.Text);
+            if (category == "Apps") result.RemoveAll(x => x.Kind != Kind.App);
+            if (category == "Websites") result.RemoveAll(x => x.Kind != Kind.Website);
+            if (category == "Actions") result.RemoveAll(x => x.Kind == Kind.App || x.Kind == Kind.Website);
+            rows.ItemsSource = result;
+            rows.SelectedIndex = result.Count > 0 ? 0 : -1;
+            if (Selected != null) rows.ScrollIntoView(Selected);
+            Text("Section", String.IsNullOrWhiteSpace(query.Text) ? "" : result.Count + " found");
+            Visible("NoResults", result.Count == 0);
+            Visible("Placeholder", query.Text.Length == 0);
+        }
+
+        void Keys(object sender, KeyEventArgs e) {
+            if (recording != 0) { RecordPress(e); return; }
+            var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+            if (e.Key == Key.Escape) {
+                e.Handled = true;
+                if (CancelMicCheck()) return;
+                if (voice.Active) voice.Stop();
+                else if (active != "Home") ShowResults("");
+                else if (query.Text != "") { query.Clear(); query.Focus(); Status(ShortcutStatus()); }
+                else Hide();
+            } else if (voice.Active) return;
+            else if (ctrl && e.Key == Key.OemComma) { e.Handled = true; Settings(); }
+            else if (active == "Library" && ctrl && e.Key == Key.S) { e.Handled = true; SaveText(); }
+            else if (active == "Home") {
+                if (ctrl && e.Key == Key.Tab) {
+                    Category(filters[(Array.IndexOf(filters, category) + 1) % filters.Length]); e.Handled = true;
+                }
+                else if (ctrl && e.Key == Key.K) { EditAlias(); e.Handled = true; }
+                else if (query.IsKeyboardFocused || rows.IsKeyboardFocusWithin) {
+                    if (e.Key == Key.Enter) { e.Handled = true; if (!e.IsRepeat) Run(); }
+                    else if (e.Key == Key.Down || e.Key == Key.Up) {
+                        e.Handled = true;
+                        int n = rows.Items.Count;
+                        if (n == 0) return;
+                        int current = rows.SelectedIndex;
+                        rows.SelectedIndex = e.Key == Key.Down ? (current + 1) % n : current <= 0 ? n - 1 : current - 1;
+                        rows.ScrollIntoView(Selected);
+                    }
+                }
+            }
+        }
+
+        void Run() {
+            var item = Selected;
+            if (item == null || voice.Active || !view.IsActive) return;
+            switch (item.Kind) {
+                case Kind.Scroll: case Kind.SearchField: case Kind.Focus:
+                    if (browserTurn == null) Status("In Chrome or Edge, press " + item.Hint + " for this action.");
+                    else voice.Start(0, false, Catalog.Clean(item.Name));
+                    break;
+                case Kind.Website: case Kind.App: OpenApp(item); break;
+                case Kind.Settings: Settings(); break;
+                case Kind.Answer: CopyText(item.Name); break;
+                case Kind.Left: case Kind.Right: case Kind.Restore:
+                    Status(moves.Apply(previous, item.Kind)); break;
+                default: Library(item.Kind); break;
+            }
+        }
+        public void OpenApp(Item item) {
+            if (!item.Launchable || !Prefs.Catalog.Items.Contains(item)) return;
+            var host = item.Kind == Kind.App ? item : Prefs.Catalog.Items.FirstOrDefault(x =>
+                x.Kind == Kind.App && (x.Name == "Chrome" || x.Name == "Edge" || x.Name == "Firefox"));
+            if (host == null) { voice.Stop("Install Chrome, Edge or Firefox to open a site."); return; }
+            try {
+                using (Process.Start(new ProcessStartInfo(host.Path, host == item ? "" : item.Path) {
+                    UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(host.Path)
+                })) { }
+                if (view.IsVisible) Hide();
+            } catch (Exception) { voice.Stop("App unavailable. Check its installation."); }
+        }
+
+        void EditAlias() { if (Selected != null && Selected.Kind != Kind.Answer) Settings(Selected); }
+        public void Settings(Item selected = null) {
+            voice.Stop();
+            if (!DiscardChanges()) return;
+            ClearEditor();
+            draftKeys = Prefs.Keys.Copy();
+            Switch("Settings");
+            Present();
+            Get<RadioButton>(Prefs.Mode == ListenMode.Wake ? "WakeMode" : Prefs.Mode == ListenMode.Always ? "AlwaysMode" : "HoldMode").IsChecked = true;
+            Get<TextBox>("WakePhrase").Text = Prefs.Wake;
+            Get<CheckBox>("EnableVoice").IsChecked = Prefs.Voice;
+            Get<CheckBox>("EnableAuto").IsChecked = Prefs.Auto;
+            Get<CheckBox>("AutoOpen").IsChecked = Prefs.AutoOpen;
+            Get<ComboBox>("BarTheme").SelectedIndex = Prefs.Theme;
+            Get<ScrollViewer>("VoicePanel").ScrollToTop();
+            Get<CheckBox>("EnableClips").IsChecked = Prefs.History;
+            var list = Get<ListBox>("AliasItem");
+            list.ItemsSource = Prefs.Catalog.Items;
+            Panel(selected == null ? "Voice" : "Alias");
+            list.SelectedItem = selected ?? Prefs.Catalog.Items[0];
+            list.ScrollIntoView(list.SelectedItem);
+            Get<TextBox>("AliasValue").Text = ((Item)list.SelectedItem).Alias;
+            if (selected == null) Get<Button>("VoiceTab").Focus();
+            else Get<TextBox>("AliasValue").Focus();
+        }
+        void SaveSettings(bool start) {
+            ResetVoiceSetup();
+            voice.Stop();
+            if (recording != 0) { Status("Press a shortcut or Esc to cancel."); return; }
+            var oldMode = Prefs.Mode;
+            string oldWake = Prefs.Wake;
+            bool enable = Get<CheckBox>("EnableVoice").IsChecked == true;
+            var mode = enable ? SelectedMode : ListenMode.Hold;
+            var word = mode == ListenMode.Wake ? Catalog.Clean(Get<TextBox>("WakePhrase").Text) : oldWake;
+            if (!Listening.ValidWake(word, Prefs.Catalog)) {
+                Panel("Voice"); Get<TextBox>("WakePhrase").Focus();
+                Status("Choose 1–3 English words, at least 3 letters. Avoid commands."); return;
+            }
+            Prefs.Mode = mode;
+            Prefs.Wake = word;
+            bool wasVoice = Prefs.Voice, auto = Prefs.Auto, clips = Prefs.History;
+            Prefs.Voice = enable;
+            Prefs.Auto = Prefs.Voice && Get<CheckBox>("EnableAuto").IsChecked == true;
+            Prefs.History = Get<CheckBox>("EnableClips").IsChecked == true;
+            bool oldOpen = Prefs.AutoOpen;
+            byte oldTheme = Prefs.Theme;
+            Prefs.AutoOpen = Prefs.Auto && Get<CheckBox>("AutoOpen").IsChecked == true;
+            Prefs.Theme = (byte)Get<ComboBox>("BarTheme").SelectedIndex;
+            var previousKeys = Prefs.Keys;
+            Prefs.Keys = draftKeys.Copy();
+            string error;
+            if (!shortcuts.Apply(Prefs,true,out error)) {
+                Prefs.Keys = previousKeys;
+                Prefs.Theme = oldTheme; Prefs.AutoOpen = oldOpen;
+                Prefs.Mode = oldMode; Prefs.Wake = oldWake;
+                Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
+                Status(error); return;
+            }
+            voice.RefreshTheme();
+            if (!Prefs.History) history.Clear();
+            UpdateHints();
+            ShowResults("");
+            Status("Saved.  " + ShortcutStatus());
+            if (start && enable && mode != ListenMode.Hold) ToggleListening();
+        }
+        void SaveAlias() {
+            var item = Get<ListBox>("AliasItem").SelectedItem as Item;
+            if (item == null) return;
+            string old = item.Alias;
+            if (!Prefs.Catalog.SetAlias(item, Get<TextBox>("AliasValue").Text)) {
+                Status("Choose an unused name. Start with a letter and use only letters or digits."); return;
+            }
+            if (!Prefs.Save()) { item.Alias = old; Status(SaveError); return; }
+            Get<ListBox>("AliasItem").Items.Refresh();
+            Status(item.Alias == "" ? "Removed alias." : "Saved “" + item.Alias + "” for " + item.Name + ".");
+        }
+    }
+}
