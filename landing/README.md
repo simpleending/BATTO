@@ -12,7 +12,7 @@ Keep the setup guide and privacy notice in sync with the Windows release, includ
 
 The 47-second film opens on the voice bar. “Open launcher” resolves to the Windows panel before “Launch Chrome” appears. It combines native Windows captures with illustrated browser transitions and an example page at 60 fps. The wide film is 1440 × 900. Screens up to 36 rem wide start with a separately composed 900 × 1220 portrait film. Both run for 47 seconds. The site never records speech or controls the desktop.
 
-The silent film plays once in view. Select a command above the film to watch that example and hold on the result. Click or tap the film, or focus it and press Space or Enter, to pause or resume. The Hands-free demo link plays the full film. A synchronized caption pairs each command with the result. Reduced motion leaves the poster still unless the visitor starts playback. With scripts disabled, the same link opens the MP4 directly.
+The silent film starts when it comes into view. It pauses offscreen or in a background tab and stops at the last frame. There are no player controls, chapters or replay links. Reduced motion, blocked autoplay and disabled scripts leave a still poster. A text description covers the commands and their results.
 
 The optional background check uses Playwright Core and its matching Chromium. Set NODE_PATH to the browser/node_modules folder after installing the lab dependencies. Run `node check.mjs v7` with a fresh numeric label. Set BATTO_AXE to 1 to include a locally installed axe-core. Only a temporary loopback server is used. Screenshots and a JSON report go into .qa. No build or external asset service is necessary to view the page.
 

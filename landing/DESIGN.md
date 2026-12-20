@@ -14,7 +14,7 @@ The first direction connects breath, the Japanese instrument and BATTO’s lette
 
 ## System
 
-Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b82e1e. Use the supplied cut vector wordmark as display type. Segoe UI carries text and Consolas carries commands. Align the heading, actions, example and voice setup to one margin. Twelve columns at wide sizes, a single reading order on phones. Keep the title broad, the illustration clear of letters, controls at least 44 pixels tall and the demo in document flow. Use clear keyboard focus and tap or keyboard pause. Disable decorative motion when the user requests reduced motion.
+Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b82e1e. Use the supplied cut vector wordmark as display type. Segoe UI carries text and Consolas carries commands. Align the heading, actions, example and voice setup to one margin. Twelve columns at wide sizes, a single reading order on phones. Keep the title broad, the illustration clear of letters, controls at least 44 pixels tall and the demo in document flow. Keep the film inline without player controls. Leave the poster still when the user requests reduced motion.
 
     crest + platform                                           GitHub
     BATTO                                        bamboo / disc
@@ -25,7 +25,7 @@ Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b8
     -----------------------------------------------------------------
     Windows setup            local microphone and Auto
 
-The wave marks which spoken example is playing. The hero shows the default push-to-talk shortcut separately from hands-free mode. Keep the result icon, action and shortcut aligned. Nimbus Quick’s arrow wraparound and brand icon sizing informed the Windows navigation. A lightweight switch and a keyboard list replace the settings form on a single page.
+The hero shows the default push-to-talk shortcut separately from hands-free mode. Keep the result icon, action and shortcut aligned. Nimbus Quick’s arrow wraparound and brand icon sizing informed the Windows navigation. A lightweight switch and a keyboard list replace the settings form on a single page.
 
 The film keeps the voice bar in view as the first request opens the Windows launcher. Its paper border stays in place through the dark passages. The opening print returns at the end. On a phone the launcher and bar sit beneath the command and the search box moves closer for the result hold. The other pages share a horizon with birds, a sail, a mountain or bamboo. A single entrance settles into stillness for reading. Reduced motion skips that entrance.
 

@@ -36,11 +36,11 @@ try {
   page.setDefaultTimeout(2500);
   page.on("pageerror", e=>report.errors.push(e.message));
   page.on("console", m=>{ if(m.type()==="error" || m.type()==="warning")report.errors.push(m.text().slice(0,160)); });
-  let reloading=false, jumping=false;
+  let reloading=false;
   page.on("requestfailed",r=>{
-    // A seek or reload can supersede a pending range. Verify the decoded result below.
-    if((reloading||jumping) && r.headers().range && [HOST+"/launcher.mp4",HOST+"/portrait.mp4"].includes(r.url()) && r.failure()?.errorText==="net::ERR_ABORTED"){
-      (report.cancelledRanges??=[]).push({during:reloading?"reload":"chapter seek",range:r.headers().range});
+    // A reload can supersede a pending range. Verify the decoded result below.
+    if(reloading && r.headers().range && [HOST+"/launcher.mp4",HOST+"/portrait.mp4"].includes(r.url()) && r.failure()?.errorText==="net::ERR_ABORTED"){
+      (report.cancelledRanges??=[]).push({during:"reload",range:r.headers().range});
       return;
     }
     report.errors.push("asset failed: "+r.url().slice(0,85)+" "+r.failure()?.errorText);
@@ -91,11 +91,11 @@ try {
   check("site choice and confirmation",/open a website.*example\.com.*Yes/i.test(await el("#description").textContent()));
   check("Reddit and the supported subreddit",/open reddit.*open the codex subreddit.*r\/codex/i.test(await el("#description").textContent()));
   const film=el("video");
-  const button=el(".film button");
   check("phone poster after resize",await film.evaluate(v=>v.poster.endsWith("/portrait.jpg") && v.currentSrc.endsWith("/portrait.mp4")));
   check("paper before playback",await film.evaluate(v=>getComputedStyle(v).backgroundColor===getComputedStyle(document.documentElement).backgroundColor));
   check("single silent film without player or loop",await film.count()===1 && await film.evaluate(v=>v.muted && !v.controls && !v.autoplay && !v.loop && v.paused && v.preload==="none"));
-  check("separate video control",await button.getAttribute("aria-controls")==="demo" && await button.locator("video").count()===0);
+  check("no player or chapter controls",await el('#example :is(a,button,[role="button"],[tabindex],[controls],[data-at],track[kind="chapters"])').count()===0);
+  check("noninteractive inline film with text alternative",await film.evaluate(v=>v.playsInline && v.getAttribute("aria-describedby")==="description" && getComputedStyle(v).pointerEvents==="none"));
   await page.keyboard.press("Tab");
   check("skip focus first",await page.evaluate(()=>document.activeElement.classList.contains("skip")));
   await page.keyboard.press("Tab");
@@ -106,63 +106,23 @@ try {
   await frame();
   check("motion preference holds poster", await film.evaluate(v=>v.paused && v.currentTime===0));
   report.playback=[];
-  await button.focus();
-  await page.keyboard.press("Space");
   const playing=()=>page.waitForFunction(()=>{const v=document.querySelector("video");return v.currentTime>0&&!v.paused;},null,{timeout:8000});
-  await playing();
-  await page.keyboard.press("Enter");
-  check("keyboard pauses",await film.evaluate(v=>v.paused&&!v.controls));
-  for (const cue of await el(".cues button").all()) {
-    await cue.focus();
-    jumping=true;
-    await page.keyboard.press("Enter");
-    const time=Number(await cue.getAttribute("data-at"));
-    await page.waitForFunction(t=>{
-      const v=document.querySelector("video");
-      return !v.seeking && !v.paused && v.currentTime>=t && v.currentTime<t+2;
-    },time);
-    check("chapter "+time,await cue.getAttribute("aria-current")==="true");
-    const sample=await film.evaluate(v=>{
-      const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
-      ctx.drawImage(v,0,0);
-      const pixel=[...ctx.getImageData(5,5,1,1).data];
-      const paper=getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g).map(Number);
-      return {pixel,paper};
-    });
-    check("paper edge "+time,sample.pixel[3]===255 && sample.paper.every((n,i)=>Math.abs(n-sample.pixel[i])<=2));
-    const end=Number(await cue.getAttribute("data-hold"));
-    if (end) {
-      // Landing on the result performs a second seek, which can replace the first range.
-      await page.waitForFunction(()=>{const v=document.querySelector("video");return v.paused && !v.seeking && !v.error && v.readyState>=2;},null,{timeout:8000});
-      check("holds result at "+end,await film.evaluate((v,end)=>Math.abs(v.currentTime-end)<.03,end));
-    }
-    jumping=false;
-  }
-  for(const [t,phrase] of [[6.8,"Launch Chrome"],[24,"Open the Codex subreddit"],[37,"Open example dot com"]]) {
-    jumping=true;
-    await film.evaluate((v,t)=>{ v.pause(); v.currentTime=t; },t);
-    await page.waitForFunction(p=>!document.querySelector("video").seeking && document.querySelector(".caption q").textContent===p,phrase);
-    jumping=false;
-    check("caption "+phrase,await el(".cues [aria-current]").count()===0);
-  }
-  check("four film chapters",await el(".cues button").count()===4);
   await page.evaluate(()=>scrollTo(0,0));
   await frame();
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.evaluate(()=>history.replaceState(null, "", "/"));
   reloading=true;
   await page.reload();
   reloading=false;
   await frame();
   check("no early play",await film.evaluate(v=>v.paused && !v.currentTime));
-  await el("#try").click();
+  await film.scrollIntoViewIfNeeded();
   await playing();
   const info=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
   report.playback.push(info);
   check("portrait dimensions and duration",info[0]===900 && info[1]===1220 && Math.abs(info[2]-47)<.02);
   await page.evaluate(()=>scrollTo(0,0));
   await page.waitForFunction(()=>document.querySelector("video").paused);
-  await el("#try").click();
+  await film.scrollIntoViewIfNeeded();
   await playing();
   await page.waitForFunction(()=>document.querySelector("video").ended,null,{timeout:56000});
   check("complete playback without error",await film.evaluate(v=>!v.error && v.currentTime>=46.98));
@@ -171,22 +131,20 @@ try {
   await page.evaluate(()=>document.querySelector("#example").scrollIntoView());
   await frame();
   check("no auto replay",await film.evaluate(v=>v.ended&&v.paused&&!v.controls));
-  await button.click();
-  await playing();
-  check("manual replay",await film.evaluate(v=>v.currentTime<2));
-  await button.click();
   reloading=true;
   await page.setViewportSize({width:1440,height:900});
   await frame();
   check("keep the film on rotation after play",await film.evaluate(v=>v.currentTime>0 && v.currentSrc.endsWith("/portrait.mp4")));
   await page.reload();
   reloading=false;
-  await el("#try").click();
+  await film.scrollIntoViewIfNeeded();
   await playing();
   const wide=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
   report.playback.push(wide);
   check("landscape dimensions and duration",wide[0]===1440 && wide[1]===900 && Math.abs(wide[2]-47)<.02);
-  await button.click();
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.waitForFunction(()=>document.querySelector("video").paused);
+  check("motion preference stops active playback",await film.evaluate(v=>v.paused&&!v.ended));
   check("public guide",await el(".readme").getAttribute("href")==="/docs");
   check("release archive",await el(".actions a.primary").getAttribute("href")==="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip");
   check("download requirements",await el(".actions a.primary").getAttribute("aria-describedby")==="requirements" &&
@@ -273,12 +231,12 @@ try {
   await mobile.screenshot({path:dir+tag+"-phone.png",fullPage:true});
   await mobile.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   report.mobile=await mobile.evaluate(()=>window.battoMetrics);
-  await mobile.locator("#try").tap();
-  check("touch film link",mobile.url().endsWith("#example") && await mobile.locator("video").count()===1);
-
+  const phoneFilm=mobile.locator("video");
+  await phoneFilm.scrollIntoViewIfNeeded();
   await mobile.waitForFunction(()=>document.querySelector("video").currentTime>0);
-  await mobile.locator(".film button").tap();
-  check("tap pauses the film",await mobile.evaluate(()=>document.querySelector("video").paused && !document.querySelector("video").controls));
+  const box=await phoneFilm.boundingBox();
+  await mobile.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+  check("tap leaves film playing inline",await phoneFilm.evaluate(v=>!v.paused&&!v.controls&&v.playsInline&&!document.fullscreenElement));
   await mobile.close();
   const plain=await browser.newPage({javaScriptEnabled:false,viewport:{width:390,height:844},serviceWorkers:"block"});
   await plain.route("**/*",route=>new URL(route.request().url()).origin===HOST ? route.continue():route.abort());

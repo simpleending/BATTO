@@ -48,30 +48,11 @@
 
     <section id="example" aria-labelledby="example-title">
       <h2 class="visually-hidden" id="example-title">Hands-free control in action</h2>
-      <div class="score">
-        <a id="try" href="/launcher.mp4">Hands-free demo <span>0:47</span></a>
-        <div class="cues" role="group" aria-label="Watch one command at a time" hidden>
-          <button type="button" data-at="0" data-hold="4">Open launcher</button>
-          <button type="button" data-at="19" data-hold="21.52">Open Reddit</button>
-          <button type="button" data-at="26" data-hold="28.95">Scroll down</button>
-          <button type="button" data-at="42.5">Stop</button>
-        </div>
-      </div>
       <p id="description" class="visually-hidden">In this video, Always listening and Auto are on. “Open launcher” brings up BATTO. “Launch Chrome” opens the browser. “Open a website” shows sites to choose by voice. “GitHub” opens the site, then “open pull requests” goes to the pull request list. “Open Reddit” goes to reddit.com. “Open the Codex subreddit” opens r/codex. On an illustrated page, “scroll down”, “a little more” and “focus search” move the page and place the cursor. BATTO asks before opening example.com. “Yes” approves it. “Stop” turns off the microphone.</p>
-      <div class="film">
-        <video id="demo" width="1440" height="900" playsinline muted preload="none" poster="./launcher.jpg"
-          aria-labelledby="example-title" aria-describedby="description" disablepictureinpicture>
-          <source src="./launcher.mp4" type="video/mp4">
-          <a href="./launcher.mp4">Watch the hands-free demo</a>
-        </video>
-      </div>
-      <p class="caption" aria-hidden="true" hidden>
-        <q></q>
-        <svg viewBox="0 0 72 26" width="72" height="26" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">
-          <path d="M1 13h9m4-2v4m5-8v12m5-16v20m5-14v8m5-11v14m5-19v24m5-20v16m5-13v10m5-7v4m5-3v2m4-1h8"/>
-        </svg>
-        <span></span>
-      </p>
+      <video width="1440" height="900" playsinline muted preload="none" poster="./launcher.jpg"
+        aria-labelledby="example-title" aria-describedby="description" disablepictureinpicture disableremoteplayback>
+        <source src="./launcher.mp4" type="video/mp4">
+      </video>
     </section>
 
     <section class="repository row" id="repository" aria-labelledby="repo-title">
