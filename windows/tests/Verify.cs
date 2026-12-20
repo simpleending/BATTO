@@ -79,6 +79,13 @@ class Verify {
         }
         Check(c.Exact("put the cursor in the reply field").Kind==Kind.Focus &&
             c.Exact("jump to the search field").Kind==Kind.SearchField, "direct spoken destinations");
+        Check(c.Exact("can you scroll up a bit please").Step==-1 &&
+            c.Exact("scroll down a little bit").Step==1,"compositional scroll");
+        Check(c.Exact("would you focus the search box").Kind==Kind.SearchField &&
+            c.Exact("could you pull up my pull requests")==c.Exact("open pull requests") &&
+            c.Exact("please bring up notepad")==pad && c.Search("could you bring up notepad please").First()==pad,"natural requests");
+        Check(c.Exact("please do not scroll up")==null && c.Exact("can you scroll up or down")==null &&
+              c.Exact("please open github and send")==null,"qualifiers never erase negation or a second intent");
         foreach (var pair in c.Gestures) {
             var move = c.Exact("  " + pair.Key.ToUpperInvariant() + " ");
             Check(move.Kind == Kind.Scroll && move.Step == pair.Value, "spoken " + pair.Key);
@@ -147,7 +154,7 @@ class Verify {
         string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "owned-" + Guid.NewGuid() + ".dat");
         try {
             var p = Preferences.Load(path);
-            Check(!p.Voice && !p.Auto && !p.AutoOpen && !p.History && p.Theme==0, "defaults");
+            Check(!p.Voice && !p.Auto && !p.History && p.Theme==0, "defaults");
             Check(p.Mode==ListenMode.Hold,"legacy default");
             foreach(var word in new[]{"","x","a b","hey1","scroll down","a very long phrase","hey stop","a little more","open notepad"})
                 Check(!Listening.ValidWake(word,c),"reject wake "+word);
@@ -157,7 +164,7 @@ class Verify {
             Check(Listening.Match(new Transcript("hello atlases up",true),"hello atlas")==null,"partial prefix");
             Check(Listening.Match(new Transcript("scroll down",true),"hello atlas")==null,"asleep");
             Check(Listening.Match(new Transcript("hello atlas focus search",false),"hello atlas")==null,"uncertain wake");
-            Check(!Listening.MayAuto(c.Exact("open notepad"),"open notepad",false),"hands-free apps ask");
+            Check(Listening.MayAuto(c.Exact("open notepad"),"open notepad",true),"clear named request eligible for Auto");
             Check(!Listening.MayAuto(c.Exact("down"),"down",true),"ambient single word asks");
             Check(Listening.MayAuto(c.Exact("scroll down"),"scroll down",true),"ambient exact command");
             var silent=new SoundGate();
@@ -173,8 +180,8 @@ class Verify {
             var backup = Preferences.Load(path);
             Check(backup.Auto && backup.Snippets["test"] == "harmless text" && backup.Catalog.Exact("open np") != null, "load");
             Check(backup.Mode==ListenMode.Hold,"existing settings remain manual");
-            p.Theme=2; p.AutoOpen=true;
-            Check(p.Save() && Preferences.Load(path).Theme==2 && Preferences.Load(path).AutoOpen, "dark voice bar and explicit launch choice");
+            p.Theme=2;
+            Check(p.Save() && Preferences.Load(path).Theme==2 && Preferences.Load(path).Auto, "dark voice bar with Auto");
             p.Mode=ListenMode.Wake;
             p.Wake="hello atlas";
             Check(p.Save() && Preferences.Load(path).Mode==ListenMode.Wake && Preferences.Load(path).Wake==p.Wake,"wake preference");

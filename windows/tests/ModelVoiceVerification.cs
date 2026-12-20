@@ -62,7 +62,7 @@ static class ModelVoiceVerification {
         Func<string,bool,SpokenIntent> spoken = (phrase,clear) => SpokenIntents.Resolve(c,new Transcript(phrase,clear));
         Check(c.Exact("open notepad, actually calculator") == null,"legacy whole-command parser cannot recognize this ordinary correction");
         var normal = spoken("open notepad",true);
-        Check(normal.Decision == SpokenDecision.Candidate && normal.Item.Name == "Notepad" && !normal.AllowAuto,"known app earns a named proposal only");
+        Check(normal.Decision == SpokenDecision.Candidate && normal.Item.Name == "Notepad" && normal.AllowAuto,"known app eligible for explicit Auto");
         var correction = spoken("Open Notepad, actually Calculator",false);
         Check(correction.Decision == SpokenDecision.Candidate && correction.Item.Name == "Calculator" && correction.Corrected && !correction.AllowAuto,"bare app correction changes only the named proposal");
         var explicitCorrection = spoken("open notepad I mean open calculator",true);

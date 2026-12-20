@@ -178,13 +178,18 @@ namespace Batto {
                 Stop("Try again or type a command."); return;
             }
             var phrase=result.Text.Trim();
+            // Common movement never enters general intent resolution or model suggestions.
+            if (!dictation && result.Clear) {
+                var scroll=app.Prefs.Catalog.Scroll(Catalog.CommandText(phrase));
+                if(scroll!=null) { Route(current,scroll,true); return; }
+            }
             if (!dictation && ScreenCommand(current,result.Clear ? Catalog.Clean(phrase) : "",phrase)) return;
             var intent=dictation ? null : SpokenIntents.Resolve(app.Prefs.Catalog,result);
             if (!dictation && intent.Decision==SpokenDecision.Cancelled) { Stop("Listening stopped."); return; }
             if (!dictation && intent.Decision==SpokenDecision.ConfirmationWord) { Stop("Nothing is waiting for confirmation."); return; }
             if (!dictation && intent.Decision==SpokenDecision.Candidate &&
                 (!intent.Item.Launchable || result.Clear || intent.Corrected)) {
-                Route(current,intent.Item,intent.AllowAuto || (intent.Item.Launchable && app.Prefs.AutoOpen && result.Clear && !intent.Corrected)); return;
+                Route(current,intent.Item,intent.AllowAuto); return;
             }
             if (!dictation && intent.Decision!=SpokenDecision.Preview &&
                 (intent.Decision!=SpokenDecision.Candidate || !intent.Item.Launchable)) {
@@ -219,7 +224,7 @@ namespace Batto {
                     End("Which way? Say “up” or “down”."); return;
                 }
             }
-            if (app.Prefs.Auto && clear && (!item.Launchable || app.Prefs.AutoOpen)) { Execute(current,item,true); return; }
+            if (app.Prefs.Auto && clear) { Execute(current,item,true); return; }
             OfferApproval(current,item);
         }
 

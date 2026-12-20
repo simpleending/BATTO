@@ -136,6 +136,21 @@ namespace Batto {
             return Regex.Replace(value.Trim().ToLowerInvariant(), @"\s+", " ");
         }
 
+        internal static readonly string[] Courtesy={"please","can you","could you","would you","can you please","could you please"};
+        internal static readonly string[] OpenVerbs={"open up","bring up","pull up","show me"};
+        internal static string CommandText(string input) {
+            string q=Clean(input);
+            // Only strip whole request boundaries. Keep negations and alternatives intact.
+            for(int i=Courtesy.Length-1;i>=0;i--) {
+                var prefix=Courtesy[i]+" ";
+                if(q.StartsWith(prefix,StringComparison.Ordinal)) { q=q.Substring(prefix.Length); break; }
+            }
+            if(q.EndsWith(" please",StringComparison.Ordinal)) q=q.Substring(0,q.Length-7);
+            foreach(var verb in OpenVerbs)
+                if(q.StartsWith(verb+" ",StringComparison.Ordinal)) return "open "+q.Substring(verb.Length+1);
+            return q;
+        }
+
         internal bool SetAlias(Item item, string value) {
             string alias = Clean(value);
             if (alias.Length != 0 && (!Regex.IsMatch(alias, "^[a-z][a-z0-9]{0,17}$") ||
@@ -156,7 +171,7 @@ namespace Batto {
         }
 
         internal List<Item> Search(string input) {
-            string query = Clean(input);
+            string query = CommandText(input);
             if (query == "") return new List<Item>(Items);
             int step;
             if (Gestures.TryGetValue(query, out step) && step != 0 && step != 3)
@@ -172,11 +187,16 @@ namespace Batto {
                 .Where(r => r.Score < 4).OrderBy(r => r.Score).Select(r => r.Row).ToList();
         }
 
+        internal Item Scroll(string q) {
+            int step;
+            return Gestures.TryGetValue(q,out step) ? new Item(Kind.Scroll,q,"Scroll","\uE8CB") { Step=step } : null;
+        }
+
         // Only a complete final turn may propose an automatic action. Search never activates a row.
         internal Item Exact(string phrase) {
-            string q = Clean(phrase);
-            int step;
-            if (Gestures.TryGetValue(q, out step)) return new Item(Kind.Scroll, q, "Browser", "\uE8CB") { Step = step };
+            string q = CommandText(phrase);
+            var scroll=Scroll(q);
+            if(scroll!=null) return scroll;
             Item route;
             if (Commands.TryGetValue(q,out route)) return route;
             var match = Regex.Match(q, @"^(open|launch|start) ([a-z0-9 ]+)$");

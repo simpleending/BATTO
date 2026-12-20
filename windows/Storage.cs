@@ -10,7 +10,7 @@ namespace Batto {
     sealed class Preferences {
         internal readonly Catalog Catalog = new Catalog();
         internal readonly SortedDictionary<string, string> Snippets = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        internal bool Voice, Auto, History, ReadOnly, AutoOpen;
+        internal bool Voice, Auto, History, ReadOnly;
         internal byte Theme;
         internal ListenMode Mode;
         internal Shortcuts Keys = new Shortcuts();
@@ -56,7 +56,7 @@ namespace Batto {
                         if (reader.ReadString() != "options.1") throw new InvalidDataException();
                         data.Theme = reader.ReadByte();
                         if (data.Theme > 2) throw new InvalidDataException();
-                        data.AutoOpen = reader.ReadBoolean() && data.Auto;
+                        reader.ReadBoolean(); // Retired options.1 launch flag. Auto now covers clear named destinations.
                     }
                     if (reader.BaseStream.Position != raw.Length) throw new InvalidDataException();
                 }
@@ -78,14 +78,14 @@ namespace Batto {
                     foreach (var item in rows) { writer.Write(item.Name); writer.Write(item.Alias); }
                     writer.Write(Snippets.Count);
                     foreach (var pair in Snippets) { writer.Write(pair.Key); writer.Write(pair.Value); }
-                    bool options = Theme != 0 || (AutoOpen && Auto && Voice);
+                    bool options = Theme != 0;
                     if (Mode != ListenMode.Hold || Wake != "hey batto" || Keys.Custom || options) {
                         if (Mode > ListenMode.Always || !Listening.ValidWake(Wake, Catalog)) return false;
                         writer.Write((byte)(Voice ? Mode : ListenMode.Hold));
                         writer.Write(Wake);
                     }
                     if (Keys.Custom || options) { writer.Write("keys.1"); Keys.Write(writer); }
-                    if (options) { writer.Write("options.1"); writer.Write(Theme); writer.Write(AutoOpen && Auto && Voice); }
+                    if (options) { writer.Write("options.1"); writer.Write(Theme); writer.Write(false); }
                     writer.Flush();
                     var bytes = ProtectedData.Protect(buffer.ToArray(), null, DataProtectionScope.CurrentUser);
                     if (bytes.Length > 1024 * 1024) return false;

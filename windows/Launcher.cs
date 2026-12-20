@@ -107,7 +107,7 @@ namespace Batto {
                     CornerRadius = new CornerRadius(16), Background = (Brush)view.FindResource("DialogGlass"), Padding = new Thickness(23),
                     BorderThickness = new Thickness(1), BorderBrush = (Brush)view.FindResource("Line"), Child = panel
                 };
-                Backdrop.Attach(dialog,0,16);
+                Backdrop.Attach(dialog,16);
                 dialog.ContentRendered += (s, e) => cancel.Focus();
                 return dialog.ShowDialog() == true;
             } finally { asking = false; }
@@ -120,7 +120,7 @@ namespace Batto {
         Launcher() : this(Preferences.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BATTO", "desktop.v1"))) {}
         Launcher(Preferences prefs) {
             Prefs = prefs;
-            Backdrop.Attach(view,12,23);
+            Backdrop.Attach(view,23);
             handle = new WindowInteropHelper(view).EnsureHandle();
             HwndSource.FromHwnd(handle).AddHook(Hotkey);
             query = Get<TextBox>("Query");
@@ -225,7 +225,7 @@ namespace Batto {
                 (wake ? "Say your phrase with a command, or wait for Ready. " :
                 "Speak a command without a wake word. Nearby speech can trigger actions. ") +
                 "Thumbs down or Esc stops listening.");
-            Text("AutoHint","Skip confirmation for clear scroll and focus commands.");
+            Text("AutoHint","Skip approval for clear scrolling, focus, window moves and known apps or sites. Nearby voices can trigger these while listening.");
             RefreshVoiceSetup();
         }
 
@@ -444,7 +444,6 @@ namespace Batto {
             Get<TextBox>("WakePhrase").Text = Prefs.Wake;
             Get<CheckBox>("EnableVoice").IsChecked = Prefs.Voice;
             Get<CheckBox>("EnableAuto").IsChecked = Prefs.Auto;
-            Get<CheckBox>("AutoOpen").IsChecked = Prefs.AutoOpen;
             Get<ComboBox>("BarTheme").SelectedIndex = Prefs.Theme;
             Get<ScrollViewer>("VoicePanel").ScrollToTop();
             Get<CheckBox>("EnableClips").IsChecked = Prefs.History;
@@ -476,16 +475,14 @@ namespace Batto {
             Prefs.Voice = enable;
             Prefs.Auto = Prefs.Voice && Get<CheckBox>("EnableAuto").IsChecked == true;
             Prefs.History = Get<CheckBox>("EnableClips").IsChecked == true;
-            bool oldOpen = Prefs.AutoOpen;
             byte oldTheme = Prefs.Theme;
-            Prefs.AutoOpen = Prefs.Auto && Get<CheckBox>("AutoOpen").IsChecked == true;
             Prefs.Theme = (byte)Get<ComboBox>("BarTheme").SelectedIndex;
             var previousKeys = Prefs.Keys;
             Prefs.Keys = draftKeys.Copy();
             string error;
             if (!shortcuts.Apply(Prefs,true,out error)) {
                 Prefs.Keys = previousKeys;
-                Prefs.Theme = oldTheme; Prefs.AutoOpen = oldOpen;
+                Prefs.Theme = oldTheme;
                 Prefs.Mode = oldMode; Prefs.Wake = oldWake;
                 Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
                 Status(error); return;

@@ -24,7 +24,7 @@ namespace Batto {
             }
         }
 
-        internal static void Attach(Window view,double inset,double radius) {
+        internal static void Attach(Window view,double radius) {
             if(!Effects) return;
             int build;
             try {
@@ -52,9 +52,8 @@ namespace Batto {
                     if(width<=0 || height<=0 || (width==lastW && height==lastH))return;
                     double zoom=((FrameworkElement)view.Content).LayoutTransform.Value.M11;
                     double scale=zoom*source.CompositionTarget.TransformToDevice.M11;
-                    int m=(int)Math.Round(inset*scale),d=(int)Math.Round(2*radius*scale);
-                    if(width<=2*m || height<=2*m)return;
-                    IntPtr region=CreateRoundRectRgn(m,m,width-m+1,height-m+1,d,d);
+                    int d=(int)Math.Round(2*radius*scale);
+                    IntPtr region=CreateRoundRectRgn(0,0,width+1,height+1,d,d);
                     if(region==IntPtr.Zero)return;
                     if(SetWindowRgn(hwnd,region,true)==0) DeleteObject(region);
                     else { lastW=width; lastH=height; } // Windows owns a successfully applied region.

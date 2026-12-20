@@ -128,7 +128,11 @@ namespace Batto {
                     engine.LoadGrammar(new DictationGrammar());
                     if (commands.Length > 0) {
                         var grammar = new GrammarBuilder { Culture = info.Culture };
+                        // Compose polite wording around requests, never around approval words.
+                        bool requests=commands.Contains("scroll down");
+                        if(requests) grammar.Append(new Choices(Catalog.Courtesy),0,1);
                         grammar.Append(new Choices(commands));
+                        if(requests) grammar.Append("please",0,1);
                         engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
                         if (commands.Contains("write on screen")) {
                             var note = new GrammarBuilder { Culture = info.Culture };
@@ -177,6 +181,8 @@ namespace Batto {
                 list.Add("start " + x.Name);
                 if (x.Alias != "") list.Add("open " + x.Alias);
             }
+            foreach(string request in list.Where(q=>q.StartsWith("open ",StringComparison.Ordinal)).ToArray())
+                foreach(string verb in Catalog.OpenVerbs) list.Add(verb+request.Substring(4));
             return list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }

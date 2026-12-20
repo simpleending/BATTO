@@ -2,7 +2,7 @@
 
 A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, follow with **“a little more”**, or put the cursor in a message box without switching away from Chrome or Edge.
 
-[Download the Windows ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) · [Try the browser demo](https://trybatto.vercel.app/) · [Windows guide](docs/windows.md) · [License](LICENSE)
+[Download the Windows ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) · [Visit the website](https://trybatto.vercel.app/) · [Windows guide](docs/windows.md) · [License](LICENSE)
 
 ![BATTO launcher with app, site and browser actions](docs/launcher.png)
 
@@ -26,9 +26,9 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 | Mark the screen | Point at something and say “circle here”, “point here” or “underline here”. Hold the talk shortcut and say “write on screen hello world” to show a temporary note. **Esc** clears it. |
 | Resize BATTO | Drag the right grip on the pill or lower-right grip on the launcher. Try “make the pill bigger” or “make the launcher smaller”. Double-click the grip to reset. |
 | Use one key | Click the shortcut in Voice, press F8, then save. Shortcuts also accepts Ctrl, Alt or Shift plus one key. |
-| Skip routine prompts | Enable **Auto** for clear scroll and focus commands. Enable **Open by name** as well to open exact known apps and sites by hold or wake phrase. |
+| Skip routine prompts | Enable **Auto** once for clear scroll, focus, window positioning and named app or site requests. Corrections and model suggestions still ask. |
 | Use a wake word | Choose **Wake word**, enter a phrase and select **Save and listen**. Try “hello atlas scroll down”. |
-| Listen continuously | Choose **Always listening** and start explicitly. Nearby voices can trigger commands. Opening apps and sites in this mode still asks. |
+| Listen continuously | Choose **Always listening** and start explicitly. With Auto enabled, nearby voices can open known apps and sites. Ambient single-word directions and window moves still ask. |
 | Dictate | Hold **Alt + N**. Edit and copy the draft. You choose where to paste it. |
 | Navigate by keyboard | **Alt + J** focuses the composer, **Alt + K** focuses search and **Alt + Page Up / Down** scrolls. |
 | Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. Windows 11 can blur the backdrop. The rim uses a local light field without capturing the screen. |
@@ -67,7 +67,7 @@ For the release package with the local model, use Zig 0.16.0 and PowerShell 7. T
 .\model\test.ps1 .\target\package
 ```
 
-The [isolated browser tests and Linux experiment](docs/navigation.md) are separate from the Windows release. The [Rust command fixture](docs/architecture.md) exercises routing independently. The [landing page](landing/README.md) has a typed demo that stays in the browser.
+The [isolated browser tests and Linux experiment](docs/navigation.md) are separate from the Windows release. The [Rust command fixture](docs/architecture.md) exercises routing independently. The [landing page](landing/README.md) shows the Windows interface in short, silent videos.
 
 ## Contributing
 

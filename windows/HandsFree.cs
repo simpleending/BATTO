@@ -97,10 +97,11 @@ namespace Batto {
                 hud.Show("Ready for one command", "Mic on   ·   Same window   ·   6 seconds");
                 return;
             }
+            phrase=Catalog.CommandText(phrase);
             if (ScreenCommand(current,phrase)) return;
             var item = app.Prefs.Catalog.Exact(phrase);
             if (item == null) { End(""); return; }
-            Route(current, item, item.Launchable ? Wake != "" && app.Prefs.AutoOpen : Listening.MayAuto(item, phrase, Wake == ""));
+            Route(current, item, Listening.MayAuto(item, phrase, Wake == ""));
         }
 
         void End(string message, bool keepDirection = false) {

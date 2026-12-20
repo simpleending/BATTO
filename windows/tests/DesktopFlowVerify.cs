@@ -159,7 +159,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         } finally { Hwnd=IntPtr.Zero; peer.Close(); }
     }
     async Task Run() {
-        Prefs=new Preferences("unused-fixture-profile"){Voice=true,Auto=true};
+        Prefs=new Preferences("unused-fixture-profile"){Voice=true,Auto=false};
         Active=true;
         await NativeControls();
         var panel=Overlay.Load("Launcher");
@@ -171,7 +171,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             Check(launches.Count==0,"confirmation with no pending app is inert");
             await Hold("open notepad");
             await Until(()=>launches.Count>0 || Label()=="Open Notepad?","exact app decision");
-            Check(launches.Count==0,"Auto hold must not launch a named app before confirmation");
+            Check(launches.Count==0,"manual mode waits for local approval");
             ClickPrompt("Confirm");
             await Until(()=>launches.Count==1,"explicit app confirmation");
             voice.Confirm();
@@ -237,7 +237,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             Check(launches.SequenceEqual(new[]{"Notepad","Calculator","Calculator"}),"wake Yes commits exactly one pending app");
             Check(recording.Live && voice.Active,"explicit ambient session stays on until Stop");
             voice.Stop();
-            Prefs.AutoOpen=true;
+            Prefs.Auto=true;
             await Hold("open notepad");
             await Until(()=>launches.Count==4 && !voice.Active,"open by name without a second prompt");
             Check(launches.Last()=="Notepad","explicit Auto open targets only the named app");
@@ -245,7 +245,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             await Until(()=>Label()=="Open Calculator?","Auto correction preview");
             Check(launches.Count==4,"Auto open still reviews corrections");
             ClickPrompt("Stop");
-            foreach(var query in new[]{"open git hub","open pull requests","open reddit codex","open the codex reddit"}) {
+            foreach(var query in new[]{"open git hub","open pull requests","open reddit codex","open the codex reddit","could you pull up my pull requests","please bring up calculator"}) {
                 int before=launches.Count;
                 await Hold(query);
                 await Until(()=>!voice.Active,"spoken site "+query);
@@ -257,10 +257,8 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             voice.Listen();
             await Until(()=>Label()=="Always listening","ambient start");
             await Say("open notepad");
-            await Until(()=>Label()=="Open Notepad?","ambient proposal");
-            Check(launches.Count==afterSites,"ambient speech still asks before opening");
-            await Say("no");
-            await Until(()=>Label()=="Always listening","ambient no");
+            await Until(()=>launches.Count==afterSites+1 && Label()=="Always listening","ambient Auto open");
+            Check(launches.Last()=="Notepad","Auto opens a clearly named app once in continuous mode");
             var bar=Application.Current.Windows.Cast<Window>().Single(w=>w.Title=="BATTO · Voice" && w.IsVisible);
             double width=bar.Width;
             await Say("make the pill bigger");
