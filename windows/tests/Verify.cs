@@ -520,20 +520,50 @@ class Verify {
         }
         Check(!failed, "recognized known commands");
         var commands = Speech.Commands(c);
+        var fan=Enumerable.Repeat((byte)2,640).ToArray();
+        var loud=Enumerable.Repeat((byte)16,640).ToArray();
+        var room=new SoundGate();
+        var roomStream=new LiveSpeech(commands,CancellationToken.None);
+        for(int i=0;i<12;i++)room.Feed(loud,()=>roomStream,roomStream);
+        for(int i=0;i<48;i++)room.Feed(fan,()=>roomStream,roomStream);
+        Check(room.Finished && !room.TooLong,"steady noise must end a spoken turn");
+        room.Clear(false);
+        for(int i=0;i<100;i++)room.Feed(fan,()=>{throw new Exception("fan retriggered");},null);
+        for(int i=0;i<12;i++)room.Feed(loud,()=>roomStream,roomStream);
+        Check(room.Speaking,"second command over fan");
+        for(int i=0;i<23;i++)room.Feed(new byte[640],()=>roomStream,roomStream);
+        Check(!room.Finished,"460 ms hesitation before a quiet suffix");
+        room.Feed(loud,()=>roomStream,roomStream);
+        Check(room.SilenceMs==0,"suffix cancels endpoint");
+        room.Reset();
+        for(int i=0;i<400;i++)room.Feed(i%2==0 ? loud : fan,()=>roomStream,roomStream);
+        Check(room.TooLong,"long varying input hits cutoff");
+        room.Clear(true);
+        for(int i=0;i<48;i++)room.Feed(fan,()=>{throw new Exception("timeout replay");},null);
+        for(int i=0;i<4;i++)room.Feed(loud,()=>roomStream,roomStream);
+        Check(room.Speaking,"fresh onset after timeout in a noisy room");
+        room.Reset();
+        for(int i=0;i<48;i++)room.Feed(fan,()=>roomStream,roomStream);
+        Check(room.NoiseOnly && !room.Finished,"stationary noise alone must never finalize");
+        room.Reset();
+        for(int i=0;i<2;i++)room.Feed(loud,()=>roomStream,roomStream);
+        for(int i=0;i<25;i++)room.Feed(new byte[640],()=>roomStream,roomStream);
+        Check(room.NoiseOnly && !room.Finished,"a 40 ms click cannot finalize");
+        roomStream.Finish().Wait();
         foreach (bool withdrawn in new[]{false,true}) {
             var gate = new SoundGate();
             var stream = new LiveSpeech(commands,CancellationToken.None);
             var tone = Enumerable.Repeat((byte)12,640).ToArray();
             var silence = new byte[640];
-            for(int i=0;i<2;i++) gate.Feed(tone,()=>stream,stream);
+            for(int i=0;i<6;i++) gate.Feed(tone,()=>stream,stream);
             stream.Hypothesis("scroll","",true);
             for(int i=0;i<11;i++) gate.Feed(silence,()=>stream,stream);
             Check(!gate.Finished,"keep brief hesitation inside one turn");
             if(withdrawn) stream.Hypothesis("scroll down in","",true);
             gate.Feed(silence,()=>stream,stream);
             Check(gate.Finished!=withdrawn,"240 ms requires a current short command hypothesis");
-            while(!gate.Finished && gate.SilenceMs<420) gate.Feed(silence,()=>stream,stream);
-            Check(gate.Finished && gate.SilenceMs==(withdrawn?420:240),"short and normal speech boundaries");
+            while(!gate.Finished && gate.SilenceMs<500) gate.Feed(silence,()=>stream,stream);
+            Check(gate.Finished && gate.SilenceMs==(withdrawn?500:240),"short and normal speech boundaries");
             stream.Abort();
             Check(stream.Completed.Wait(3000) && stream.Completed.Result==null,"hypothesis cannot act");
         }
@@ -585,7 +615,59 @@ class Verify {
         Check(ListenSample("hey batto focus search","hey batto",c)=="focus search","default wake");
         Console.WriteLine("{0} assertions passed including synthesized speech", total);
     }
+    // Fast, unpaced PCM replay. Count completed boundaries independently of recognition.
+    static int ReplayNoise() {
+        var commands=Speech.Commands(Catalog.BrowserFixture());
+        int pairs=0, exact=0, clear=0;
+        foreach(string phrase in new[]{"open a new tab in firefox","scroll down","go back a tab","open the launcher"}) {
+            var pcm=Spoken(phrase);
+            int length=pcm.Length;
+            while(length>0 && Math.Abs((int)BitConverter.ToInt16(pcm,length-2))<20)length-=2;
+            foreach(int rms in new[]{0,80,120,180,240,360,540,720}) {
+                var gate=new SoundGate();
+                var block=new byte[640];
+                var tone=Enumerable.Range(0,320).Select(i=>(int)Math.Round(Math.Sqrt(2)*rms*Math.Sin(Math.PI*i/40))).ToArray();
+                int ends=0, matches=0, confident=0;
+                var hum=new RoomTone();
+                LiveSpeech live=null;
+                for(int i=0;i<30;i++)gate.Feed(block,()=>null,null);
+                for(int pass=0;pass<2;pass++) {
+                    if(pass==1) { Speech.Warm(commands,""); Thread.Sleep(400); }
+                    var decode= new Stopwatch();
+                    for(int offset=0;offset<length+450*640;offset+=640) {
+                        for(int j=0;j<640;j+=2) {
+                            int v=tone[j/2]+(offset+j<length ? BitConverter.ToInt16(pcm,offset+j) : 0);
+                            v=Math.Max(-32768,Math.Min(32767,v));
+                            block[j]=(byte)v;block[j+1]=(byte)(v>>8);
+                        }
+                        hum.Filter(block);
+                        gate.Feed(block,()=>{decode.Restart();return live=new LiveSpeech(commands,CancellationToken.None);},live);
+                        if(gate.NoiseOnly || gate.TooLong) {
+                            live.Abort();live.Completed.Wait();live=null;gate.Clear(gate.TooLong);continue;
+                        }
+                        if(!gate.Finished)continue;
+                        var result=live.Finish().Result;
+                        Console.WriteLine("Replay {0} {1} ms",pass==0?"cold":"prepared",decode.ElapsedMilliseconds);
+                        ends++;
+                        if(result!=null && Catalog.Clean(result.Text)==phrase) {
+                            matches++;
+                            if(result.Clear)confident++;
+                        } else Console.WriteLine("Mismatch "+phrase+" "+rms+" -> "+(result==null?"none":result.Text));
+                        live=null;gate.Clear(false);
+                    }
+                }
+                if(live!=null) { live.Abort();live.Completed.Wait(); }
+                if(ends==2)pairs++;
+                if(matches==2 && ends==2)exact++;
+                if(confident==2 && ends==2)clear++;
+                Console.WriteLine("{0} RMS {1} ends={2} matched={3} clear={4}",phrase,rms,ends,matches,confident);
+            }
+        }
+        Console.WriteLine("Pairs out of 32: two ends {0}, exact {1}, clear {2}",pairs,exact,clear);
+        return pairs==32 && exact==32 && clear==32 ? 0 : 1;
+    }
     [STAThread] static int Main(string[] args) {
+        if(args.SequenceEqual(new[]{"vad"}))return ReplayNoise();
         if(args.SequenceEqual(new[]{"samples"})) {
             string samples=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"generated");
             Directory.CreateDirectory(samples);
@@ -627,7 +709,7 @@ class Verify {
                     if(phrase=="scroll down" || phrase=="scroll up" || phrase=="focus two" || phrase=="show numbers")
                         Check(Listening.Match(final,"")==phrase,"clear short command after silence: "+phrase);
                     if(phrase.StartsWith("open ") || phrase.Contains("no scroll"))
-                        Check(gate.SilenceMs==420,"full window for longer requests");
+                        Check(gate.SilenceMs==500,"full window for longer requests");
                 }
             }
             return 0;

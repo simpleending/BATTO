@@ -20,6 +20,7 @@ namespace Batto {
         int limit;
         BindingKey trigger;
         bool dictation;
+        long decodedMs;
         internal bool Active { get { return turn != null || handsFree; } }
 
         readonly Window panel;
@@ -51,6 +52,7 @@ namespace Batto {
             if(!keepDirection) ClearHints();
             ClearMark();
             bool listening=handsFree;
+            if(listening)Speech.ReleaseWarm();
             handsFree = armed = afterWake = false;
             wakeBinding = null;
             gate.Clear(false);
@@ -190,6 +192,7 @@ namespace Batto {
             speech = null;
             var result = await completion;
             if (current != turn) return;
+            decodedMs=completionClock.ElapsedMilliseconds;
             if (offered!=null) {
                 if (pending==offered) ApprovalResult(offered,result);
                 return;

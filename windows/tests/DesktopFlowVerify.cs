@@ -73,15 +73,21 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         byte[] pcm;
         int offset;
         internal bool Done,Live;
+        internal bool Stalled,Hum;
         internal Synthetic(Action<byte[],int> sink) { write=sink; }
         internal void Feed(byte[] audio) { pcm=audio; offset=0; Done=false; timer.Restart(); }
         public bool Start() { Live=true; return true; }
         public bool Pump(bool closing=false) {
-            if (!Live) return false;
+            if (!Live || Stalled) return false;
             if (pcm==null) return true;
             while(!Done && offset/640*20<=timer.ElapsedMilliseconds) {
                 Array.Clear(frame,0,frame.Length);
                 if(offset<pcm.Length) Buffer.BlockCopy(pcm,offset,frame,0,Math.Min(frame.Length,pcm.Length-offset));
+                if(Hum)for(int i=0;i<frame.Length;i+=2) {
+                    int x=BitConverter.ToInt16(frame,i)+(int)Math.Round(360*Math.Sqrt(2)*Math.Sin(Math.PI*i/80));
+                    x=Math.Max(-32768,Math.Min(32767,x));
+                    frame[i]=(byte)x; frame[i+1]=(byte)(x>>8);
+                }
                 write(frame,frame.Length);
                 offset+=frame.Length;
                 Done=offset>=pcm.Length+23040;
@@ -422,9 +428,26 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             Prefs.Mode=ListenMode.Always;
             voice.Listen();
             await Until(()=>Label()=="Always listening","ambient start");
+            var disconnected=recording;
+            disconnected.Feed(Verify.Spoken("open calculator"));
+            await Until(()=>voice.Busy,"capture before disconnect");
+            disconnected.Stalled=true;
+            await Until(()=>recording!=disconnected,"restart interrupted capture");
+            Check(!disconnected.Live && recording.Live && !voice.Busy && launches.Count==afterSites,"stalled input replaced without a stale turn");
+            recording.Stalled=true;
+            await Until(()=>!voice.Active,"stop on repeated capture failure");
+            Check(!recording.Live,"bounded recovery releases microphone");
+            voice.Listen();
+            await Until(()=>Label()=="Always listening","explicit restart after stall");
+            recording.Hum=true;
             await Say("open notepad");
             await Until(()=>launches.Count==afterSites+1 && Label()=="Always listening","ambient Auto open");
             Check(launches.Last()=="Notepad","Auto opens a clearly named app once in continuous mode");
+            await Say("open calculator");
+            await Until(()=>launches.Count==afterSites+2 && Label()=="Always listening","second ambient command with hum");
+            Check(launches.Last()=="Calculator","two commands over hum after a mid-turn stall");
+            recording.Hum=false;
+            afterSites++;
             var editor=Prefs.Catalog.Exact("open antigravity");
             if(editor!=null) {
                 var start=Launcher.Destination(Prefs.Catalog,editor,"");

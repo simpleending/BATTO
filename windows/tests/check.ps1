@@ -1,5 +1,5 @@
 param([switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [switch]$PrivateGuide,[switch]$Samples,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
+    [switch]$PrivateGuide,[switch]$Samples,[switch]$Vad,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
 $fx=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -95,7 +95,7 @@ if ($Speed -or $BuildSpeed) {
 }
 & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Verify "/out:$exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs"
 if ($LASTEXITCODE) { throw "Build returned $LASTEXITCODE" }
-if ($Samples) { & $exe samples } elseif ($Speech) { & $exe speech } else { & $exe }
+if ($Samples) { & $exe samples } elseif ($Vad) { & $exe vad } elseif ($Speech) { & $exe speech } else { & $exe }
 if ($LASTEXITCODE) { throw "Tests returned $LASTEXITCODE" }
 if ($Browser) {
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Fixture "/out:$out\Batto.Fixture.exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Fixture.cs"

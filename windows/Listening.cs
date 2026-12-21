@@ -59,14 +59,67 @@ namespace Batto {
         }
     }
 
+    // Remove a stationary hum only after two near-pure, phase-consistent frames.
+    // Keep oscillator parameters, never a recording of the room.
+    sealed class RoomTone {
+        double omega, phase, amplitude;
+        int stable, predicted;
+        internal void Clear() { stable=predicted=0; }
+
+        internal void Filter(byte[] block) {
+            const int n=320, lag=8;
+            double power=0, cross=0;
+            for(int i=lag;i<n-lag;i++) {
+                double x=BitConverter.ToInt16(block,2*i);
+                power+=x*x;
+                cross+=x*(BitConverter.ToInt16(block,2*(i-lag))+BitConverter.ToInt16(block,2*(i+lag)));
+            }
+            if(power<32*32*(n-2*lag)) { Clear();return; }
+            // For a sinusoid x[i-k]+x[i+k] = 2 cos(k*w) x[i].
+            double w=Math.Acos(cross/(2*power))/lag;
+            bool pure=false;
+            if(w>=.015 && w<=.35) {
+                double cc=0,ss=0,sc=0,xc=0,xs=0,total=0;
+                for(int i=0;i<n;i++) {
+                    double x=BitConverter.ToInt16(block,2*i), c=Math.Cos(w*i), s=Math.Sin(w*i);
+                    cc+=c*c; ss+=s*s; sc+=s*c; xc+=x*c; xs+=x*s; total+=x*x;
+                }
+                double det=cc*ss-sc*sc, a=(xc*ss-xs*sc)/det, b=(xs*cc-xc*sc)/det;
+                if(total-a*xc-b*xs<total*.0004) {
+                    double angle=Math.Atan2(-b,a), amp=Math.Sqrt(a*a+b*b);
+                    double error=Math.IEEERemainder(angle-phase,2*Math.PI);
+                    bool same=stable>0 && Math.Abs(error)<.12 && Math.Abs(amp-amplitude)<amp*.05 && Math.Abs(w-omega)<.0005;
+                    stable=same ? 2 : 1;
+                    omega=same ? omega+error/n : w;
+                    amplitude=amp; phase=angle; predicted=0; pure=true;
+                }
+            }
+            if(stable==0)return;
+            if(!pure && (stable<2 || ++predicted>100 || power<amplitude*amplitude*n*.2)) { Clear();return; }
+            if(stable>=2) {
+                for(int i=0;i<n;i++) {
+                    int v=BitConverter.ToInt16(block,2*i)-(int)Math.Round(amplitude*Math.Cos(phase+i*omega));
+                    v=Math.Max(-32768,Math.Min(32767,v));
+                    block[2*i]=(byte)v; block[2*i+1]=(byte)(v>>8);
+                }
+            }
+            phase=Math.IEEERemainder(phase+n*omega,2*Math.PI);
+        }
+    }
+
     // 16 kHz mono, 20 ms blocks. At rest only a 160 ms circular prefix stays in RAM.
     // A long or interrupted utterance must reach silence before a new one can start.
     sealed class SoundGate {
-        const int Block = 640, Prefix = 8, Quiet = 21, ShortQuiet = 12, Maximum = 400;
+        const int Block = 640, Prefix = 8, Quiet = 25, ShortQuiet = 12, Maximum = 400;
         internal const int FullSilenceMs = Quiet * 20;
         readonly byte[] ring = new byte[Block * Prefix];
         int index, count, frames, quiet, voiced;
-        double floor = 35;
+        double floor = 35, peak, low, high;
+        int steady, loudBlocks;
+        bool hiss;
+        internal bool NoiseOnly { get; private set; }
+        internal void Reset() { Clear(false); floor=35; }
+        internal void UseRoom(SoundGate source) { floor=source.floor; }
         bool muted;
         internal bool Speaking { get { return frames != 0; } }
         bool shortCommand;
@@ -82,27 +135,58 @@ namespace Batto {
         // A hypothesis can shorten silence only. Only a completed utterance can authorize anything.
         internal bool Finished { get { return Speaking && quiet >= (shortCommand ? ShortQuiet : Quiet); } }
         internal int SilenceMs { get { return quiet*20; } }
+        internal int EndpointMs { get { return steady>=38 ? steady*20 : SilenceMs; } }
         internal bool TooLong { get { return frames >= Maximum; } }
         internal void Clear(bool waitForSilence) {
             Array.Clear(ring, 0, ring.Length);
             index = count = frames = quiet = voiced = 0;
+            steady=loudBlocks=0;
+            peak=0;
+            NoiseOnly=false;
             shortCommand = false;
             muted = waitForSilence;
         }
 
         internal void Feed(byte[] data, Func<LiveSpeech> begin, LiveSpeech stream) {
             if (data.Length != Block) throw new ArgumentException();
-            if (Finished || TooLong) return;
+            if (Finished || TooLong || NoiseOnly) return;
             double power = 0;
+            int crossings=0;
             for (int i = 0; i < Block; i += 2) {
                 double x = BitConverter.ToInt16(data, i);
                 power += x * x;
+                if(i>0 && ((data[i+1]^data[i-1])&128)!=0)crossings++;
             }
             double level = Math.Sqrt(power / (Block / 2));
             bool loud = level > Math.Max(115, floor * 3);
             quiet = loud ? 0 : Math.Min(Quiet, quiet + 1);
             shortCommand = !loud && stream!=null && stream.ShortCommand && frames<97;
-            if (!loud && !Speaking) floor = floor * .96 + Math.Min(300, level) * .04;
+            if (!loud && !Speaking) floor = floor * .96 + level * .04;
+            // Track a continuous, narrow range. A changing syllable resets the run.
+            if(!loud) {
+                steady=0;
+                if(Speaking && quiet>=ShortQuiet && loudBlocks<=2)NoiseOnly=true;
+            }
+            else {
+                // Broadband hiss can vary in amplitude. Allow a wider range only
+                // while every block crosses zero at a noise-like rate.
+                bool broadband=crossings>=115 && crossings<=205;
+                double range=hiss && broadband ? 2.6 : 1.5;
+                if(steady==0 || level>low*range || level*range<high) {
+                    steady=0; low=high=level; hiss=broadband;
+                }
+                hiss &= broadband;
+                low=Math.Min(low,level); high=Math.Max(high,level);
+                peak=Math.Max(peak,level);
+                steady++; loudBlocks++;
+                if(steady>=38 && (muted || high*3.2<=peak || steady==loudBlocks)) {
+                    floor=high;
+                    if(muted) { Clear(false); return; }
+                    if(steady==loudBlocks) { NoiseOnly=true; return; }
+                    quiet=Quiet;
+                    shortCommand=false;
+                }
+            }
             if (muted) {
                 if (quiet >= Quiet) Clear(false);
                 return;
@@ -112,6 +196,7 @@ namespace Batto {
                 index = (index + 1) % Prefix;
                 count = Math.Min(count + 1, Prefix);
                 voiced = loud ? voiced + 1 : 0;
+                if(!loud) { peak=0; loudBlocks=0; }
                 if (voiced < 2) return;
                 stream = begin();
                 if (stream == null) { Clear(true); return; }

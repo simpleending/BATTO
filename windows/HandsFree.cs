@@ -8,6 +8,7 @@ namespace Batto {
     sealed partial class Voice {
         readonly SoundGate gate = new SoundGate();
         bool handsFree, armed, afterWake, badBlock;
+        readonly System.Diagnostics.Stopwatch recovered = new System.Diagnostics.Stopwatch();
         internal bool ListeningNow { get { return handsFree; } }
         internal bool Busy { get { return turn!=null; } }
         internal Action ListeningChanged;
@@ -32,26 +33,53 @@ namespace Batto {
             wakeCommands = Listening.Grammar(localCommands, Wake);
             launcherCommands=Speech.Commands(app.Prefs.Catalog,false,true);
             launcherWake=Listening.Grammar(launcherCommands,Wake);
-            badBlock = false;
+            recovered.Reset();
             handsFree = true;
             Ready("");
             if (!hud.Visible) { Stop(); return; }
+            if(!StartAmbientInput())return;
+            tick.Start();
+            if(ListeningChanged!=null) ListeningChanged();
+        }
+
+        bool StartAmbientInput() {
+            badBlock=false;
+            gate.Reset();
+            interruption.Reset();
+            var hum=new RoomTone();
             mic = app.Recorder((block, size) => {
                 if (size != 640) { badBlock = true; return; }
+                hum.Filter(block);
                 if(interruptible && turn!=null && pending==null) {
                     // New speech interrupts uncommitted work without queuing a second action.
+                    interruption.UseRoom(gate);
                     interruption.Feed(block,()=>{turn.Interrupt();return null;},null);
                     return;
                 }
                 if (!checkingApproval && (turn==null || gate.Speaking || armed || pending!=null))
                     gate.Feed(block, BeginSegment, speech == null ? null : speech.Audio);
             });
-            if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
-            tick.Start();
-            if(ListeningChanged!=null) ListeningChanged();
+            if(mic.Start())return true;
+            Stop("Check microphone access in Windows.");
+            return false;
+        }
+
+        void RecoverAmbientInput() {
+            if(!handsFree || !hud.Visible || !app.SessionEvents || !app.Prefs.Voice ||
+                app.Prefs.Mode==ListenMode.Hold || (recovered.IsRunning && recovered.ElapsedMilliseconds<10000)) {
+                Stop("Microphone interrupted. Start listening again.");return;
+            }
+            recovered.Restart();
+            End("Reconnecting microphone…");
+            var prior=mic;
+            mic=null;
+            try { prior.Dispose(); }
+            catch(System.IO.IOException) { Stop(); Application.Current.Shutdown(1);return; }
+            if(StartAmbientInput())Ready("Microphone reconnected. Repeat your command.");
         }
 
         void Ready(string note) {
+            Speech.Warm(wakeCommands,Wake);
             hud.Show(Wake == "" ? "Always listening" : "Say “" + Wake + "”",
                 "Mic on   ·   " + (note == "" ? (app.Prefs.Auto ? "Auto on" : "Ask before acting") : note),notice:note!="");
             elapsed.Restart();
@@ -83,7 +111,7 @@ namespace Batto {
 
         void PumpHandsFree() {
             if (!hud.Visible || mic == null) { Stop(); return; }
-            if (!mic.Pump() || badBlock) { Stop("Audio interrupted. Start listening again."); return; }
+            if (!mic.Pump() || badBlock) { RecoverAmbientInput(); return; }
             if (turn == null) {
                 if (elapsed.ElapsedMilliseconds > limit) Ready("");
                 return;
@@ -91,14 +119,14 @@ namespace Batto {
             if (!turn.Valid || elapsed.ElapsedMilliseconds > limit) { End(""); return; }
             if (speech == null) return;
             if (speech.Binding.IsCompleted && !speech.Binding.Result) { End("Can’t verify this window. Try another."); return; }
+            if (gate.NoiseOnly || gate.TooLong) { End(""); return; }
             if (speech.Audio.Failed) { Stop("Speech unavailable. Try again."); return; }
-            if (gate.TooLong) { End(""); return; }
             if (gate.Finished) FinishSegment();
         }
 
         async void FinishSegment() {
             var current = turn;
-            endpoint=gate.SilenceMs;
+            endpoint=gate.EndpointMs;
             completionClock.Restart();
             if (approvalCapture) {
                 gate.Clear(false);
@@ -138,7 +166,10 @@ namespace Batto {
         void End(string message, bool keepDirection = false) {
             interruptible=false;interruption.Clear(false);
             if(completionClock.IsRunning) {
-                timing=(endpoint==0 ? "Release" : "Quiet "+endpoint+" ms")+" → result "+completionClock.ElapsedMilliseconds+" ms";
+                var capture=mic as HoldRecorder;
+                long total=completionClock.ElapsedMilliseconds;
+                timing=(capture!=null ? "First frame "+capture.FirstFrameMs+" · " : "")+
+                    (endpoint==0 ? "Release" : "End "+endpoint)+" · Decode/bind "+decodedMs+" · Route "+Math.Max(0,total-decodedMs)+" ms";
                 completionClock.Stop();
             }
             if (!handsFree) { Stop(message, keepDirection); return; }
@@ -149,7 +180,7 @@ namespace Batto {
             armed = false;
             wakeBinding = null;
             ClearApproval();
-            gate.Clear(gate.Speaking);
+            gate.Clear(gate.Speaking && !gate.NoiseOnly);
             Ready(message);
         }
     }

@@ -37,6 +37,8 @@ namespace Batto {
         static readonly int countOffset = Marshal.OffsetOf(typeof(Header), "recorded").ToInt32();
         readonly byte[] block = new byte[chunk];
         readonly Action<byte[], int> consume;
+        readonly System.Diagnostics.Stopwatch lastFrame = new System.Diagnostics.Stopwatch();
+        internal long FirstFrameMs {get;private set;}
         IntPtr device, headers, buffer;
         int prepared, next;
         internal HoldRecorder(Action<byte[], int> receive) { consume = receive; }
@@ -44,6 +46,7 @@ namespace Batto {
         bool Ready(int slot) { return (Marshal.ReadInt32(At(slot), flagOffset) & 1) != 0; }
 
         public bool Start() {
+            lastFrame.Restart();
             var format = new Format { tag = 1, channels = 1, rate = 16000, bytes = 32000, align = 2, bits = 16 };
             if (device != IntPtr.Zero || waveInOpen(out device, uint.MaxValue, ref format, IntPtr.Zero, IntPtr.Zero, 0) != 0)
                 return false;
@@ -56,7 +59,8 @@ namespace Batto {
                 prepared++;
                 if (waveInAddBuffer(device, h, size) != 0) return false;
             }
-            return waveInStart(device) == 0;
+            if(waveInStart(device)!=0)return false;
+            return true;
         }
 
         public bool Pump(bool closing = false) {
@@ -68,6 +72,8 @@ namespace Batto {
                 if (part.recorded > chunk || (!closing && part.recorded != chunk) || (part.recorded & 1) != 0)
                     return false;
                 if (part.recorded > 0) {
+                    if(FirstFrameMs==0)FirstFrameMs=lastFrame.ElapsedMilliseconds;
+                    lastFrame.Restart();
                     Marshal.Copy(part.data, block, 0, (int)part.recorded);
                     consume(block, (int)part.recorded);
                 }
@@ -77,7 +83,8 @@ namespace Batto {
                 }
                 next = (next + 1) % slots;
             }
-            return true;
+            // Zero-filled PCM is a healthy quiet microphone. Missing buffers are not.
+            return closing || lastFrame.ElapsedMilliseconds < 1500;
         }
 
         public bool Finish(bool keep) {
@@ -199,56 +206,100 @@ namespace Batto {
             add(domain);
         }
 
-        internal static Transcript DecodeStream(Stream stream, string[] commands, CancellationToken cancel, int timeout, string wake="") {
-            if (!Monitor.TryEnter(gate)) return null;
+        // Build only one unused recognizer. No input, event handlers or prior transcript.
+        static System.Threading.Tasks.Task<SpeechRecognitionEngine> prepared;
+        static string[] preparedFor;
+        static readonly object preparation = new object();
+
+        internal static void Warm(string[] commands,string wake) {
+            lock(preparation) {
+                if(prepared!=null)return;
+                preparedFor=commands;
+                prepared=System.Threading.Tasks.Task.Run(()=>CreateEngine(commands,wake));
+            }
+        }
+
+        internal static void ReleaseWarm() {
+            lock(preparation) {
+                if(prepared!=null)prepared.ContinueWith(t=>{if(t.Result!=null)t.Result.Dispose();});
+                prepared=null; preparedFor=null;
+            }
+        }
+
+        static SpeechRecognitionEngine TakeEngine(string[] commands,string wake) {
+            System.Threading.Tasks.Task<SpeechRecognitionEngine> next=null;
+            lock(preparation) {
+                if(commands==preparedFor) {
+                    next=prepared;
+                    prepared=null; preparedFor=null;
+                }
+            }
+            return next==null ? CreateEngine(commands,wake) : next.Result;
+        }
+
+        static SpeechRecognitionEngine CreateEngine(string[] commands,string wake) {
+            SpeechRecognitionEngine engine=null;
             try {
                 var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(
                     r => r.Id.Equals("MS-1033-80-DESK", StringComparison.OrdinalIgnoreCase));
-                if (info == null || cancel.IsCancellationRequested) return null;
+                if(info==null)return null;
+                engine=new SpeechRecognitionEngine(info);
+                engine.LoadGrammar(new DictationGrammar());
+                if (commands.Length > 0) {
+                    var grammar = new GrammarBuilder { Culture = info.Culture };
+                    // Compose polite wording around requests, never around approval words.
+                    bool requests=commands.Contains("scroll down");
+                    if(requests) grammar.Append(new Choices(Catalog.Courtesy),0,1);
+                    grammar.Append(new Choices(commands));
+                    if(requests) grammar.Append("please",0,1);
+                    engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
+                    if(requests || wake!="") {
+                        LoadWebGrammar(engine,info.Culture,wake);
+                        var slot=new GrammarBuilder{Culture=info.Culture};
+                        if(wake!="")slot.Append(wake);
+                        slot.Append(new Choices("where is","show the","focus the","find the","switch to","switch over to","find on page",
+                            "the one under","actually the one","open the first","open the second","draft a reply saying",
+                            "use snippet","make that","search using","spell it","scroll down in","scroll up in"));
+                        slot.AppendDictation();
+                        engine.LoadGrammar(new Grammar(slot){Name="guided"});
+                    }
+                    if (requests) {
+                        // Give corrections a complete parse beside free-form domain dictation.
+                        // This grammar only proposes a new name and can never produce a clear action.
+                        var names=commands.Where(x=>x.StartsWith("open ",StringComparison.Ordinal))
+                            .Select(x=>x.Substring(5)).ToArray();
+                        var correction=new GrammarBuilder { Culture=info.Culture };
+                        correction.Append(new Choices("open","launch","start"));
+                        correction.Append(new Choices(names));
+                        correction.Append(new Choices("actually","i mean"));
+                        correction.Append(new Choices(names));
+                        engine.LoadGrammar(new Grammar(correction) { Name="correction" });
+                    }
+                    if (commands.Contains("write on screen")) {
+                        var note = new GrammarBuilder { Culture = info.Culture };
+                        note.Append("write on screen");
+                        note.AppendDictation();
+                        engine.LoadGrammar(new Grammar(note) { Name = "note" });
+                    }
+                }
+                return engine;
+            } catch(Exception) {
+                if(engine!=null)engine.Dispose();
+                return null;
+            }
+        }
+
+        internal static Transcript DecodeStream(Stream stream, string[] commands, CancellationToken cancel, int timeout, string wake="") {
+            if (!Monitor.TryEnter(gate)) return null;
+            try {
+                if(cancel.IsCancellationRequested)return null;
                 using (var done = new ManualResetEvent(false))
-                using (var engine = new SpeechRecognitionEngine(info)) {
+                using (var engine = TakeEngine(commands,wake)) {
+                    if(engine==null || cancel.IsCancellationRequested)return null;
                     engine.SetInputToAudioStream(stream, Pcm);
                     var live=stream as LiveSpeech;
                     if(live!=null) {
                         engine.SpeechHypothesized+=(s,e)=>live.Hypothesis(e.Result.Text,wake,commands.Length>0);
-                    }
-                    engine.LoadGrammar(new DictationGrammar());
-                    if (commands.Length > 0) {
-                        var grammar = new GrammarBuilder { Culture = info.Culture };
-                        // Compose polite wording around requests, never around approval words.
-                        bool requests=commands.Contains("scroll down");
-                        if(requests) grammar.Append(new Choices(Catalog.Courtesy),0,1);
-                        grammar.Append(new Choices(commands));
-                        if(requests) grammar.Append("please",0,1);
-                        engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
-                        if(requests || wake!="") {
-                            LoadWebGrammar(engine,info.Culture,wake);
-                            var slot=new GrammarBuilder{Culture=info.Culture};
-                            if(wake!="")slot.Append(wake);
-                            slot.Append(new Choices("where is","show the","focus the","find the","switch to","switch over to","find on page",
-                                "the one under","actually the one","open the first","open the second","draft a reply saying",
-                                "use snippet","make that","search using","spell it","scroll down in","scroll up in"));
-                            slot.AppendDictation();
-                            engine.LoadGrammar(new Grammar(slot){Name="guided"});
-                        }
-                        if (requests) {
-                            // Give corrections a complete parse beside free-form domain dictation.
-                            // This grammar only proposes a new name and can never produce a clear action.
-                            var names=commands.Where(x=>x.StartsWith("open ",StringComparison.Ordinal))
-                                .Select(x=>x.Substring(5)).ToArray();
-                            var correction=new GrammarBuilder { Culture=info.Culture };
-                            correction.Append(new Choices("open","launch","start"));
-                            correction.Append(new Choices(names));
-                            correction.Append(new Choices("actually","i mean"));
-                            correction.Append(new Choices(names));
-                            engine.LoadGrammar(new Grammar(correction) { Name="correction" });
-                        }
-                        if (commands.Contains("write on screen")) {
-                            var note = new GrammarBuilder { Culture = info.Culture };
-                            note.Append("write on screen");
-                            note.AppendDictation();
-                            engine.LoadGrammar(new Grammar(note) { Name = "note" });
-                        }
                     }
                     var parts = new List<string>();
                     int rejected=0;
