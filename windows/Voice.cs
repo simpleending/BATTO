@@ -32,6 +32,7 @@ namespace Batto {
             app = parent;
             RefreshTheme();
             hud.Cancel = () => Stop();
+            hud.OpenPanel = () => app.ShowResults("",true,false);
             tick.Tick += (s, e) => Tick();
         }
 
@@ -116,7 +117,9 @@ namespace Batto {
 
         internal async void Start(int heldKey, bool draft, string keyboardAction = null) {
             var address=keyboardAction==null ? null : Catalog.Address(keyboardAction);
-            bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null);
+            var action=keyboardAction==null || keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
+            bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null ||
+                (action!=null && action.Kind==Kind.NewTab));
             if (keepListening && Busy) return;
             if (handsFree && !keepListening) Stop("",true);
             if (pending!=null) {
@@ -150,11 +153,10 @@ namespace Batto {
                 bool bound = saved != null || await Task.Run(() => current.Pin());
                 if (current != turn) return;
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
-                var action=keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
                 if(TryGuide(current,keyboardAction,true,true))return;
                 if(address!=null) OfferApproval(current,address);
                 else if(action==null) await Suggest(current,keyboardAction);
-                else Execute(current,action.Kind==Kind.Scroll ? ScrollSize(action,Catalog.Clean(keyboardAction),current.AppName) : action);
+                else Execute(current,action.Kind==Kind.Scroll ? ScrollSize(action,Catalog.Clean(keyboardAction),current.AppName) : action,action.Kind==Kind.NewTab);
                 return;
             }
             hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
@@ -217,6 +219,10 @@ namespace Batto {
                     if(!words.StartsWith(Wake+" ",StringComparison.Ordinal))words="";
                     else words=words.Substring(Wake.Length+1);
                 }
+                if(!result.Clear && result.Website && words!="") {
+                    var candidate=app.Prefs.Catalog.Exact(words);
+                    if(candidate!=null && candidate.Launchable) { OfferApproval(current,candidate); return; }
+                }
                 if(Catalog.WebRequest(words) && !words.StartsWith("write on screen ",StringComparison.Ordinal)) {
                     var known=app.Prefs.Catalog.Exact(words);
                     if(known==null) {
@@ -225,7 +231,6 @@ namespace Batto {
                         else End("Try “open the Python subreddit” or paste the address.");
                         return;
                     }
-                    if(!result.Clear && result.Website && known.Launchable) { OfferApproval(current,known); return; }
                 }
             }
             if (handsFree) {
@@ -321,6 +326,11 @@ namespace Batto {
             }
             Phase(3000);
             hud.Show("Checking " + item.Name + "…", handsFree ? "Microphone on" : "Microphone off");
+            if(item.Kind==Kind.NewTab && current.IsBrowser && (item.Path=="" || item.Path==current.AppName)) {
+                bool opened=await Task.Run(()=>current.OpenTab());
+                if(current==turn)End(opened ? "Opened a new tab." : "Couldn’t verify the tab bar.");
+                return;
+            }
             if (item.Kind==Kind.Control) {
                 bool focused=await Task.Run(()=>current.FocusControl(item));
                 if(current==turn) End(focused ? "Focused "+item.Hint+"." : "Control changed or unavailable.");
@@ -356,6 +366,7 @@ namespace Batto {
             if (item.MovesWindow) { End(moves.Apply(current.Window,item.Kind)); return; }
             if(lockedApp!="") {
                 var launcher=app as Launcher;
+                if(item.Kind==Kind.NewTab && item.Path!="" && item.Path!=lockedApp) { End("Restricted to "+lockedApp+".");return; }
                 var host=item.Kind==Kind.App ? item : Launcher.BrowserHost(app.Prefs.Catalog,launcher==null ? current.AppName : launcher.Preferred(current.AppName));
                 if(host==null || !String.Equals(System.IO.Path.GetFileNameWithoutExtension(host.Path),lockedApp,StringComparison.OrdinalIgnoreCase)) {
                     End("Restricted to "+lockedApp+".");return;

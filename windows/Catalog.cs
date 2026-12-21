@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Batto {
-    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose, Control, Launcher, Sites, Address, Practice, Profile }
+    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose, Control, Launcher, Sites, Address, Practice, Profile, NewTab }
 
     sealed class Item {
         internal readonly Kind Kind;
@@ -19,7 +19,7 @@ namespace Batto {
         internal bool DirectFocus;
         internal Guided Guide;
         internal Func<bool> Guard;
-        internal bool Launchable { get { return Kind == Kind.App || Kind == Kind.Website || Kind == Kind.Address; } }
+        internal bool Launchable { get { return Kind == Kind.App || Kind == Kind.Website || Kind == Kind.Address || Kind == Kind.NewTab; } }
         internal bool OpensPanel { get { return Kind==Kind.Launcher || Kind==Kind.Sites; } }
         internal bool MovesWindow { get { return Kind==Kind.Left || Kind==Kind.Right || Kind==Kind.Restore; } }
         public ImageSource Picture { get; private set; }
@@ -104,9 +104,12 @@ namespace Batto {
             App("Paint", Environment.SystemDirectory, "mspaint.exe", "\uE790");
             App("Character Map", Environment.SystemDirectory, "charmap.exe", "\uE8D2");
             App("Snipping Tool", Environment.SystemDirectory, "SnippingTool.exe", "\uE8C8");
+            var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if(!String.IsNullOrEmpty(local)) EditorApps(Path.Combine(local,"Programs"));
             foreach (var folder in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }) {
                 var root = Environment.GetFolderPath(folder);
                 if (String.IsNullOrEmpty(root)) continue;
+                EditorApps(root);
                 App("Chrome", root, @"Google\Chrome\Application\chrome.exe", "\uE774");
                 App("Edge", root, @"Microsoft\Edge\Application\msedge.exe", "\uE774");
                 App("Firefox", root, @"Mozilla Firefox\firefox.exe", "\uE774");
@@ -118,7 +121,6 @@ namespace Batto {
                 App("Word", root, @"Microsoft Office\root\Office16\WINWORD.EXE", "\uE8A5");
                 App("Excel", root, @"Microsoft Office\root\Office16\EXCEL.EXE", "\uE80A");
                 App("PowerPoint", root, @"Microsoft Office\root\Office16\POWERPNT.EXE", "\uE7F4");
-                App("Visual Studio Code", root, @"Microsoft VS Code\Code.exe", "\uE943");
                 var blender = Path.Combine(root, "Blender Foundation");
                 if (Directory.Exists(blender)) {
                     try {
@@ -152,6 +154,38 @@ namespace Batto {
             foreach(var item in Items.Where(i=>i.Kind==Kind.App && (i.Name=="Chrome" || i.Name=="Edge"))) {
                 string full=item.Name=="Chrome" ? "google chrome" : "microsoft edge";
                 foreach(var verb in new[]{"open","launch","start"}) Commands[verb+" "+full]=item;
+            }
+            foreach(var item in Items.Where(i=>i.Kind==Kind.App && i.Name.StartsWith("Antigravity",StringComparison.Ordinal))) {
+                string suffix=item.Name=="Antigravity" ? "" : " ide";
+                foreach(var verb in new[]{"open","launch","start"})
+                    foreach(var name in new[]{"anti gravity","google anti gravity","google antigravity"})
+                        Commands[verb+" "+name+suffix]=item;
+            }
+            AddTab("");
+            foreach(string browser in new[]{"Chrome","Edge"})
+                if(Items.Any(x=>x.Kind==Kind.App && x.Name==browser)) AddTab(browser);
+        }
+
+        void EditorApps(string root) {
+            App("Visual Studio Code",root,@"Microsoft VS Code\Code.exe","\uE943");
+            App("Antigravity",root,@"Antigravity\Antigravity.exe","\uE943");
+            App("Antigravity IDE",root,@"Antigravity IDE\Antigravity IDE.exe","\uE943");
+        }
+        void AddTab(string browser) {
+            string name=browser=="" ? "New tab" : "New "+browser+" tab";
+            var tab=new Item(Kind.NewTab,name,"Browser","\uE710",browser=="Edge" ? "msedge" : Clean(browser));
+            Items.Add(tab);
+            foreach(var prefix in new[]{"","open ","open a ","create a ","start a "}) {
+                Commands[prefix+Clean(name)]=tab;
+                if(browser!="") foreach(var preposition in new[]{" in "," on "})
+                    Commands[prefix+"new tab"+preposition+Clean(browser)]=tab;
+            }
+            if(browser!="") {
+                foreach(var prefix in new[]{"open a tab in ","a new tab in ","give me a new tab in ","can i get a new tab in "})
+                    Commands[prefix+Clean(browser)]=tab;
+                var full=browser=="Chrome" ? "google chrome" : "microsoft edge";
+                Commands["new tab in "+full]=Commands["open a new tab in "+full]=tab;
+                Commands["in "+Clean(browser)+" open a new tab"]=tab;
             }
         }
 

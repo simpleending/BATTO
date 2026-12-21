@@ -135,6 +135,22 @@ sealed partial class Private : IVoiceHost {
             await Task.Delay(400);
             if(initial!=await Task.Run(()=>Proof()))throw new Exception("Address crossed tabs");
             Console.WriteLine("PASS pending URL dropped on tab change, stale yes inert");
+            if(browser!="chromium") {
+                await Say(browser=="chrome" ? "new tab in chrome" : "open a new tab in edge");
+                await Task.Delay(600);
+                await Task.Run(()=>{
+                    var u=Batto.Page.Client;
+                    var tabs=u.ElementFromHandle(Hwnd).FindAll(NativeUI.TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30003,50019));
+                    int old=0,selected=0;
+                    for(int i=0;i<tabs.Length;i++) {
+                        var tab=tabs.GetElement(i);
+                        if(tab.CurrentName.StartsWith("BATTO isolated navigation"))old++;
+                        else if(((NativeUI.IUIAutomationSelectionItemPattern)tab.GetCurrentPattern(10010)).CurrentIsSelected!=0)selected++;
+                    }
+                    if(tabs.Length!=3 || old!=2 || selected!=1)throw new Exception("New tab count "+tabs.Length+" existing "+old+" newly selected "+selected);
+                });
+                Console.WriteLine("PASS Always + Auto opened one new tab and preserved both original fixture tabs");
+            }
         } finally {voice.Stop();}
     }
     async Task VoiceTest() {

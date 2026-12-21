@@ -2,6 +2,14 @@
 
 Extract the entire [release ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip). Keep the **Intent** and **Needle** folders beside **Batto.Windows.exe**. Both models are included and enabled by default. BATTO checks Potion with a fixed example after the launcher appears. You can start typing immediately. The microphone stays off.
 
+## The voice bar
+
+Drag the bar or the floating icon to move it. Click the crest to shrink the bar, then click the icon to expand it. Double-click the bar to bring up the launcher. Confirmations and notices expand automatically. Minimize hides the panel in the tray and keeps an active session running. Right-click the small icon, press **Esc**, or choose **Stop** in the tray to end listening. After restarting BATTO, **Alt + L** resumes the saved hands-free mode.
+
+With Auto enabled, try **“open a new tab in Chrome”**, **“new tab in Chrome”**, or **“open a new tab in Edge”**. In the named browser BATTO checks the original window and tab and invokes the browser’s own accessible New tab button. An unavailable or ambiguous tab strip stops the request. From a different application BATTO asks the installed browser to open `about:blank`. It never types a shortcut into another window. The browser decides which window receives that page.
+
+Say **“open Antigravity”** or **“open Visual Studio Code”** for installations in the standard user or system program folders. Open the launcher to check which apps BATTO found. Windows Speech can miss short phrases. If “new tab” is missed, try the full request with the browser name.
+
 ## First run
 
 On x64 Windows, open the standalone **Batto.Windows.exe** or build with `cargo run --locked --offline -- app` at the project root. The Rust build uses the installed .NET Framework 4.8 x64 C# compiler, WPF, System.Speech and Windows UI Automation. Building requires the Windows SDK x64 resource compiler and x64 TlbImp from the .NET Framework 4.8 SDK. The compiler embeds the native UI Automation interfaces, so the standalone app does not need the SDK or a sidecar DLL. It downloads nothing. Running the Rust program with no arguments on Windows also starts the launcher. Keep that wrapper with its original build tree. The standalone Windows executable contains its own resources.
@@ -79,6 +87,8 @@ Under Voice, scroll down to **Appearance** and choose **System**, **Light** or *
 Try “get me the weekly report” on a page with a **Weekly reports** button. You can also open the launcher over that window, type the request and press Enter when there are no results. An inferred match needs approval. Auto can focus an explicitly named unique control. To activate a focused button, press it yourself.
 
 Choose **Settings → Voice → Models** to check [local models](models.md) or turn either one off. **Test models** runs the selected helpers against fixed examples without a microphone or an active window lookup. Choose **Save settings** to keep your selection. Exact commands still work with both off. If a model is missing, extract the complete Windows ZIP again.
+
+When Potion is enabled, you may see **Batto.Intent.exe** waiting in Task Manager. BATTO verifies the helper before starting it. It receives no microphone audio or window labels while idle. Each helper handles one match and exits. BATTO prepares the next one in the background. Turn off Potion and save, or quit BATTO, to release the waiting helper.
 
 **Choose folder** inspects local GGUF headers only. You can browse without testing your microphone. Known Bonsai files can be checked against the trial fingerprint. BATTO cannot run those files.
 

@@ -53,7 +53,7 @@ namespace Batto {
 
         void Ready(string note) {
             hud.Show(Wake == "" ? "Always listening" : "Say “" + Wake + "”",
-                "Mic on   ·   " + (note == "" ? (app.Prefs.Auto ? "Auto on" : "Ask before acting") : note));
+                "Mic on   ·   " + (note == "" ? (app.Prefs.Auto ? "Auto on" : "Ask before acting") : note),notice:note!="");
             elapsed.Restart();
             limit = note == "" ? Int32.MaxValue : 1800;
         }
@@ -90,7 +90,7 @@ namespace Batto {
             }
             if (!turn.Valid || elapsed.ElapsedMilliseconds > limit) { End(""); return; }
             if (speech == null) return;
-            if (speech.Binding.IsCompleted && !speech.Binding.Result) { End(""); return; }
+            if (speech.Binding.IsCompleted && !speech.Binding.Result) { End("Can’t verify this window. Try another."); return; }
             if (speech.Audio.Failed) { Stop("Speech unavailable. Try again."); return; }
             if (gate.TooLong) { End(""); return; }
             if (gate.Finished) FinishSegment();
@@ -115,7 +115,7 @@ namespace Batto {
 
         void AmbientResult(Target current, Transcript result) {
             string phrase = Listening.Match(result, afterWake ? "" : Wake);
-            if (phrase == null) { End(""); return; }
+            if (phrase == null) { End(afterWake || Wake=="" ? "Didn’t catch that. Try “open Chrome”." : ""); return; }
             if (phrase == "stop" || phrase == "cancel") { Stop("Listening stopped."); return; }
             if (!afterWake && Wake != "" && phrase == "") {
                 armed = true;
@@ -131,7 +131,7 @@ namespace Batto {
                 if(item==null) item=app.Prefs.Catalog.Exact("open "+phrase);
                 if(item!=null && !item.Launchable && !item.OpensPanel) item=null;
             }
-            if (item == null) { End(""); return; }
+            if (item == null) { End("No match. Try “open launcher”."); return; }
             Route(current, item, Listening.MayAuto(item, phrase, Wake == ""));
         }
 

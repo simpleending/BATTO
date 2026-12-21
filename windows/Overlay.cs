@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media.Imaging;
@@ -13,6 +14,9 @@ namespace Batto {
         internal bool Visible { get { return View.IsVisible && View.WindowState != WindowState.Minimized; } }
         internal Action Cancel { get; set; }
         internal Action Approve { get; set; }
+        internal Action OpenPanel { get; set; }
+        readonly Thumb move;
+        bool compact, pinnedOpen, positioned;
         readonly Button confirm, stop;
         readonly TextBlock state, detail;
         readonly ScrollViewer destination;
@@ -40,6 +44,32 @@ namespace Batto {
             confirm = (Button)View.FindName("Confirm");
             confirm.Click += (s, e) => { if (Approve != null) Approve(); };
             stop = (Button)View.FindName("Stop");
+            move=(Thumb)View.FindName("MovePill");
+            var emblem=(Border)View.FindName("Emblem");
+            bool dragged=false, onLogo=false;
+            move.DragStarted+=(s,e)=>{
+                dragged=false;
+                var p=move.TranslatePoint(new Point(e.HorizontalOffset,e.VerticalOffset),emblem);
+                onLogo=compact || new Rect(emblem.RenderSize).Contains(p);
+            };
+            move.DragDelta+=(s,e)=>{
+                if(!dragged && Math.Abs(e.HorizontalChange)<SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(e.VerticalChange)<SystemParameters.MinimumVerticalDragDistance)return;
+                dragged=true;
+                SizeControl.Move(e.HorizontalChange,e.VerticalChange);
+            };
+            move.DragCompleted+=(s,e)=>{
+                if(dragged)SizeControl.Clamp();
+                else if(!e.Canceled && onLogo && !pinnedOpen) {
+                    compact=!compact;
+                    LayoutPill();
+                }
+            };
+            move.MouseDoubleClick+=(s,e)=>{
+                e.Handled=true;
+                if(!pinnedOpen && OpenPanel!=null)OpenPanel();
+            };
+            move.MouseRightButtonUp+=(s,e)=>{if(compact && !pinnedOpen && Cancel!=null)Cancel();};
             Theme(0);
             stop.Click += (s, e) => { if (Cancel != null) Cancel(); };
             var h = new WindowInteropHelper(View).EnsureHandle();
@@ -56,9 +86,21 @@ namespace Batto {
             if (msg == 0x21) { handled = true; return new IntPtr(3); } // WM_MOUSEACTIVATE: MA_NOACTIVATE
             return IntPtr.Zero;
         }
-        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false) {
+        void LayoutPill() {
+            bool small=compact && !pinnedOpen;
+            ((UIElement)View.FindName("Bar")).Visibility=small ? Visibility.Collapsed : Visibility.Visible;
+            ((UIElement)View.FindName("Mini")).Visibility=small ? Visibility.Visible : Visibility.Collapsed;
+            ((UIElement)View.FindName("ScaleGrip")).Visibility=small ? Visibility.Collapsed : Visibility.Visible;
+            move.ToolTip=small ? state.Text+" · Click to expand · Right-click to stop" :
+                pinnedOpen ? "Drag to move" : "Drag to move · Click logo to shrink · Double-click to open BATTO";
+            SizeControl.Compact(small);
+        }
+        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false, bool notice=false) {
             state.Text = headline;
             detail.Text = hint;
+            pinnedOpen=prompt || receipt || address || notice;
+            LayoutPill();
+            destination.IsHitTestVisible=address;
             // A reviewed URL must stay readable all the way to the fragment.
             if(address || state.TextWrapping==TextWrapping.Wrap) {
                 state.TextWrapping=address ? TextWrapping.Wrap : TextWrapping.NoWrap;
@@ -80,9 +122,12 @@ namespace Batto {
             ((UIElement)View.FindName("Reject")).Visibility = receipt ? Visibility.Collapsed : Visibility.Visible;
             confirm.Visibility = prompt ? Visibility.Visible : Visibility.Collapsed;
             if (View.IsVisible) return;
-            var area = SystemParameters.WorkArea;
-            View.Left = area.Left + (area.Width - View.Width) / 2;
-            View.Top = area.Bottom - View.Height - 26;
+            if(!positioned) {
+                var area = SystemParameters.WorkArea;
+                View.Left = area.Left + (area.Width - View.Width) / 2;
+                View.Top = area.Bottom - View.Height - 26;
+                positioned=true;
+            } else SizeControl.Clamp();
             View.Show();
         }
         internal void Receipt(string message) {

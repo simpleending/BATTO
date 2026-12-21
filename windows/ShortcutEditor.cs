@@ -97,7 +97,7 @@ namespace Batto {
             tray.Text = live ? "BATTO · Mic on" : shortcuts.Has(1) ? "BATTO · " + Prefs.Keys[1] : "BATTO";
             tray.ContextMenu.MenuItems[2].Visible=!live;
             tray.ContextMenu.MenuItems[3].Text=live ? "Stop listening" : "Stop";
-            Text("Mode", live ? "Mic on" : Prefs.Auto ? "Auto on" : Prefs.Voice ? "Mic idle" : "Mic off");
+            Text("Mode", live ? (Prefs.Auto ? "Mic on · Auto" : "Mic on") : "Mic off");
             string label=!Prefs.Voice ? "Set up voice" : live ? "Stop listening" :
                 Prefs.Mode==ListenMode.Hold ? "Hold to talk" : "Start listening";
             Text("TalkLabel",label);

@@ -103,6 +103,35 @@ namespace Batto {
             return Interlocked.CompareExchange(ref used, 1, 0) == 0 && Valid;
         }
 
+        // Only the browser's own tab strip qualifies. Never invoke page content named "New Tab".
+        internal bool OpenTab() {
+            if(!owner.Browser || page==null || !Valid || (owner.App!="chrome" && owner.App!="msedge"))return false;
+            try {
+                var u=Page.Client;
+                var root=u.ElementFromHandle(owner.Hwnd);
+                var condition=u.CreateAndCondition(u.CreatePropertyCondition(30003,50000),
+                    u.CreatePropertyCondition(30012,owner.App=="chrome" ? "TabStripControlButton" : "EdgeNewTabButton"));
+                var buttons=root.FindAll(TreeScope.TreeScope_Descendants,condition);
+                IUIAutomationElement button=null;
+                for(int i=0;i<buttons.Length;i++) {
+                    var candidate=buttons.GetElement(i);
+                    if(candidate.CurrentProcessId!=owner.Pid || candidate.CurrentIsEnabled==0 ||
+                        candidate.CurrentIsOffscreen!=0 || !String.Equals(candidate.CurrentName,"New tab",StringComparison.OrdinalIgnoreCase))continue;
+                    var strip=u.RawViewWalker.GetParentElement(candidate);
+                    if(strip==null || strip.CurrentProcessId!=owner.Pid ||
+                        !(strip.CurrentClassName??"").Contains("TabStripRegionView"))continue;
+                    var browser=u.RawViewWalker.GetParentElement(strip);
+                    if(browser==null || browser.CurrentClassName!="BrowserView" || browser.CurrentProcessId!=owner.Pid || button!=null)return false;
+                    button=candidate;
+                }
+                if(button==null)return false;
+                var invoke=button.GetCurrentPattern(10000) as IUIAutomationInvokePattern;
+                if(invoke==null || !Recheck() || !Claim())return false;
+                invoke.Invoke();
+                return true;
+            } catch(Exception) {return false;}
+        }
+
         internal bool ReviewClose() {
             try {
                 if (!owner.Browser || page==null || !Valid) return false;
@@ -244,8 +273,8 @@ namespace Batto {
 
         // Reuse only immutable query definitions. Every result and property snapshot is new.
         sealed class Queries {
-            internal readonly IUIAutomationCondition Chrome, Eligible, Scrollable;
-            internal readonly IUIAutomationCacheRequest Fields;
+            internal readonly IUIAutomationCondition Chrome, Eligible, Scrollable, Native, Named;
+            internal readonly IUIAutomationCacheRequest Fields, NativeInfo;
             internal Queries() {
                 var u = Client;
                 var tab = u.CreateAndCondition(Is(Type, TabType), Is(Selected, true));
@@ -256,9 +285,18 @@ namespace Batto {
                 Eligible = u.CreateAndCondition(visible, Is(Type, EditType));
                 foreach (var rule in new[] { Is(Password, false), Is(Enabled, true), Is(Focusable, true) })
                     Eligible = u.CreateAndCondition(Eligible, rule);
+                Named=Is(Type,EditType);
+                foreach(int id in new[]{50000,50003,50005,50011})
+                    Named=u.CreateOrCondition(Named,Is(Type,id));
+                foreach(var rule in new[]{visible,Is(Enabled,true),Is(Password,false),Is(Focusable,true)})
+                    Named=u.CreateAndCondition(Named,rule);
                 Fields = u.CreateCacheRequest();
                 Fields.AddProperty(Name);
                 Fields.AddProperty(ReadOnly);
+                Native=u.CreateOrCondition(Chrome,Scrollable);
+                NativeInfo=u.CreateCacheRequest();
+                NativeInfo.AddProperty(Type);
+                NativeInfo.AddProperty(Selected);
             }
         }
         static readonly Lazy<Queries> queries = new Lazy<Queries>(() => new Queries());
@@ -272,16 +310,21 @@ namespace Batto {
             try {
                 var q = queries.Value;
                 var root = Client.ElementFromHandle(owner.Hwnd);
-                var found = root.FindAll(Descendants, q.Chrome);
                 if (!owner.Browser) {
-                    // Never interpret an unbound browser document or tab as an ordinary window.
-                    if (found.Length!=0 || owner.App=="firefox" || owner.App=="brave") return null;
-                    var panes=root.FindAll(TreeScope.TreeScope_Subtree,q.Scrollable);
+                    if (owner.App=="firefox" || owner.App=="brave") return null;
+                    // Check for embedded browser content and count panes in one fresh traversal.
+                    var panes=root.FindAllBuildCache(TreeScope.TreeScope_Subtree,q.Native,q.NativeInfo);
+                    for(int i=0;i<panes.Length;i++) {
+                        var node=panes.GetElement(i);
+                        if(node.CachedControlType==DocumentType || (node.CachedControlType==TabType &&
+                            !false.Equals(node.GetCachedPropertyValueEx(Selected,1)))) return null;
+                    }
                     // Multiple panes block scroll verification, but named controls can still be unique.
                     if (!fields && panes.Length>1) return null;
                     var pane=panes.Length==1 ? panes.GetElement(0) : root;
                     return ReadFields(root,pane,root,fields);
                 }
+                var found = root.FindAll(Descendants, q.Chrome);
                 IUIAutomationElement selected = null;
                 var docs = new System.Collections.Generic.List<IUIAutomationElement>();
                 for (int i = 0; i < found.Length; i++) {

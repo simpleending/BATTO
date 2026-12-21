@@ -10,6 +10,8 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using Batto;
 using NativeUI;
 
@@ -25,7 +27,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
     public int Pid { get { return 0; } }
     public string App { get { return "batto-fixture"; } }
     public bool Active { get; private set; }
-    public bool Self { get; private set; }
+    public bool Self { get; internal set; }
     public bool Browser { get { return false; } }
     public bool Focused(IUIAutomationElement document,IUIAutomationElement editor) { return Active && editor.CurrentHasKeyboardFocus!=0; }
     public IWindowScope Foreground() { return this; }
@@ -146,6 +148,14 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             peer.Show();
             Hwnd=new System.Windows.Interop.WindowInteropHelper(peer).Handle;
             await Task.Delay(180);
+            var tabs=new TabControl {Items={new TabItem {Header="Unbound tab"}},SelectedIndex=0};
+            stack.Children.Insert(0,tabs);
+            peer.UpdateLayout();
+            using(var target=new Target(this)) {
+                Check(await Task.Run(()=>target.Pin()) && !target.HasPage,"selected tab blocks unbound native focus");
+            }
+            stack.Children.Remove(tabs);
+            peer.UpdateLayout();
             using(var target=new Target(this)) {
                 Check(await Task.Run(()=>target.Pin()) && target.HasSearch && !target.HasEditor,"unique native search, password excluded");
                 Check(await Task.Run(()=>target.Scroll(2)) && scroll.VerticalOffset>0,"verified native window scroll");
@@ -170,14 +180,20 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
                 stack.Children.Insert(0,reports);
                 peer.UpdateLayout();
                 await Task.Delay(80);
+                Intent.KeepReady(true);
+                Check(await Task.Run(()=>Intent.Probe(System.Threading.CancellationToken.None)),"verified helper startup for native focus");
                 using(var target=new Target(this)) {
                     Check(await Task.Run(()=>target.Pin()),"semantic window pinned");
                     var timer=Stopwatch.StartNew();
+                    long received=-1;
+                    reports.GotKeyboardFocus+=(sender,args)=>{if(received<0)received=timer.ElapsedMilliseconds;};
                     var chosen=await Task.Run(()=>Intent.Suggest("get me the weekly report",Prefs.Catalog,target,target.Cancellation));
                     Check(chosen!=null && chosen.Kind==Kind.Control && chosen.Hint=="Weekly reports" && !chosen.DirectFocus,"semantic match from live labels requires approval");
                     Console.WriteLine("First lookup: "+timer.ElapsedMilliseconds+" ms");
                     var focusTime=Stopwatch.StartNew();
                     Check(await Task.Run(()=>target.FocusControl(chosen)) && reports.IsKeyboardFocused && !clicked,"named button focused without invocation");
+                    Check(received>=0,"button received actual keyboard focus");
+                    Console.WriteLine("First semantic lookup to focus event: "+received+" ms");
                     Console.WriteLine("Verified native focus: "+focusTime.ElapsedMilliseconds+" ms");
                     Check(focusTime.ElapsedMilliseconds<1500,"WPF focus avoids the two-second foreground wait");
                     Console.WriteLine("First semantic lookup and focus: "+timer.ElapsedMilliseconds+" ms");
@@ -209,10 +225,13 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
                     Check(await Task.Run(()=>Intent.Suggest("weekly reports",Prefs.Catalog,target,target.Cancellation))==null,"duplicate controls have no winner");
                     var math=await Task.Run(()=>Intent.Suggest("i need to do some math",Prefs.Catalog,null,target.Cancellation));
                     Check(math!=null && math.Name=="Calculator" && !math.DirectFocus,"app inference requires approval");
+                    var cancelled=new System.Threading.CancellationToken(true);
+                    Check(!await Task.Run(()=>Intent.Probe(cancelled)) && await Task.Run(()=>Intent.Probe(target.Cancellation)),
+                        "cancelled request leaves a fresh verified helper usable");
                     Check(!Intent.Eligible("do not open reports") && !Intent.Eligible("send weekly reports"),"negated and consequential requests excluded");
                 }
             }
-        } finally { Hwnd=IntPtr.Zero; peer.Close(); }
+        } finally { Intent.KeepReady(false); Hwnd=IntPtr.Zero; peer.Close(); }
     }
     internal async Task VerifyLauncher(Launcher palette,IntPtr handle,Voice session) {
         Palette=palette;
@@ -406,6 +425,18 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             await Say("open notepad");
             await Until(()=>launches.Count==afterSites+1 && Label()=="Always listening","ambient Auto open");
             Check(launches.Last()=="Notepad","Auto opens a clearly named app once in continuous mode");
+            var editor=Prefs.Catalog.Exact("open antigravity");
+            if(editor!=null) {
+                var start=Launcher.Destination(Prefs.Catalog,editor,"");
+                Check(!start.UseShellExecute && start.Arguments=="" && File.Exists(start.FileName) &&
+                    Path.GetFileName(start.FileName)=="Antigravity.exe","installed editor resolves without shell arguments");
+                await Say("open antigravity");
+                await Until(()=>launches.Count==afterSites+2 && Label()=="Always listening","ambient editor launch");
+                Check(launches.Last()=="Antigravity","Auto resolves the spoken editor once");
+            }
+            int previous=launches.Count;
+            await Say("do not open chrome");
+            Check(launches.Count==previous && recording.Live,"negative wording cannot launch an app");
             var bar=Application.Current.Windows.Cast<Window>().Single(w=>w.Title=="BATTO · Voice" && w.IsVisible);
             double width=bar.Width;
             await Say("make the pill bigger");
@@ -527,15 +558,34 @@ namespace Batto {
                 CheckCorners(launcher.view);
                 Require(launcher.tray.Icon!=null && launcher.view.Icon==launcher.Get<Image>("Crest").Source,
                         "tray has an icon and the taskbar uses the panel crest");
+                Require(launcher.Get<TextBlock>("Mode").Text=="Mic off" && launcher.Get<TextBlock>("TalkLabel").Text=="Start listening",
+                    "a saved Auto preference never looks like a live microphone");
                 launcher.ToggleListening();
                 Require(!launcher.view.IsVisible && launcher.voice.Active,"explicit start hides launcher and keeps listening");
                 await command("hidden");
-                CheckCorners(Application.Current.Windows.OfType<Window>().Single(w=>w.IsVisible && w.FindName("State")!=null));
-                launcher.ShowResults("");
-                Require(launcher.view.IsVisible && launcher.voice.Active,"opening the launcher preserves active listening");
+                var bar=Application.Current.Windows.OfType<Window>().Single(w=>w.IsVisible && w.FindName("State")!=null);
+                CheckCorners(bar);
+                var move=(Thumb)bar.FindName("MovePill");
+                double left=bar.Left,top=bar.Top;
+                move.RaiseEvent(new DragStartedEventArgs(34,37){RoutedEvent=Thumb.DragStartedEvent});
+                move.RaiseEvent(new DragDeltaEventArgs(-48,-52){RoutedEvent=Thumb.DragDeltaEvent});
+                move.RaiseEvent(new DragCompletedEventArgs(-48,-52,false){RoutedEvent=Thumb.DragCompletedEvent});
+                Require(bar.Left<left && bar.Top<top && bar.Width>400 && !bar.IsActive,"dragging from crest moves pill without click or activation");
+                for(int n=0;n<2;n++) {
+                    bar.UpdateLayout();
+                    move.RaiseEvent(new DragStartedEventArgs(34,37){RoutedEvent=Thumb.DragStartedEvent});
+                    move.RaiseEvent(new DragCompletedEventArgs(0,0,false){RoutedEvent=Thumb.DragCompletedEvent});
+                    Require(n==0 ? bar.Width==bar.Height && bar.Width<60 : bar.Width>400,"crest toggles compact size");
+                    Require(launcher.voice.ListeningNow && !bar.IsActive,"changing pill size preserves capture");
+                }
+                host.Palette=launcher;
+                move.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
+                Require(launcher.view.IsVisible && launcher.voice.Active,"double click opens launcher and preserves active listening");
+                Require(launcher.Get<TextBlock>("Mode").Text=="Mic on · Auto","live Auto state shown in the panel");
                 launcher.view.WindowState=WindowState.Minimized;
                 await Task.Delay(120);
-                Require(launcher.view.WindowState==WindowState.Minimized && launcher.voice.Active,"minimize keeps listening");
+                Require(!launcher.view.IsVisible && launcher.voice.ListeningNow,"minimize hides the panel and keeps listening");
+                host.Self=false;
                 await command("minimized");
                 launcher.ShowResults("");
                 Require(launcher.view.WindowState==WindowState.Normal,"tray restores a minimized launcher");

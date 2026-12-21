@@ -1,6 +1,6 @@
 [package]
 name = "batto"
-version = "0.3.1"
+version = "0.3.2"
 license = "MIT"
 repository = "https://github.com/simpleending/batto"
 edition = "2021"

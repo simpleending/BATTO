@@ -1,4 +1,21 @@
-# Windows release verification · 0.3.1
+# Windows release verification · 0.3.2
+
+We ran the installed US English Windows Speech recognizer with generated audio on isolated Windows desktops. In disposable Chrome 159 and Edge 159 profiles, Always listening with Auto opened exactly one selected tab and kept both original fixture tabs. The requests were “new tab in Chrome” and “open a new tab in Edge”. Switching tabs during speech or before approval canceled the old request. Tests used local pages and substituted the foreground check. No personal tabs or physical microphone were involved.
+
+We verified the installed Antigravity executable path and launch arguments. A test host intercepted the app launch after recognition. “Open Antigravity”, “launch Antigravity”, “open Reddit” and “open the Codex Reddit” reached the intended destinations in that host. Two negated requests triggered no launch. Windows Speech missed “new tab” and “open a new Chrome tab” in this run. Try “open a new tab in Chrome”. These samples cannot predict accuracy for a particular speaker.
+
+| Measurement | Chrome | Edge |
+| --- | ---: | ---: |
+| Direct scroll and focus checks | 24/24 | 24/24 |
+| Median from closing test audio to the first page event | 43 ms | 36 ms |
+| Median from closing test audio through verification | 76 ms | 68 ms |
+| Semantic lookup through verified focus, one sample | 94 ms | 107 ms |
+
+On a separate WPF button, 18 trials measured a median of 77.5 ms from starting semantic lookup to the focus event and 216.5 ms through verification (155–587 ms). The button was never invoked. An experiment fetching fewer accessibility properties improved the first batch but lost ground when test order reversed, so we kept the existing properties. These timings exclude speaking, microphone capture and silence detection.
+
+The Windows suite passed 2,602 assertions including generated speech and 69 desktop orchestration assertions. The fixture exercised WPF drag and click events, minimizing during listening, and returning to the launcher. All 42 Rust tests passed. All 13 extracted files matched the staged package, and the extracted executable passed the local Potion helper lifecycle checks.
+
+## Previous Windows release · 0.3.1
 
 On an isolated Windows x64 desktop, a fresh profile verified Potion automatically with the microphone off. The Windows folder picker opened and cancelled without a mic test. All 13 files extracted from the release ZIP matched the staged files byte for byte. In that extracted app we opened **Settings → Voice → Models** and ran both helpers. Potion identified Calculator and Needle identified the reply field from fixed examples.
 

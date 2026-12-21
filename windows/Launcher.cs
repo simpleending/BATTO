@@ -159,6 +159,7 @@ namespace Batto {
                     return;
                 }
                 if (!DiscardChanges()) { e.Cancel = true; return; }
+                Intent.KeepReady(false);
                 Win.WTSUnRegisterSessionNotification(handle);
                 shortcuts.Close();
                 var icon = tray.Icon;
@@ -174,6 +175,7 @@ namespace Batto {
             Get<Grid>("TitleBar").MouseLeftButtonDown += (s, e) => { if (e.LeftButton == MouseButtonState.Pressed) view.DragMove(); };
             view.PreviewKeyDown += Keys;
             Click("Hide", Hide);
+            view.StateChanged+=(s,e)=>{if(view.WindowState==WindowState.Minimized)Hide();};
             Click("Quit", view.Close);
             Click("Options", () => { if (active == "Settings") ShowResults(""); else Settings(); });
             Click("Back", () => ShowResults(""));
@@ -376,7 +378,7 @@ namespace Batto {
                 result.Insert(0,new Item(Kind.Control,query.Text,"Voice action · Enter","\uE721"));
             if (category == "Apps") result.RemoveAll(x => x.Kind != Kind.App);
             if (category == "Websites") result.RemoveAll(x => x.Kind != Kind.Website && x.Kind != Kind.Address);
-            if (category == "Actions") result.RemoveAll(x => x.Launchable);
+            if (category == "Actions") result.RemoveAll(x => x.Launchable && x.Kind!=Kind.NewTab);
             rows.ItemsSource = result;
             rows.SelectedIndex = result.Count > 0 ? 0 : -1;
             if (Selected != null) rows.ScrollIntoView(Selected);
@@ -442,7 +444,7 @@ namespace Batto {
             switch (item.Kind) {
                 case Kind.Launcher: case Kind.Sites: ShowResults("",false,item.Kind==Kind.Sites); break;
                 case Kind.Address: voice.Start(0,false,query.Text); break;
-                case Kind.Control: voice.Start(0,false,item.Name); break;
+                case Kind.NewTab: case Kind.Control: voice.Start(0,false,item.Name); break;
                 case Kind.Scroll: case Kind.SearchField: case Kind.Focus: case Kind.ReviewClose:
                     if (browserTurn == null) Status(item.Kind == Kind.ReviewClose ? "Open a GitHub pull request in Chrome or Edge first." : "Press " + item.Hint + " in the target window.");
                     else voice.Start(0, false, Catalog.Clean(item.Name));
@@ -464,7 +466,10 @@ namespace Batto {
         internal static ProcessStartInfo Destination(Catalog catalog,Item item,string originalApp) {
             if(!catalog.CanOpen(item))return null;
             var host=item.Kind==Kind.App ? item : BrowserHost(catalog,originalApp);
-            return host==null ? null : new ProcessStartInfo(host.Path,host==item ? "" : item.Path) {
+            if(item.Kind==Kind.NewTab && item.Path!="")
+                host=catalog.Items.SingleOrDefault(x=>x.Kind==Kind.App &&
+                    String.Equals(Path.GetFileNameWithoutExtension(x.Path),item.Path,StringComparison.OrdinalIgnoreCase));
+            return host==null ? null : new ProcessStartInfo(host.Path,host==item ? "" : item.Kind==Kind.NewTab ? "about:blank" : item.Path) {
                 UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(host.Path)
             };
         }
@@ -551,6 +556,7 @@ namespace Batto {
                 Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
                 Status(error); return;
             }
+            Intent.KeepReady(Prefs.CanMatch);
             voice.RefreshTheme();
             if (!Prefs.History) history.Clear();
             UpdateHints();

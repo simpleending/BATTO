@@ -49,6 +49,7 @@ namespace Batto {
         async void PreparePotion(object sender,EventArgs args) {
             view.ContentRendered-=PreparePotion;
             if(!Prefs.CanMatch) return;
+            Intent.KeepReady(true);
             var option=Get<CheckBox>("UsePotion");
             option.Content="Potion   ·   Checking bundled model…";
             potionStartup=Task.Run(()=>Intent.Probe(CancellationToken.None));

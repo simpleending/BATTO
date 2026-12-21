@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using NativeUI;
 
 namespace Batto {
@@ -24,12 +25,8 @@ namespace Batto {
         internal List<Item> Controls(IUIAutomationElement root) {
             var list=new List<Item>();
             // Buttons, combo boxes, edits, links and menu items. Focus never invokes a control.
-            var types=Is(Type,EditType);
-            foreach(int id in new[]{50000,50003,50005,50011})
-                types=Client.CreateOrCondition(types,Is(Type,id));
-            foreach(var test in new[]{Is(Enabled,true),Is(Password,false),Is(Offscreen,false),Is(Focusable,true)})
-                types=Client.CreateAndCondition(types,test);
-            var hits=root.FindAllBuildCache(Descendants,types,queries.Value.Fields);
+            var q=queries.Value;
+            var hits=root.FindAllBuildCache(Descendants,q.Named,q.Fields);
             if(hits.Length>256) return list;
             for(int i=0;i<hits.Length;i++) {
                 var node=hits.GetElement(i);
@@ -79,24 +76,62 @@ namespace Batto {
             if (!Eligible(request) || !Available || token.IsCancellationRequested) return null;
             try {
                 var choices=target==null ? new List<Item>() : target.Controls();
-                choices.AddRange(catalog.Items.Where(x=>x.Launchable));
+                choices.AddRange(catalog.Items.Where(x=>x.Launchable && x.Kind!=Kind.NewTab));
                 return Score(request,choices,token);
+            } catch(Exception) {return null;}
+        }
+        // Each verified helper reads exactly one request, then exits. An idle helper has no labels.
+        static readonly object gate=new object();
+        static Task<Process> standby;
+        internal static void KeepReady(bool enabled) {
+            lock(gate) {
+                if(enabled) {
+                    if(standby==null) standby=Task.Run(()=>StartHelper());
+                } else if(standby!=null) {
+                    standby.ContinueWith(t=>{
+                        using(var child=t.Result) {
+                            if(child!=null) {
+                                try { child.StandardInput.Close(); }
+                                catch(IOException) { /* Already disconnected. */ }
+                            }
+                        }
+                    },TaskScheduler.Default);
+                    standby=null;
+                }
+            }
+        }
+        static Process TakeHelper() {
+            Task<Process> next;
+            lock(gate) {
+                next=standby;
+                if(next!=null) standby=Task.Run(()=>StartHelper());
+            }
+            if(next==null) return StartHelper();
+            var child=next.GetAwaiter().GetResult();
+            if(child==null || !child.HasExited) return child;
+            child.Dispose();
+            return StartHelper();
+        }
+        static Process StartHelper() {
+            try {
+                if(!LocalModels.AvailableAttributes(File.GetAttributes(Folder)) ||
+                   !LocalModels.AvailableAttributes(File.GetAttributes(Runner))) return null;
+                using(var exe=File.OpenRead(Runner)) {
+                    if(exe.Length>35000000 || !Needle.Verified(exe,Pin)) return null;
+                    return Process.Start(new ProcessStartInfo(Runner) {
+                        WorkingDirectory=Folder,UseShellExecute=false,CreateNoWindow=true,
+                        RedirectStandardInput=true,RedirectStandardOutput=true
+                    });
+                }
             } catch(Exception) {return null;}
         }
         static Item Score(string request,List<Item> choices,CancellationToken token) {
             try {
                 if(choices.Count==0 || choices.Count>100 || token.IsCancellationRequested) return null;
-                if(!LocalModels.AvailableAttributes(File.GetAttributes(Folder)) ||
-                   !LocalModels.AvailableAttributes(File.GetAttributes(Runner))) return null;
-                using(var exe=File.OpenRead(Runner))
-                using(var process=new Process()) {
-                    if(exe.Length>35000000 || !Needle.Verified(exe,Pin) || token.IsCancellationRequested)return null;
-                    process.StartInfo=new ProcessStartInfo(Runner) {
-                        WorkingDirectory=Folder,UseShellExecute=false,CreateNoWindow=true,
-                        RedirectStandardInput=true,RedirectStandardOutput=true
-                    };
-                    if(!process.Start()) return null;
+                using(var process=TakeHelper()) {
+                    if(process==null) return null;
                     try {
+                        if(token.IsCancellationRequested) return null;
                         process.StandardInput.WriteLine(request);
                         foreach(var item in choices) process.StandardInput.WriteLine(Describe(item));
                         process.StandardInput.Close();

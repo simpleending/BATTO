@@ -76,6 +76,10 @@ sealed partial class Private : IWindowScope {
     }
     async Task Test() {
         await Task.Run((Action)Page.Prepare);
+        if(Intent.Available) {
+            Intent.KeepReady(true);
+            if(!await Task.Run(()=>Intent.Probe(CancellationToken.None)))throw new Exception("Potion startup failed");
+        }
         var catalog=new Catalog();
         var commands=Speech.Commands(catalog);
         var hud=new Overlay();
@@ -213,7 +217,7 @@ sealed partial class Private : IWindowScope {
             var initial=await Task.Run(()=>Proof());
             await Task.Run((Action)SwitchFixtureTab);
             await Task.Delay(500);
-            if(await Task.Run(()=>t.Focus(true) || t.Scroll(2)))throw new Exception("Retargeted");
+            if(await Task.Run(()=>t.Focus(true) || t.Scroll(2) || t.OpenTab()))throw new Exception("Retargeted");
             var peer=await Task.Run(()=>Proof());
             if(!peer.StartsWith("proof-blank-0-0-0-") || !peer.EndsWith("-0-0"))throw new Exception("Peer changed");
             await Task.Run((Action)SwitchFixtureTab);
@@ -370,6 +374,7 @@ sealed partial class Private : IWindowScope {
                 await Task.Delay(600);
                 if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
             } finally {
+                Intent.KeepReady(false);
                 int pid;
                 if(Hwnd!=IntPtr.Zero && Win.GetWindowThreadProcessId(Hwnd,out pid)!=0 && pid==Pid &&
                     (!process.HasExited || (pid!=process.Id && Desk(Win.GetWindowThreadProcessId(Hwnd,out pid))==desktop)))

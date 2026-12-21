@@ -22,8 +22,18 @@
   </Window.Resources>
   <Grid>
   <Border Name="Glass" CornerRadius="32">
-  <DockPanel Margin="17,0,26,0" VerticalAlignment="Center">
-    <Border Background="#F6F5EF" CornerRadius="17" Padding="1" Margin="0,0,13,0" VerticalAlignment="Center">
+  <Grid>
+  <Thumb Name="MovePill" Cursor="SizeAll" Focusable="False" AutomationProperties.Name="Move pill or double-click to open BATTO">
+    <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" CornerRadius="32"/></ControlTemplate></Thumb.Template>
+  </Thumb>
+  <Grid Name="Mini" Visibility="Collapsed" IsHitTestVisible="False" Width="42" Height="42">
+    <Border Background="#F6F5EF" CornerRadius="21" Padding="1">
+      <Image Source="{Binding Source, ElementName=Crest}" RenderOptions.BitmapScalingMode="HighQuality"/>
+    </Border>
+    <Ellipse Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#B74822" Stroke="#F6F5EF" StrokeThickness="2"/>
+  </Grid>
+  <DockPanel Name="Bar" Margin="17,0,26,0" VerticalAlignment="Center">
+    <Border Name="Emblem" Background="#F6F5EF" CornerRadius="17" Padding="1" Margin="0,0,13,0" VerticalAlignment="Center" IsHitTestVisible="False">
       <Image Name="Crest" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
     </Border>
     <Button Name="Stop" DockPanel.Dock="Right" AutomationProperties.Name="Stop listening" ToolTip="Stop listening (Esc)">
@@ -38,12 +48,12 @@
       <Rectangle Name="Accept" Width="27" Height="27"/>
     </Button>
     <StackPanel VerticalAlignment="Center">
-      <ScrollViewer Name="Destination" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Focusable="False" BorderThickness="0" Padding="0">
+      <ScrollViewer Name="Destination" IsHitTestVisible="False" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Focusable="False" BorderThickness="0" Padding="0">
         <TextBlock Name="State" Foreground="#F6F5EF" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
       </ScrollViewer>
-      <TextBlock Name="Detail" Margin="0,4,0,0" Foreground="#D1D3CD" TextTrimming="CharacterEllipsis" FontSize="13"/>
+      <TextBlock Name="Detail" IsHitTestVisible="False" Margin="0,4,0,0" Foreground="#D1D3CD" TextTrimming="CharacterEllipsis" FontSize="13"/>
     </StackPanel>
-  </DockPanel></Border>
+  </DockPanel></Grid></Border>
     <Thumb Name="ScaleGrip" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Center"
            Margin="0" Cursor="SizeWE" Focusable="False" AutomationProperties.Name="Resize pill"
            ToolTip="Drag to resize the pill · Double-click to reset">

@@ -165,6 +165,17 @@ class Verify {
             Check(Catalog.Address(query)==null && c.Exact(query)==null,"no ambiguous domain "+query);
         var browser=c.Exact("open chrome");
         if(browser!=null) {
+            foreach(var phrase in new[]{"open a new tab in chrome","new tab in chrome","open a tab in chrome",
+                "open a new chrome tab","can you open a new tab in google chrome","give me a new tab in chrome"}) {
+                var tab=c.Exact(phrase);
+                var start=Launcher.Destination(c,tab,"msedge");
+                Check(tab.Kind==Kind.NewTab && start.FileName==browser.Path && start.Arguments=="about:blank" &&
+                    !start.UseShellExecute,"new Chrome tab from another app "+phrase);
+            }
+            foreach(var phrase in new[]{"don't open a new tab","close this tab","open a new tab in chrome or edge",
+                "new tab in chrome --flag","please do not open chrome","open a new tab and send"})
+                Check(c.Exact(phrase)==null,"ambiguous or negative tab command "+phrase);
+            Check(Launcher.Destination(c,new Item(Kind.NewTab,"New tab","","","chrome"),"chrome")==null,"reject unlisted tab action");
             foreach(var request in new[]{"launch chrome","open google chrome","open chrome"}) {
                 var launch=Launcher.Destination(c,c.Exact(request),"");
                 Check(launch.FileName==browser.Path && launch.Arguments=="" && !launch.UseShellExecute,"launch installed Chrome "+request);

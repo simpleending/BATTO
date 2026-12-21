@@ -131,8 +131,15 @@ namespace Batto {
             community.Append(verbs);
             community.Append("the",0,1);
             community.AppendDictation();
-            community.Append(new Choices("subreddit","on reddit","reddit"));
+            // An optional article plus free dictation consumed “open Reddit” as “open a Reddit”.
+            community.Append(new Choices("subreddit","on reddit"));
             add(community);
+            var suffix=new GrammarBuilder {Culture=culture};
+            suffix.Append(verbs);
+            suffix.Append("the");
+            suffix.AppendDictation();
+            suffix.Append("reddit");
+            add(suffix);
             var named=new GrammarBuilder { Culture=culture };
             named.Append(verbs);
             named.Append(new Choices("r slash","reddit","subreddit"));
@@ -251,7 +258,10 @@ namespace Batto {
                         // Calibrate only explicit multiword navigation from the local grammar.
                         // Bare names, focus and approval words still require the higher confidence.
                         float threshold = q == "scroll down" || q == "scroll up" ? .70f :
-                            (q.StartsWith("launch ",StringComparison.Ordinal) || q.StartsWith("go to ",StringComparison.Ordinal)) ? .77f : .80f;
+                            q.StartsWith("new tab in ",StringComparison.Ordinal) ? .65f :
+                            q=="open a new tab" || q=="new chrome tab" || q=="new edge tab" ||
+                            q.StartsWith("launch ",StringComparison.Ordinal) ? .73f :
+                            q.StartsWith("go to ",StringComparison.Ordinal) ? .77f : .80f;
                         website &= e.Result.Confidence>=.65f && (e.Result.Grammar.Name=="address" || e.Result.Grammar.Name=="local");
                         clear &= e.Result.Confidence >= threshold && e.Result.Grammar.Name == "local";
                     };
