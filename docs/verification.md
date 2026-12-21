@@ -1,4 +1,10 @@
-# Windows release verification · 0.3.5 candidate
+# Windows release verification · 0.3.6
+
+The voice update passed 2,726 Windows assertions, 74 isolated launcher checks and 42 Rust tests. The [noise replay](windows-speech-trials.md) produced two clear, exact transcripts in each of 24 sustained-tone pairs and eight quieter pairs. The launcher fixture interrupted a command, verified one reconnect and checked two fresh commands over a hum. A second rapid interruption stopped capture.
+
+These checks used generated audio and simulated device loss. Physical microphones, Bluetooth reconnection and long-running false activation rates still need real-world testing.
+
+## Browser checks from the 0.3.5 candidate
 
 On Windows, Firefox 162.0.2 and Brave 1.101.67 ran from disposable copies. Chrome 159 and Edge 159 used separate test profiles. All four selected a uniquely named tab through the parser and native accessibility controls. With Always listening and Auto, synthesized speech moved one tab right and back, opened a third tab in the named browser and cancelled or confirmed a close. A stale “yes” could not close a different tab. The last remaining tab stayed open.
 

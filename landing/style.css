@@ -166,12 +166,12 @@ footer span { text-wrap: balance; text-align: right; line-height: 1.45; }
 .mast nav a, footer nav a, .index a {
   display:flex; position:relative; align-items:center; min-height:44px;
 }
-.mast nav a[aria-current], footer nav a[aria-current] { color:var(--seal); }
+.mast nav a[aria-current], footer nav a[aria-current], footer nav a:hover { color:var(--seal); }
 .mast nav a[aria-current]::after {
   content:""; position:absolute; bottom:0; left:calc(50% - 2.5px);
   width:5px; height:5px; background:currentColor; border-radius:50%;
 }
-.mast nav a:hover, footer nav a:hover, .index a:hover, .index a:focus-visible {
+.mast nav a:hover, .index a:hover, .index a:focus-visible {
   color:var(--seal); text-decoration:underline; text-underline-offset:.32em;
 }
 .mast .signature:hover, footer .home:hover { opacity:.7; }
