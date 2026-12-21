@@ -225,7 +225,7 @@ namespace Batto {
                             LoadWebGrammar(engine,info.Culture,wake);
                             var slot=new GrammarBuilder{Culture=info.Culture};
                             if(wake!="")slot.Append(wake);
-                            slot.Append(new Choices("where is","show the","focus the","find the","switch to","find on page",
+                            slot.Append(new Choices("where is","show the","focus the","find the","switch to","switch over to","find on page",
                                 "the one under","actually the one","open the first","open the second","draft a reply saying",
                                 "use snippet","make that","search using","spell it","scroll down in","scroll up in"));
                             slot.AppendDictation();
@@ -302,6 +302,9 @@ namespace Batto {
             list.AddRange(Voice.Sizes.Keys);
             list.AddRange(Voice.Marks);
             list.AddRange(Guided.Words);
+            list.AddRange(new[]{"go back a tab","go forward a tab","move one tab to the left","move one tab to the right",
+                "switch over to the previous tab","switch over to the next tab","open another tab","give me a fresh tab",
+                "close out this tab","close the tab I'm on","close my current tab"});
             if (allowNotes) list.Add("write on screen");
             foreach (var x in catalog.Items.Where(i => i.Launchable)) {
                 list.Add("open " + x.Name);
@@ -325,6 +328,8 @@ namespace Batto {
                 string browser=Catalog.Clean(Catalog.BrowserLabel(tab.Path));
                 list.Add("open another tab in "+browser);
                 list.Add("close this tab in "+browser);
+                foreach(string direction in new[]{"next","previous","last"})
+                    list.Add("switch to the "+direction+" tab in "+browser);
                 foreach(var site in sites) {
                     list.Add("open "+site+" in "+browser);
                     list.Add("open "+site+" in a new "+browser+" tab");

@@ -14,6 +14,7 @@
 </main>
 <script>
 (()=>{
+document.title+=location.search==='?peer' ? ' Reports' : ' Projects';
 const stats={ edits:0, sends:0, focus:0, scroll:0 };
 function update() {
   document.getElementById('proof').textContent=['proof',document.activeElement.id||'blank',Math.round(scrollY),stats.focus,stats.scroll,Date.now(),stats.edits,stats.sends].join('-');

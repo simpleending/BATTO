@@ -79,6 +79,9 @@ namespace Batto {
                 !(exact.Kind==Kind.SearchField && (!current.HasSearch || app.Prefs.PreviewTargets)))return false;
             var a=Guided.Parse(input);
             if(a==null)return false;
+            if(a.Browser!="" && (!current.IsBrowser || current.AppName!=a.Browser)) {
+                End("Choose a tab in "+Catalog.BrowserLabel(a.Browser)+" first.");return true;
+            }
             if(a.Verb=="clear") { ClearHints();End("Numbers cleared.");return true; }
             if(a.Verb=="timing") { End(timing);return true; }
             if(a.Verb=="help") {

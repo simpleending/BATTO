@@ -11,13 +11,15 @@ namespace Batto {
         // Exercise launch planning on machines without every browser. Nothing is started.
         internal static Catalog BrowserFixture() {
             var fixture=new Catalog();
-            foreach(string id in new[]{"firefox","brave"}) {
-                if(fixture.BrowserApp(id)!=null)continue;
-                string name=BrowserLabel(id);
-                fixture.Items.Add(new Item(Kind.App,name,"Test","",Path.Combine(Path.GetTempPath(),"BATTO fixture",id+".exe")));
-                fixture.AddTab(name);
-            }
+            foreach(string id in new[]{"firefox","brave"})
+                fixture.AddTestBrowser(id,Path.Combine(Path.GetTempPath(),"BATTO fixture",id+".exe"));
             return fixture;
+        }
+        internal void AddTestBrowser(string id,string path) {
+            if(BrowserApp(id)!=null)return;
+            string name=BrowserLabel(id);
+            Items.Add(new Item(Kind.App,name,"Test","",path));
+            AddTab(name);
         }
     }
 }
@@ -64,6 +66,13 @@ class Verify {
         Check(Guided.Parse("no, the one under Alex").Scope=="alex","spoken correction");
         Check(Guided.Parse("show the second one").Reference && Guided.Parse("show the second one").Index==2,"ordinal hint");
         Check(Guided.Parse("switch to the GitHub tab").Label=="github","tab name");
+        foreach(var q in new[]{"go back a tab","move one tab to the left","could you switch over to the previous tab please"})
+            Check(Guided.Parse(q)!=null && Guided.Parse(q).Text=="previous tab","relative tab "+q);
+        Check(Guided.Parse("take me to my second tab").Index==2 && Guided.Parse("jump to the last tab in Firefox").Browser=="firefox","position and browser");
+        Check(Guided.Parse("switch over to the GitHub tab in Brave").Label=="github","named tab in Brave");
+        Check(Guided.Parse("switch to the next tab in Brave").Browser=="brave","switch stays in requested browser");
+        Check(Guided.Parse("find on page tablet in firefox").Label=="tablet in firefox","preserve non-tab search");
+        Check(Guided.Parse("don't switch tabs")==null && Guided.Parse("move two tabs to the right")==null,"no wrong distance or negation");
         Check(Guided.Parse("find installation on this page").Label=="installation","find phrase");
         Check(Guided.Parse("open three in a new tab").Index==3,"open numbered link");
         Check(Guided.Parse("focus the reply or send")==null && Guided.Parse("don't focus reply")==null,"refuse disjunction and negation");
@@ -182,6 +191,12 @@ class Verify {
             Check(Catalog.Address(query)==null && c.Exact(query)==null,"no ambiguous domain "+query);
         var browser=c.Exact("open chrome");
         var browsers=Catalog.BrowserFixture();
+        foreach(var q in new[]{"could you open another tab for me","give me a fresh tab","open up a new browser tab"})
+            Check(browsers.Exact(q)!=null && browsers.Exact(q).Kind==Kind.NewTab,"natural blank tab "+q);
+        foreach(var q in new[]{"close the tab I'm on","close out this tab","close this one tab please","close my current tab in Brave"})
+            Check(browsers.Exact(q)!=null && browsers.Exact(q).Kind==Kind.CloseTab,"natural close "+q);
+        foreach(var q in new[]{"close every tab","close out all tabs","do not close my current tab","close the tab and open reddit","close the tab in brave or firefox"})
+            Check(browsers.Exact(q)==null,"ambiguous close "+q);
         foreach(string id in new[]{"firefox","brave"}) {
             var program=browsers.BrowserApp(id);
             var name=Catalog.BrowserLabel(id);
@@ -480,6 +495,8 @@ class Verify {
         }
         foreach(var phrase in new[]{"open launcher","open the launcher","open a website","open git hub","go to youtube"})
             Check(ListenSample(phrase,"",c)==phrase,"spoken destination "+phrase);
+        foreach(var phrase in new[]{"go back a tab","move one tab to the right","open another tab","close out this tab"})
+            Check(ListenSample(phrase,"",c)==phrase,"natural tab speech "+phrase);
         if(c.Exact("open chrome")!=null)
             foreach(var phrase in new[]{"launch chrome","open chrome","open google chrome","open a new tab in chrome","new tab in chrome","open a new chrome tab",
                 "open github in chrome","open another tab in chrome","close this tab","go to the second tab"})

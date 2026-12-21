@@ -47,7 +47,7 @@ sealed partial class Private : IWindowScope {
     public IntPtr Hwnd {get; private set;}
     public int Pid {get; private set;}
     public bool Browser {get{return true;}}
-    public string App {get{return browser=="edge"?"msedge":"chrome";}}
+    public string App {get{return browser=="edge"?"msedge":browser=="chromium"?"chrome":browser;}}
     string desktop;
     volatile bool verifiedNewTab;
     static string browser, mode;
@@ -58,7 +58,8 @@ sealed partial class Private : IWindowScope {
         var title=new StringBuilder(200);
         GetWindowText(Hwnd,title,200);
         return title.ToString().StartsWith("BATTO isolated navigation",StringComparison.Ordinal) ||
-            (verifiedNewTab && mode=="tabs" && title.ToString().StartsWith("New tab",StringComparison.OrdinalIgnoreCase));
+            (verifiedNewTab && mode=="tabs" && (title.ToString().StartsWith("New tab",StringComparison.OrdinalIgnoreCase) ||
+                (browser=="firefox" && title.ToString()=="Mozilla Firefox")));
     }}
     public bool Focused(IUIAutomationElement document, IUIAutomationElement editor) {
         if(!Active || editor.CurrentHasKeyboardFocus==0)return false;
@@ -235,7 +236,11 @@ sealed partial class Private : IWindowScope {
             if(await Task.Run(()=>tab.CloseTab(App=="chrome" ? "msedge" : "chrome")))
                 throw new Exception("Wrong browser accepted close");
             var other=await Task.Run(()=>tabs.Single(x=>((IUIAutomationSelectionItemPattern)x.Node.GetCurrentPattern(10010)).CurrentIsSelected==0));
-            if(!await Task.Run(()=>tab.SwitchTab(other)))throw new Exception("Verified tab selection failed");
+            var label=other.Label.Contains("Reports") ? "reports" : "projects";
+            var named=await Task.Run(()=>tab.Locate(Guided.Parse("switch over to the "+label+" tab")));
+            if(named==null || named.Count!=1 || !await Task.Run(()=>other.Same(named[0]) && tab.SwitchTab(named[0])))
+                throw new Exception("Named tab selection failed");
+            Console.WriteLine("PASS named tab resolved and selected "+label);
             await Task.Delay(300);
             if(tab.Valid || await Task.Run(()=>tab.Focus(true)))throw new Exception("Old target survived deliberate selection");
             await Task.Run((Action)SwitchFixtureTab);
@@ -327,12 +332,28 @@ sealed partial class Private : IWindowScope {
             if(Path.GetFileName(chrome)!="chrome.exe" || !chrome.Contains("ms-playwright\\chromium-"))
                 throw new Exception("Playwright Chromium required");
         }
-        Console.WriteLine(App+" "+FileVersionInfo.GetVersionInfo(chrome).ProductVersion);
         var profile=Path.Combine(Root,name);
+        if(browser=="brave" || browser=="firefox") {
+            chrome=Environment.GetEnvironmentVariable("BATTO_TEST_BROWSER");
+            if(!Path.IsPathRooted(chrome) || Path.GetFileName(chrome)!=browser+".exe" || !File.Exists(chrome))throw new Exception("Set BATTO_TEST_BROWSER to the test executable");
+        }
+        Console.WriteLine(App+" "+FileVersionInfo.GetVersionInfo(chrome).ProductVersion);
         if(Directory.Exists(profile))throw new Exception("Duplicate test profile");
         if(Desk(GetCurrentThreadId())!=name || Win.GetForegroundWindow()!=IntPtr.Zero)throw new Exception("Noninteractive desktop required");
         string flags="--user-data-dir=\""+profile+"\" --no-first-run --no-default-browser-check --disable-extensions --disable-background-networking --disable-sync --disable-component-update --disable-default-apps --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-breakpad --disable-features=msEdgeFirstRunExperience,msEdgeShowFirstRunExperience --noerrdialogs --window-size=1060,840 --host-resolver-rules=\"MAP * ~NOTFOUND\" ";
         var url=new Uri(path).AbsoluteUri;
+        if(browser=="firefox") {
+            Directory.CreateDirectory(profile);
+            File.WriteAllLines(Path.Combine(profile,"user.js"),new[]{
+                "user_pref(\"browser.shell.checkDefaultBrowser\",false);",
+                "user_pref(\"browser.aboutwelcome.enabled\",false);",
+                "user_pref(\"browser.startup.firstrunSkipsHomepage\",true);",
+                "user_pref(\"browser.tabs.warnOnClose\",false);",
+                "user_pref(\"datareporting.policy.dataSubmissionEnabled\",false);",
+                "user_pref(\"browser.startup.homepage_override.mstone\",\"ignore\");"
+            });
+            flags="-no-remote -new-instance -profile \""+profile+"\" ";
+        }
         using(var process=StartPrivate(chrome,flags+url+(mode=="tabs"?" "+url+"?peer":""),name)) {
             Pid=process.Id;
             // Retain the original process handle for an accurate exit code.
@@ -351,7 +372,7 @@ sealed partial class Private : IWindowScope {
                     if(Hwnd!=IntPtr.Zero&&Active)break;
                 }
                 // Edge can relaunch itself on a fresh profile. Never adopt by title alone.
-                if(!Active && browser=="edge" && process.HasExited && process.ExitCode==0) {
+                if(!Active && (browser=="edge" || browser=="firefox" || browser=="brave") && process.HasExited && process.ExitCode==0) {
                     for(int i=0;i<160 && !Active;i++) {
                         await Task.Delay(150);
                         EnumDesktopWindows(GetThreadDesktop(GetCurrentThreadId()),(h,p)=>{
@@ -365,7 +386,7 @@ sealed partial class Private : IWindowScope {
                             using(var results=query.Get()) foreach(System.Management.ManagementObject row in results) {
                                 string line=(string)row["CommandLine"];
                                 if(!String.Equals((string)row["ExecutablePath"],chrome,StringComparison.OrdinalIgnoreCase) ||
-                                    line==null || !line.Replace("\"","").Contains("--user-data-dir="+profile+" ")) continue;
+                                    line==null || !line.Replace("\"","").Contains((browser=="firefox"?"-profile ":"--user-data-dir=")+profile+" ")) continue;
                                 Hwnd=h; Pid=id;
                                 return !Active;
                             }
@@ -389,7 +410,7 @@ sealed partial class Private : IWindowScope {
     }
 
     [STAThread] static int Main(string[] args) {
-        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys","guide"}.Contains(args[1]) || !new[]{"chrome","edge","chromium"}.Contains(args[0]))return 2;
+        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys","guide"}.Contains(args[1]) || !new[]{"chrome","edge","chromium","firefox","brave"}.Contains(args[0]))return 2;
         browser=args[0];
         mode=args[1];
         if(args.Length==2) {

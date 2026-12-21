@@ -136,10 +136,21 @@ namespace Batto {
             var u=Page.Client;
             var node=SelectedTab;
             if(((IUIAutomationSelectionItemPattern)node.GetCurrentPattern(10010)).CurrentIsSelected==0)return null;
-            var prefix=owner.App=="msedge" ? "Edge" : "";
+            if(owner.App=="firefox") {
+                if(node.CurrentClassName!="tabbrowser-tab" || node.CurrentProcessId!=owner.Pid)return null;
+                var strip=u.RawViewWalker.GetParentElement(node);
+                if(strip==null || strip.CurrentControlType!=50018 || strip.CurrentAutomationId!="tabbrowser-tabs" ||
+                    strip.CurrentProcessId!=owner.Pid)return null;
+                var toolbar=u.RawViewWalker.GetParentElement(strip);
+                if(toolbar==null || toolbar.CurrentAutomationId!="TabsToolbar" || toolbar.CurrentProcessId!=owner.Pid)return null;
+                var window=u.RawViewWalker.GetParentElement(toolbar);
+                return window!=null && window.CurrentClassName=="MozillaWindowClass" &&
+                    u.CompareElements(window,u.ElementFromHandle(owner.Hwnd))!=0 ? strip : null;
+            }
+            var prefix=owner.App=="msedge" ? "Edge" : owner.App=="brave" ? "Brave" : "";
             IUIAutomationElement container=null;
-            foreach(string cls in new[]{prefix+"Tab",prefix=="Edge" ? "EdgeTabContainerImpl" : "TabContainer",
-                prefix+"TabStrip","TabStripRegionView","BrowserView"}) {
+            foreach(string cls in new[]{prefix+"Tab",prefix=="Edge" ? "EdgeTabContainerImpl" : prefix+"TabContainer",
+                prefix+"TabStrip","TabStripRegionView",prefix=="Brave" ? "BraveBrowserView" : "BrowserView"}) {
                 if(node==null || node.CurrentProcessId!=owner.Pid)return null;
                 if(cls=="TabStripRegionView") {
                     if(!(node.CurrentClassName??"").Contains(cls))return null;
@@ -166,6 +177,7 @@ namespace Batto {
                 var u=Page.Client;
                 var buttons=SelectedTab.FindAll(TreeScope.TreeScope_Descendants,u.CreateAndCondition(
                     u.CreatePropertyCondition(30003,50000),u.CreatePropertyCondition(30012,
+                        owner.App=="firefox" ? "tab-close-button close-icon" :
                         owner.App=="msedge" ? "EdgeTabCloseButton" : "TabCloseButton")));
                 if(buttons.Length!=1)return false;
                 var button=buttons.GetElement(0);
@@ -178,14 +190,45 @@ namespace Batto {
             } catch(Exception) {return false;}
         }
 
+        [System.Runtime.InteropServices.DllImport("oleacc.dll")]
+        static extern int AccessibleObjectFromWindow(IntPtr hwnd,uint id,ref Guid iid,out Accessibility.IAccessible result);
+
+        // Firefox exposes its new-tab menu button without the UIA Invoke pattern.
+        bool FirefoxNewTab(IUIAutomationElement add) {
+            var r=add.CurrentBoundingRectangle;
+            var iid=typeof(Accessibility.IAccessible).GUID;
+            Accessibility.IAccessible node;
+            if(AccessibleObjectFromWindow(owner.Hwnd,0xfffffffc,ref iid,out node)!=0)return false;
+            for(int i=0;i<10 && node!=null;i++) {
+                var hit=node.accHitTest((r.left+r.right)/2,(r.top+r.bottom)/2);
+                if(hit is int && (int)hit==0) {
+                    if((int)node.get_accRole(0)!=43 || node.get_accName(0)!=add.CurrentName || !Recheck() || !Claim())return false;
+                    node.accDoDefaultAction(0);
+                    return true;
+                }
+                node=hit as Accessibility.IAccessible;
+            }
+            return false;
+        }
+
         // Only the browser's own tab strip qualifies. Never invoke page content named "New Tab".
         internal bool OpenTab() {
-            if(!HasTab || !Valid || (owner.App!="chrome" && owner.App!="msedge"))return false;
+            if(!HasTab || !Valid)return false;
             try {
                 var u=Page.Client;
                 var root=u.ElementFromHandle(owner.Hwnd);
+                if(owner.App=="firefox") {
+                    var tabs=TabContainer();
+                    if(tabs==null)return false;
+                    var matches=tabs.FindAll(TreeScope.TreeScope_Children,u.CreateAndCondition(
+                        u.CreatePropertyCondition(30003,50000),u.CreatePropertyCondition(30011,"tabs-newtab-button")));
+                    if(matches.Length!=1)return false;
+                    var add=matches.GetElement(0);
+                    if(add.CurrentProcessId!=owner.Pid || add.CurrentIsOffscreen!=0 || add.CurrentIsEnabled==0)return false;
+                    return FirefoxNewTab(add);
+                }
                 var condition=u.CreateAndCondition(u.CreatePropertyCondition(30003,50000),
-                    u.CreatePropertyCondition(30012,owner.App=="chrome" ? "TabStripControlButton" : "EdgeNewTabButton"));
+                    u.CreatePropertyCondition(30012,owner.App=="brave" ? "BraveNewTabButton" : owner.App=="chrome" ? "TabStripControlButton" : "EdgeNewTabButton"));
                 var buttons=root.FindAll(TreeScope.TreeScope_Descendants,condition);
                 IUIAutomationElement button=null;
                 for(int i=0;i<buttons.Length;i++) {
@@ -196,7 +239,7 @@ namespace Batto {
                     if(strip==null || strip.CurrentProcessId!=owner.Pid ||
                         !(strip.CurrentClassName??"").Contains("TabStripRegionView"))continue;
                     var browser=u.RawViewWalker.GetParentElement(strip);
-                    if(browser==null || browser.CurrentClassName!="BrowserView" || browser.CurrentProcessId!=owner.Pid || button!=null)return false;
+                    if(browser==null || browser.CurrentClassName!=(owner.App=="brave" ? "BraveBrowserView" : "BrowserView") || browser.CurrentProcessId!=owner.Pid || button!=null)return false;
                     button=candidate;
                 }
                 if(button==null)return false;

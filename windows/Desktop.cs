@@ -48,7 +48,7 @@ namespace Batto {
         public int Pid { get; private set; }
         public string App { get; private set; }
         readonly DateTime started;
-        public bool Browser { get { return App == "chrome" || App == "msedge"; } }
+        public bool Browser { get { return Catalog.BrowserLabel(App)!=""; } }
         public bool Self { get { using (var p = Process.GetCurrentProcess()) return Pid == p.Id; } }
 
         Owner(IntPtr handle, Process process) {

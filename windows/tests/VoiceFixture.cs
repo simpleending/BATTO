@@ -101,6 +101,7 @@ sealed partial class Private : IVoiceHost {
     }
     async Task SwitchDuringSpeech() {
         Prefs=new Preferences("unused"){Voice=true,Auto=true,Mode=ListenMode.Always};
+        if(App=="firefox" || App=="brave")Prefs.Catalog.AddTestBrowser(App,Environment.GetEnvironmentVariable("BATTO_TEST_BROWSER"));
         voice=new Voice(this);
         try {
             var initial=await Task.Run(()=>Proof());
@@ -136,12 +137,18 @@ sealed partial class Private : IVoiceHost {
             if(initial!=await Task.Run(()=>Proof()))throw new Exception("Address crossed tabs");
             Console.WriteLine("PASS pending URL dropped on tab change, stale yes inert");
             {
-                await Say("next tab");
+                var original=await Task.Run(()=>{
+                    var u=Batto.Page.Client;
+                    return (NativeUI.IUIAutomationSelectionItemPattern)u.ElementFromHandle(Hwnd).FindFirst(
+                        NativeUI.TreeScope.TreeScope_Descendants,u.CreateAndCondition(u.CreatePropertyCondition(30003,50019),
+                            u.CreatePropertyCondition(30079,true))).GetCurrentPattern(10010);
+                });
+                await Say("move one tab to the right");
                 await Task.Delay(500);
-                if(initial==await Task.Run(()=>Proof()))throw new Exception("Next tab did not switch, status "+Label());
-                await Say("previous tab");
+                if(await Task.Run(()=>original.CurrentIsSelected!=0))throw new Exception("Next tab did not switch, status "+Label());
+                await Say("go back a tab");
                 await Task.Delay(500);
-                if(initial!=await Task.Run(()=>Proof()))throw new Exception("Previous tab did not restore original, status "+Label());
+                if(await Task.Run(()=>original.CurrentIsSelected==0) || initial!=await Task.Run(()=>Proof()))throw new Exception("Previous tab did not restore original, status "+Label());
                 Console.WriteLine("PASS explicit next and previous tab without Auto prompts");
                 await Say("close this tab");
                 await Until(()=>Label()=="Close this tab?","close review in Auto");
@@ -152,7 +159,7 @@ sealed partial class Private : IVoiceHost {
                 await Task.Delay(400);
                 if(initial!=await Task.Run(()=>Proof()))throw new Exception("Stale close reached another tab");
                 Console.WriteLine("PASS stale yes cannot close a different tab");
-                await Say(browser=="edge" ? "open a new tab in edge" : "new tab in chrome");
+                await Say(App=="chrome" ? "new tab in chrome" : "open a new tab in "+browser);
                 await Task.Delay(600);
                 await Task.Run(()=>{
                     var u=Batto.Page.Client;
@@ -176,7 +183,7 @@ sealed partial class Private : IVoiceHost {
                 using(var target=new Target(this)) {
                     if(!Active || !await Task.Run(()=>target.Pin()))throw new Exception("Cannot bind owned new tab, active="+Active);
                 }
-                await Say("close this tab");
+                await Say("close out this tab");
                 await Until(()=>Label()=="Close this tab?","new tab review");
                 await Say("no");
                 await Until(()=>Label()=="Always listening","close declined");

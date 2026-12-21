@@ -37,16 +37,21 @@ namespace Batto {
             return m.Groups["subject"].Success ? "open "+m.Groups["subject"].Value : m.Groups["site"].Value;
         }
 
+        internal static string TabScope(string q,out string browser) {
+            var m=Regex.Match(q,@" "+InBrowser+@"\z");
+            browser=BrowserId(m.Groups["browser"].Value);
+            return m.Success ? q.Substring(0,m.Index) : q;
+        }
         Item BrowserRequest(string q) {
             if(q.Contains("tab")) {
-                var m=Regex.Match(q,@"\A(?:"+InBrowser+@",? )?(?:(?:open|create|start|give me|can i get) (?:(?:a )?new|another|a)|(?:a )?new) (?:"+BrowserWord+@" |browser )?tab(?: "+InBrowser+@")?\z");
+                var m=Regex.Match(q,@"\A(?:"+InBrowser+@",? )?(?:(?:open|create|start|give me|can i get) (?:(?:a )?(?:new|fresh)|another|a)|(?:a )?new) (?:"+BrowserWord+@" |browser )?tab(?: "+InBrowser+@")?(?: for me)?\z");
                 if(m.Success && m.Groups["browser"].Captures.Count<=1) {
                     var id=BrowserId(m.Groups["browser"].Value);
                     return Items.FirstOrDefault(x=>x.Kind==Kind.NewTab && x.Path==id);
                 }
-                m=Regex.Match(q,@"\Aclose (?:the |this )?(?:(?:current|active) )?(?:"+BrowserWord+@" )?tab(?: "+InBrowser+@")?\z");
-                if(m.Success && m.Groups["browser"].Captures.Count==1)
-                    return new Item(Kind.CloseTab,"Close this tab","Ask before closing","\uE711",BrowserId(m.Groups["browser"].Value));
+                m=Regex.Match(q,@"\Aclose (?:out )?(?:this one tab|the tab i(?:'m| am) on|(?:the |this |my )?(?:(?:current|active) )?(?:"+BrowserWord+@" )?tab)(?: "+InBrowser+@")?\z");
+                if(m.Success && m.Groups["browser"].Captures.Count<=1)
+                    return m.Groups["browser"].Success ? new Item(Kind.CloseTab,"Close this tab","Ask before closing","\uE711",BrowserId(m.Groups["browser"].Value)) : Commands["close this tab"];
             }
             string browser;
             var subject=SiteRequest(q,out browser);

@@ -1,6 +1,6 @@
 # Direct browser navigation
 
-Use the [Windows launcher](windows.md) directly with Chrome or Edge for everyday control. This page covers a separate developer experiment and isolated tests.
+Use the [Windows launcher](windows.md) directly for tab commands in Chrome, Edge, Brave or Firefox. This page covers a separate developer experiment and isolated tests.
 
 ## Start the private browser
 
@@ -45,7 +45,13 @@ The browser checks use only a sandboxed headless browser, the local practice pag
 .\windows\tests\check.ps1 -Private -PrivateBrowser edge
 .\windows\tests\check.ps1 -PrivateTabs -PrivateBrowser chrome
 .\windows\tests\check.ps1 -PrivateTabs -PrivateBrowser edge
+$env:BATTO_TEST_BROWSER = 'D:\test\brave\brave.exe'
+.\windows\tests\check.ps1 -PrivateTabs -PrivateBrowser brave
+$env:BATTO_TEST_BROWSER = 'D:\test\firefox\firefox.exe'
+.\windows\tests\check.ps1 -PrivateTabs -PrivateBrowser firefox
 ```
+
+Use the absolute path to a disposable browser copy. Resolve first-run prompts in the test environment before running. The harness never accepts terms. It registers the test binary in a temporary catalog so named voice commands work without a system installation.
 
 Each run opens a fresh test profile on a new, noninteractive Windows desktop with a local fixture, no keyboard injection and no microphone. The disposable test profiles and logs live under the Cargo target directory in windows-verification. Omitting -PrivateBrowser retains the Playwright Chromium option using BATTO_TEST_CHROMIUM. The test process requires the exact owned window, PID and private desktop in place of the missing OS foreground. It checks unique document focus instead of global keyboard focus. The shipping launcher requires global focus. The -Private test times 24 generated speech releases, checks page event counters and then checks small steps, invalidation, replay and ineligible controls. The -PrivateTabs test switches between two local fixture tabs via accessibility and verifies that a pending command expires even on return to the original tab. Neither test can validate live hotkeys, real microphone latency, arbitrary sites or foreground behavior. The unrelated -Browser option is an interactive harness.
 

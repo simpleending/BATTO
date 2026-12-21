@@ -1,5 +1,5 @@
 param([switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [switch]$PrivateGuide,[switch]$Samples,[ValidateSet('chrome','edge','chromium')][string]$PrivateBrowser='chromium')
+    [switch]$PrivateGuide,[switch]$Samples,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
 $fx=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -34,7 +34,7 @@ foreach($surface in 'Panel','Dialog','Pill','Note'){
 }
 if ($Model) {
     $check=Join-Path $out 'Batto.ModelVoice.exe'
-    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:ModelVoiceVerification "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\ModelVoiceVerification.cs"
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:ModelVoiceVerification "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\ModelVoiceVerification.cs"
     if ($LASTEXITCODE) { throw "Model fixture build returned $LASTEXITCODE" }
     $fixture=New-Item -ItemType Directory -Path (Join-Path $out ('model-fixture-'+[Guid]::NewGuid().ToString('N')))
     $link=New-Item -ItemType Junction -Path ($fixture.FullName+'.link') -Target $fixture.FullName
@@ -55,7 +55,7 @@ if ($IntentRunner -and ($Flow -or $Private)) {
 }
 if ($Flow) {
     $check=Join-Path $out 'Batto.DesktopFlow.exe'
-    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:DesktopFlowVerify /r:System.Management.dll "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\DesktopFlowVerify.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs"
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:DesktopFlowVerify /r:System.Management.dll "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\DesktopFlowVerify.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs"
     if ($LASTEXITCODE) { throw "Flow build returned $LASTEXITCODE" }
     & $check
     if ($LASTEXITCODE) { throw "Flow test returned $LASTEXITCODE" }
@@ -66,7 +66,8 @@ if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGui
     $resources+="/define:FIELD_FIXTURE"
     $testExe=Join-Path $out 'Batto.Private.exe'
     $html=Join-Path $PSScriptRoot 'page.html'
-    if ((Get-FileHash -LiteralPath $html).Hash -ne 'A2BFA1E20DE22B5D1BC88830594D068404E169CD431A2BF800B41A5B7405DFE3') {throw 'Fixture mismatch'}
+    $fixture=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($html).Replace("`r`n","`n"))
+    if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '0F6A9F7DA88E0B560D202549388C6643D16BACC5221FC92AF484E0846F0787C0') {throw 'Fixture mismatch'}
     Copy-Item -LiteralPath $html -Destination (Join-Path $out 'page.html')
     if($PrivateGuide){
         $guide=Join-Path $PSScriptRoot 'guide.html'
@@ -74,7 +75,7 @@ if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGui
         if([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-','') -ne '76D379B2697B7B15260A6DFCF07A838ACFDA86B36636E610D9ECA4ED413E5996'){throw 'Unexpected guide fixture'}
         [IO.File]::WriteAllBytes((Join-Path $out 'guide.html'),$bytes)
     }
-    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Private /r:System.Management.dll "/out:$testExe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs" "$PSScriptRoot\FieldFixture.cs"
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Private /r:System.Management.dll "/out:$testExe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs" "$PSScriptRoot\FieldFixture.cs"
     if ($LASTEXITCODE) { throw "Private build returned $LASTEXITCODE" }
     $mode=if ($PrivateKeys) {'keys'} elseif ($PrivateVoice) {'voice'} elseif ($PrivateTabs) {'tabs'} else {'speed'}
     if($PrivateGuide){$mode='guide'}
@@ -85,19 +86,19 @@ if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGui
 if ($Speed -or $BuildSpeed) {
     $speedExe=if ($Batch) {Join-Path $out 'Batto.Batch.exe'} else {Join-Path $out 'Batto.Speed.exe'}
     $defines=if ($Batch) { '/define:BASELINE' } else { '/define:STREAM' }
-    & "$fx\csc.exe" $defines /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Speed "/out:$speedExe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Speed.cs"
+    & "$fx\csc.exe" $defines /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Speed "/out:$speedExe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Speed.cs"
     if ($LASTEXITCODE) { throw "Speed build returned $LASTEXITCODE" }
     if ($BuildSpeed) {return}
     & $speedExe
     if ($LASTEXITCODE) { throw "Speed run returned $LASTEXITCODE" }
     return
 }
-& "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Verify "/out:$exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs"
+& "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Verify "/out:$exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs"
 if ($LASTEXITCODE) { throw "Build returned $LASTEXITCODE" }
 if ($Samples) { & $exe samples } elseif ($Speech) { & $exe speech } else { & $exe }
 if ($LASTEXITCODE) { throw "Tests returned $LASTEXITCODE" }
 if ($Browser) {
-    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Fixture "/out:$out\Batto.Fixture.exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Fixture.cs"
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Fixture "/out:$out\Batto.Fixture.exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Fixture.cs"
     if ($LASTEXITCODE) { throw "Fixture build returned $LASTEXITCODE" }
     & node "$PSScriptRoot\browser.cjs"
     if ($LASTEXITCODE) { throw "Browser checks returned $LASTEXITCODE" }

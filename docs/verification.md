@@ -1,4 +1,10 @@
-# Windows release verification · 0.3.4 candidate
+# Windows release verification · 0.3.5 candidate
+
+On Windows, Firefox 162.0.2 and Brave 1.101.67 ran from disposable copies. Chrome 159 and Edge 159 used separate test profiles. All four selected a uniquely named tab through the parser and native accessibility controls. With Always listening and Auto, synthesized speech moved one tab right and back, opened a third tab in the named browser and cancelled or confirmed a close. A stale “yes” could not close a different tab. The last remaining tab stayed open.
+
+The tests used local pages on noninteractive desktops and registered the disposable programs only in the test catalog. They did not measure live microphone accuracy, first-run setup, foreground focus, vertical tabs or every browser theme. Tab titles were supplied directly to the parser for the named selection check. See the [background test commands](navigation.md#repeatable-background-checks).
+
+## Previous Windows release · 0.3.4
 
 Windows Speech recognized generated requests to open GitHub in Chrome, a new tab in Edge, an example.com address in Edge and a Python subreddit in Chrome. Parser checks also covered browser-first wording, aliases, preserved URL case and conflicting browser names. The speech suite reported 2,690 assertions. These are repeatable examples, not a measure of real-world word accuracy.
 

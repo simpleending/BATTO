@@ -128,7 +128,7 @@ namespace Batto {
             return false;
         }
         internal string BrowserMove(string action) {
-            if(!IsBrowser || page==null || !Recheck())return "Choose an active Chrome or Edge tab.";
+            if(!IsBrowser || page==null || !Recheck())return "Choose an active browser tab.";
             if(action.Contains("zoom")) {
                 var z=page.Document.GetCurrentPattern(10028) as IUIAutomationTransformPattern2;
                 if(z==null || z.CurrentCanZoom==0)return "Page zoom unavailable. Use Ctrl +, − or 0.";

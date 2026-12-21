@@ -18,7 +18,7 @@ namespace Batto {
             if(s.Length==1 && s[0]>='1' && s[0]<='9')return s[0]-'0';
             return Math.Max(Array.IndexOf(Numbers,s),Array.IndexOf(Positions,s))+1;
         }
-        internal string Verb="",Label="",Scope="",Text="";
+        internal string Verb="",Label="",Scope="",Text="",Browser="";
         internal int Index,Role;
         internal bool Reference;
         internal bool Preview {get{return Verb=="show" || Verb=="grid" || Verb=="help" || Verb=="find" || Verb=="practice" || Verb=="timing";}}
@@ -55,7 +55,15 @@ namespace Batto {
                 a.Verb="pane";return a;
             }
             if(q.EndsWith(" in a new tab"))q=q.Substring(0,q.Length-" in a new tab".Length);
-            var m=Regex.Match(q,@"\A(?:(?:go|switch|move|jump) to |select |open )?(?:the )?(?:tab (?:number )?(?<n>\w+)|(?<n>\w+) tab)\z");
+            var unscoped=q;
+            if(Regex.IsMatch(q,@"\btab\b")) {
+                q=Catalog.TabScope(q,out a.Browser);
+                q=Regex.Replace(q,@"\A(?:take me to|switch over to|jump over to) ","switch to ");
+                q=Regex.Replace(q,@"\A(?:go|move|switch) (?:a |one )?tab (?:to the )?(left|right)\z","$1 tab");
+                q=Regex.Replace(q,@"\Ago back (?:a|one) tab\z","previous tab");
+                q=Regex.Replace(q,@"\Ago forward (?:a|one) tab\z","next tab");
+            }
+            var m=Regex.Match(q,@"\A(?:(?:go|switch|move|jump) to |select |open )?(?:(?:the|my) )?(?:tab (?:number )?(?<n>\w+)|(?<n>\w+) tab)\z");
             if(m.Success) {
                 string n=m.Groups["n"].Value;
                 a.Index=Number(n);
@@ -73,6 +81,8 @@ namespace Batto {
                 if(Regex.IsMatch(a.Label,@"\b(and|or|then|not|never|don't|close|new)\b") || !Hit.Safe(a.Label))return null;
                 a.Verb="switch";a.Role=50019;return a;
             }
+            q=unscoped;
+            a.Browser="";
             m=Regex.Match(q,@"\Afind (.+?) on (?:this |the )?page\z|\Afind on page (.+)\z");
             if(m.Success) {a.Verb="find";a.Label=m.Groups[1].Value+m.Groups[2].Value;return a;}
             q=Regex.Replace(q,@"^(?:no|actually)[, ]+","");
