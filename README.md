@@ -24,6 +24,9 @@ The Windows ZIP includes Potion and Needle. BATTO checks Potion in the backgroun
 | I want to… | What to do |
 | --- | --- |
 | Open an app | Say “open Chrome”, “launch Chrome” or “open Notepad”. BATTO must recognize the installed app. |
+| Choose the browser | Say “open GitHub in Chrome” or “open Reddit in a new Edge tab”. A named browser overrides your saved preference for that request. |
+| Switch tabs | With Chrome or Edge in front, say “next tab”, “go to the second tab” or “switch to the GitHub tab”. Say “show tabs” if more than one matches. |
+| Close a tab | Say “close this tab”, then “yes” or “no”. Even in Auto, BATTO asks before closing and keeps the last tab open. |
 | Choose a website | Say “open a website”. With the launcher in front and Always listening on, say “GitHub”. |
 | Visit a subreddit | Say “open the Python subreddit”, “open Reddit programming” or “open R slash Linux”. Try “open subreddit spelled R U S T” for tricky names. |
 | Open a specific page | Say “open example dot com slash about” or paste a full HTTPS link in the launcher. Check the destination before saying “yes”. Say “no” to cancel. |

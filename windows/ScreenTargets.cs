@@ -29,15 +29,15 @@ namespace Batto {
     }
 
     sealed partial class Page {
-        static bool InScope(IUIAutomationElement node,IUIAutomationElement root,string scope,bool tab) {
-            if(scope=="" && !tab)return true;
+        static bool InScope(IUIAutomationElement node,IUIAutomationElement root,string scope) {
+            if(scope=="")return true;
             for(int depth=0;depth<18;depth++) {
                 node=Client.RawViewWalker.GetParentElement(node);
                 if(node==null)return false;
-                if(Client.CompareElements(node,root)!=0)return tab;
+                if(Client.CompareElements(node,root)!=0)return false;
                 int type=node.CurrentControlType;
                 if(type==DocumentType || node.CurrentIsPassword!=0)return false;
-                if(tab || type==EditType)continue;
+                if(type==EditType)continue;
                 if(Hit.Matches(node.CurrentName??"",scope))return true;
                 // Do not borrow a label from another row or from a whole document.
                 if(type==50007 || type==50029 || type==50026 || type==50028) {
@@ -58,7 +58,8 @@ namespace Batto {
                 types=Client.CreateAndCondition(types,condition);
             var cache=Client.CreateCacheRequest();
             foreach(int property in new[]{Name,Type,30001,Focusable,30173})cache.AddProperty(property);
-            var entries=root.FindAllBuildCache(Descendants,types,cache);
+            // Browser tab commands enumerate the native strip once, in provider order.
+            var entries=root.FindAllBuildCache(tabs ? TreeScope.TreeScope_Children : Descendants,types,cache);
             if(entries.Length>4096)return null;
             var hits=new List<Hit>();
             for(int i=0;i<entries.Length;i++) {
@@ -70,8 +71,14 @@ namespace Batto {
                 if(a.Role==50020 && Convert.ToInt32(node.GetCachedPropertyValue(30173))<=80050)continue;
                 if(!text && a.Role!=50020 && !tabs && role!=50005 && node.CachedIsKeyboardFocusable==0)continue;
                 var r=node.CachedBoundingRectangle;
-                if(r.right<=r.left || r.bottom<=r.top || !InScope(node,root,a.Scope,tabs))continue;
+                if(r.right<=r.left || r.bottom<=r.top || (!tabs && !InScope(node,root,a.Scope)))continue;
                 hits.Add(new Hit{Node=node,Role=role,Label=name,Box=Rectangle.FromLTRB(r.left,r.top,r.right,r.bottom)});
+            }
+            if(tabs) {
+                // Never renumber a filtered list for a positional command.
+                if(a.Verb=="switch" && a.Label=="" &&
+                    root.FindAll(TreeScope.TreeScope_Children,Is(Type,TabType)).Length!=hits.Count)return null;
+                return hits;
             }
             return hits.OrderBy(h=>h.Box.Top).ThenBy(h=>h.Box.Left).ToList();
         }
@@ -92,8 +99,9 @@ namespace Batto {
     sealed partial class Target {
         internal List<Hit> Locate(Guided a) {
             try {
-                if(page==null || !Valid || (a.Role==50019 && !IsBrowser))return null;
-                var root=IsBrowser && a.Role!=50019 ? page.Document : Page.Client.ElementFromHandle(owner.Hwnd);
+                if(!Valid || (a.Role==50019 ? !HasTab : page==null))return null;
+                var root=a.Role==50019 ? TabContainer() : IsBrowser ? page.Document : Page.Client.ElementFromHandle(owner.Hwnd);
+                if(root==null)return null;
                 var hits=Page.Locate(root,a,Cancellation);
                 return Recheck() ? hits : null;
             } catch(Exception){return null;}

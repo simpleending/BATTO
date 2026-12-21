@@ -125,6 +125,7 @@ namespace Batto {
                 var rule=new GrammarBuilder { Culture=culture };
                 if(wake!="")rule.Append(wake);
                 rule.Append(body);
+                rule.Append(new Choices("in chrome","in edge","in firefox","in brave"),0,1);
                 engine.LoadGrammar(new Grammar(rule) { Name="address" });
             };
             var community=new GrammarBuilder { Culture=culture };
@@ -316,6 +317,19 @@ namespace Batto {
             // “Bring up a new tablet” otherwise competes with “…a new tab on Edge”.
             foreach(string request in list.Where(q=>q.StartsWith("open ",StringComparison.Ordinal) && !q.Contains(" tab on ")).ToArray())
                 foreach(string verb in Catalog.OpenVerbs) list.Add(verb+request.Substring(4));
+            // Keep destination and browser slots separate in the parser. Only installed
+            // browsers and the local catalog supply high-confidence speech examples.
+            var sites=catalog.Items.Where(x=>x.Kind==Kind.Website).Select(x=>Catalog.Clean(x.Name)).ToArray();
+            foreach(var site in sites)list.Add("open "+site+" in a new tab");
+            foreach(var tab in catalog.Items.Where(x=>x.Kind==Kind.NewTab && x.Path!="")) {
+                string browser=Catalog.Clean(Catalog.BrowserLabel(tab.Path));
+                list.Add("open another tab in "+browser);
+                list.Add("close this tab in "+browser);
+                foreach(var site in sites) {
+                    list.Add("open "+site+" in "+browser);
+                    list.Add("open "+site+" in a new "+browser+" tab");
+                }
+            }
             return list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }

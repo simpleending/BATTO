@@ -72,7 +72,7 @@ namespace Batto {
                     if (reader.BaseStream.Position < raw.Length) {
                         if(reader.ReadString()!="guide.1")throw new InvalidDataException();
                         data.PreferredBrowser=reader.ReadByte();data.ScrollBy=reader.ReadByte();data.PreviewTargets=reader.ReadBoolean();
-                        if(data.PreferredBrowser>2 || data.ScrollBy>2)throw new InvalidDataException();
+                        if(data.PreferredBrowser>4 || data.ScrollBy>2)throw new InvalidDataException();
                     }
                     if(reader.BaseStream.Position < raw.Length) {
                         if(reader.ReadString()!="models.1")throw new InvalidDataException();
@@ -111,7 +111,7 @@ namespace Batto {
                     if (options) { writer.Write("options.1"); writer.Write(Theme); writer.Write(false); }
                     if(Profile!="" || guidance) { if(!Personal.Valid(Profile))return false; writer.Write("profile.1"); writer.Write(Profile); }
                     if(guidance) {
-                        if(PreferredBrowser>2 || ScrollBy>2)return false;
+                        if(PreferredBrowser>4 || ScrollBy>2)return false;
                         writer.Write("guide.1");writer.Write(PreferredBrowser);writer.Write(ScrollBy);writer.Write(PreviewTargets);
                     }
                     if(models) { writer.Write("models.1");writer.Write(UsePotion);writer.Write(UseNeedle); }

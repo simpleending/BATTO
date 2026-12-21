@@ -464,6 +464,7 @@ namespace Batto {
             switch (item.Kind) {
                 case Kind.Launcher: case Kind.Sites: ShowResults("",false,item.Kind==Kind.Sites); break;
                 case Kind.Address: voice.Start(0,false,query.Text); break;
+                case Kind.CloseTab: voice.Start(0,false,query.Text); break;
                 case Kind.NewTab: case Kind.Control: voice.Start(0,false,item.Name); break;
                 case Kind.Scroll: case Kind.SearchField: case Kind.Focus: case Kind.ReviewClose:
                     if (browserTurn == null) Status(item.Kind == Kind.ReviewClose ? "Open a GitHub pull request in Chrome or Edge first." : "Press " + item.Hint + " in the target window.");
@@ -478,17 +479,15 @@ namespace Batto {
             }
         }
         internal static Item BrowserHost(Catalog catalog, string app) {
-            string preferred = app=="msedge" ? "Edge" : app=="firefox" ? "Firefox" : app=="brave" ? "Brave" : "Chrome";
-            return catalog.Items.Where(x=>x.Kind==Kind.App && (x.Name=="Chrome" || x.Name=="Edge" ||
-                x.Name=="Firefox" || x.Name=="Brave")).OrderByDescending(x=>x.Name==preferred).FirstOrDefault();
+            if(Catalog.BrowserLabel(app)!="")return catalog.BrowserApp(app);
+            return catalog.BrowserApp("chrome") ?? catalog.BrowserApp("msedge") ??
+                catalog.BrowserApp("firefox") ?? catalog.BrowserApp("brave");
         }
 
         internal static ProcessStartInfo Destination(Catalog catalog,Item item,string originalApp) {
             if(!catalog.CanOpen(item))return null;
-            var host=item.Kind==Kind.App ? item : BrowserHost(catalog,originalApp);
-            if(item.Kind==Kind.NewTab && item.Path!="")
-                host=catalog.Items.SingleOrDefault(x=>x.Kind==Kind.App &&
-                    String.Equals(Path.GetFileNameWithoutExtension(x.Path),item.Path,StringComparison.OrdinalIgnoreCase));
+            var requested=item.Kind==Kind.NewTab && item.Path!="" ? item.Path : item.Browser;
+            var host=item.Kind==Kind.App ? item : BrowserHost(catalog,requested ?? originalApp);
             return host==null ? null : new ProcessStartInfo(host.Path,host==item ? "" : item.Kind==Kind.NewTab ? "about:blank" : item.Path) {
                 UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(host.Path)
             };
@@ -496,7 +495,7 @@ namespace Batto {
 
         public void OpenApp(Item item,string originalApp) {
             var start=Destination(Prefs.Catalog,item,Preferred(originalApp));
-            if (start==null) { voice.Stop("Install a supported browser to open a site."); return; }
+            if (start==null) { voice.Stop("That browser is unavailable. Choose an installed browser."); return; }
             try {
                 using (Process.Start(start)) { }
                 if (view.IsVisible) Hide();
@@ -504,7 +503,8 @@ namespace Batto {
         }
 
         internal string Preferred(string app) {
-            return Prefs.PreferredBrowser==1 ? "chrome" : Prefs.PreferredBrowser==2 ? "msedge" : app;
+            return Prefs.PreferredBrowser==1 ? "chrome" : Prefs.PreferredBrowser==2 ? "msedge" :
+                Prefs.PreferredBrowser==3 ? "firefox" : Prefs.PreferredBrowser==4 ? "brave" : app;
         }
         void EditAlias() { if (Selected != null && Prefs.Catalog.Items.Contains(Selected)) Settings(Selected); }
         public void Settings(Item selected = null) {

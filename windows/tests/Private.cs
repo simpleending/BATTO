@@ -49,6 +49,7 @@ sealed partial class Private : IWindowScope {
     public bool Browser {get{return true;}}
     public string App {get{return browser=="edge"?"msedge":"chrome";}}
     string desktop;
+    volatile bool verifiedNewTab;
     static string browser, mode;
     public bool Active {get{
         int pid;
@@ -56,7 +57,8 @@ sealed partial class Private : IWindowScope {
         if(tid==0||pid!=Pid||Desk(tid)!=desktop||Win.GetForegroundWindow()!=IntPtr.Zero)return false;
         var title=new StringBuilder(200);
         GetWindowText(Hwnd,title,200);
-        return title.ToString().StartsWith("BATTO isolated navigation",StringComparison.Ordinal);
+        return title.ToString().StartsWith("BATTO isolated navigation",StringComparison.Ordinal) ||
+            (verifiedNewTab && mode=="tabs" && title.ToString().StartsWith("New tab",StringComparison.OrdinalIgnoreCase));
     }}
     public bool Focused(IUIAutomationElement document, IUIAutomationElement editor) {
         if(!Active || editor.CurrentHasKeyboardFocus==0)return false;
@@ -230,6 +232,8 @@ sealed partial class Private : IWindowScope {
             if(!await Task.Run(()=>tab.Pin()))throw new Exception("Missing tab binding");
             var tabs=await Task.Run(()=>tab.Locate(Guided.Parse("show tabs")));
             if(tabs==null || tabs.Count!=2)throw new Exception("Browser tabs were not identified");
+            if(await Task.Run(()=>tab.CloseTab(App=="chrome" ? "msedge" : "chrome")))
+                throw new Exception("Wrong browser accepted close");
             var other=await Task.Run(()=>tabs.Single(x=>((IUIAutomationSelectionItemPattern)x.Node.GetCurrentPattern(10010)).CurrentIsSelected==0));
             if(!await Task.Run(()=>tab.SwitchTab(other)))throw new Exception("Verified tab selection failed");
             await Task.Delay(300);

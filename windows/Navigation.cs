@@ -104,7 +104,8 @@ namespace Batto {
             if(a.Preview || (keyboard && a.Verb!="read") || a.Verb=="monitor" || a.Verb=="more" || a.Verb=="point" || a.Verb=="match" || a.Verb=="open" ||
                 (a.Verb=="describe" || a.Verb=="mark"))
                 Execute(current,item,true);
-            else Route(current,item,clear && a.Verb!="read" && a.Verb!="open" && a.Verb!="browser" && a.Verb!="switch");
+            else Route(current,item,clear && a.Verb!="read" && a.Verb!="open" && a.Verb!="browser" &&
+                (a.Verb!="switch" || (!a.Reference && !app.Prefs.PreviewTargets)));
             return true;
         }
 
@@ -192,10 +193,10 @@ namespace Batto {
                     if(!follow && a.Text=="next heading" && old!=null && old.Query.Role==50020 && current.SameDocument(old.Source) && SameList(old.All,hits))prior=old.Selected;
                     index=(prior+(a.Text=="previous match" ? -1 : 1)+hits.Count)%hits.Count;
                     offset=index/9*9;
-                } else if(a.Verb=="switch" && a.Label=="" && !a.Reference) {
+                } else if(a.Verb=="switch" && a.Label=="" && !a.Reference && a.Index==0) {
                     int selected=hits.FindIndex(h=>((IUIAutomationSelectionItemPattern)h.Node.GetCurrentPattern(10010)).CurrentIsSelected!=0);
                     if(selected<0 || hits.Count<2){End("No other visible tab.");return;}
-                    index=(selected+hits.Count+(a.Text=="next tab" ? 1 : -1))%hits.Count;
+                    index=a.Text=="last tab" ? hits.Count-1 : (selected+hits.Count+(a.Text=="next tab" ? 1 : -1))%hits.Count;
                 } else if(subset.Count==1 && a.Index==0)index=subset[0];
                 if(index>=hits.Count){End("That number is unavailable.");return;}
                 if(a.Verb=="show" || a.Verb=="more" || a.Verb=="find" || a.Verb=="match" || index<0 ||

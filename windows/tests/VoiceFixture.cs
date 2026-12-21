@@ -135,8 +135,24 @@ sealed partial class Private : IVoiceHost {
             await Task.Delay(400);
             if(initial!=await Task.Run(()=>Proof()))throw new Exception("Address crossed tabs");
             Console.WriteLine("PASS pending URL dropped on tab change, stale yes inert");
-            if(browser!="chromium") {
-                await Say(browser=="chrome" ? "new tab in chrome" : "open a new tab in edge");
+            {
+                await Say("next tab");
+                await Task.Delay(500);
+                if(initial==await Task.Run(()=>Proof()))throw new Exception("Next tab did not switch, status "+Label());
+                await Say("previous tab");
+                await Task.Delay(500);
+                if(initial!=await Task.Run(()=>Proof()))throw new Exception("Previous tab did not restore original, status "+Label());
+                Console.WriteLine("PASS explicit next and previous tab without Auto prompts");
+                await Say("close this tab");
+                await Until(()=>Label()=="Close this tab?","close review in Auto");
+                await Task.Run((Action)SwitchFixtureTab);
+                await Until(()=>Label()=="Always listening","changed tab retires close");
+                await Say("yes");
+                await Task.Run((Action)SwitchFixtureTab);
+                await Task.Delay(400);
+                if(initial!=await Task.Run(()=>Proof()))throw new Exception("Stale close reached another tab");
+                Console.WriteLine("PASS stale yes cannot close a different tab");
+                await Say(browser=="edge" ? "open a new tab in edge" : "new tab in chrome");
                 await Task.Delay(600);
                 await Task.Run(()=>{
                     var u=Batto.Page.Client;
@@ -148,8 +164,41 @@ sealed partial class Private : IVoiceHost {
                         else if(((NativeUI.IUIAutomationSelectionItemPattern)tab.GetCurrentPattern(10010)).CurrentIsSelected!=0)selected++;
                     }
                     if(tabs.Length!=3 || old!=2 || selected!=1)throw new Exception("New tab count "+tabs.Length+" existing "+old+" newly selected "+selected);
+                    var docs=u.ElementFromHandle(Hwnd).FindAll(NativeUI.TreeScope.TreeScope_Descendants,u.CreateAndCondition(u.CreatePropertyCondition(30003,50030),u.CreatePropertyCondition(30022,false)));
+                    for(int i=0;i<tabs.Length;i++) {
+                        var tab=tabs.GetElement(i);
+                        if(((NativeUI.IUIAutomationSelectionItemPattern)tab.GetCurrentPattern(10010)).CurrentIsSelected!=0)
+                            Console.WriteLine("Owned blank tab "+tab.CurrentName+", visible documents "+docs.Length);
+                    }
                 });
                 Console.WriteLine("PASS Always + Auto opened one new tab and preserved both original fixture tabs");
+                verifiedNewTab=true;
+                using(var target=new Target(this)) {
+                    if(!Active || !await Task.Run(()=>target.Pin()))throw new Exception("Cannot bind owned new tab, active="+Active);
+                }
+                await Say("close this tab");
+                await Until(()=>Label()=="Close this tab?","new tab review");
+                await Say("no");
+                await Until(()=>Label()=="Always listening","close declined");
+                if(!Active)throw new Exception("Declining close moved the browser");
+                await Say("close this tab");
+                await Until(()=>Label()=="Close this tab?","retry close");
+                await Say("yes");
+                await Task.Delay(600);
+                verifiedNewTab=false;
+                await Task.Run((Action)SwitchFixtureTab);
+                await Task.Run((Action)SwitchFixtureTab);
+                Console.WriteLine("PASS approved close left both original tabs intact");
+                await Task.Delay(350);
+                await Say("close this tab");
+                await Until(()=>Label()=="Close this tab?","close one of two");
+                await Say("yes");
+                await Task.Delay(500);
+                using(var last=new Target(this)) {
+                    if(!await Task.Run(()=>last.Pin() && last.Locate(Guided.Parse("show tabs")).Count==1 && !last.CloseTab(null)))
+                        throw new Exception("Last-tab guard failed");
+                }
+                Console.WriteLine("PASS final tab cannot be closed");
             }
         } finally {voice.Stop();}
     }

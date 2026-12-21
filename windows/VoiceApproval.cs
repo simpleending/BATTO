@@ -41,8 +41,10 @@ namespace Batto {
                 (item.Launchable && !app.Prefs.Catalog.CanOpen(item))) {
                 End("Choose a known app and try again."); return;
             }
+            if(item.Kind==Kind.CloseTab && (!current.HasTab ||
+                (item.Path!=null && item.Path!=current.AppName))) { End("Choose the tab in the requested browser first.");return; }
             if(item.Kind==Kind.ReviewClose && !current.IsBrowser) { End("Open a pull request on GitHub first."); return; }
-            if(item.Guide==null && !item.Launchable && !item.MovesWindow && !current.HasPage) { End("No matching controls in this window."); return; }
+            if(item.Guide==null && !item.Launchable && !item.MovesWindow && item.Kind!=Kind.CloseTab && !current.HasPage) { End("No matching controls in this window."); return; }
             approvalKey = approvalKey==LastApprovalKey ? FirstApprovalKey : approvalKey+1;
             var offered=new Approval(current,item,approvalKey,app.Register(approvalKey,0x4001,'Y'));
             pending=offered;
@@ -55,6 +57,7 @@ namespace Batto {
             var item=offered.Item;
             string answer=(handsFree ? "Mic on · Say yes or no" : "Hold " + app.Prefs.Keys[2] + " · Say yes or no");
             if (!item.Launchable) answer=offered.Target.BrowserName+" · "+answer;
+            if (item.Browser!=null) answer=Catalog.BrowserLabel(item.Browser)+" · "+answer;
             if (offered.Registered) answer+=" · Alt + Y";
             hud.Show(item.Kind==Kind.Address ? (item.Name.Contains("/") ? item.Name : item.Name+"?") : item.Launchable ? "Open " + item.Name + "?" :
                 item.Kind==Kind.ReviewClose ? "Focus the Close pull request button?" :

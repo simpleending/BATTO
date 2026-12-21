@@ -6,6 +6,22 @@ using System.Speech.Synthesis;
 using System.Threading;
 using Batto;
 
+namespace Batto {
+    sealed partial class Catalog {
+        // Exercise launch planning on machines without every browser. Nothing is started.
+        internal static Catalog BrowserFixture() {
+            var fixture=new Catalog();
+            foreach(string id in new[]{"firefox","brave"}) {
+                if(fixture.BrowserApp(id)!=null)continue;
+                string name=BrowserLabel(id);
+                fixture.Items.Add(new Item(Kind.App,name,"Test","",Path.Combine(Path.GetTempPath(),"BATTO fixture",id+".exe")));
+                fixture.AddTab(name);
+            }
+            return fixture;
+        }
+    }
+}
+
 class Verify {
     static int total;
     static void Check(bool ok, string label) {
@@ -44,6 +60,7 @@ class Verify {
         var second=Guided.Parse("focus the second reply under Alex");
         Check(second.Role==50004 && second.Verb=="focus" && second.Scope=="alex" && second.Index==2,"scope plus ordinal");
         Check(Guided.Parse("open the Python subreddit")==null && Guided.Parse("open chrome")==null,"preserve destination routes");
+        Check(Guided.Parse("go to example dot com in Edge")==null,"site request takes priority over finding a control");
         Check(Guided.Parse("no, the one under Alex").Scope=="alex","spoken correction");
         Check(Guided.Parse("show the second one").Reference && Guided.Parse("show the second one").Index==2,"ordinal hint");
         Check(Guided.Parse("switch to the GitHub tab").Label=="github","tab name");
@@ -164,7 +181,24 @@ class Verify {
             "never open example.com","open example dot com actually reddit","open example.com --new-window","open example.com --flag"})
             Check(Catalog.Address(query)==null && c.Exact(query)==null,"no ambiguous domain "+query);
         var browser=c.Exact("open chrome");
+        var browsers=Catalog.BrowserFixture();
+        foreach(string id in new[]{"firefox","brave"}) {
+            var program=browsers.BrowserApp(id);
+            var name=Catalog.BrowserLabel(id);
+            foreach(string phrase in new[]{"open a new tab in "+name,"new "+name+" tab","in "+name+" open a new tab"}) {
+                var start=Launcher.Destination(browsers,browsers.Exact(phrase),"chrome");
+                Check(start.FileName==program.Path && start.Arguments=="about:blank" && !start.UseShellExecute,"blank tab plan "+phrase);
+            }
+            var known=Launcher.Destination(browsers,browsers.Exact("open GitHub in "+name),"msedge");
+            var address=Launcher.Destination(browsers,Catalog.Address("open the Python subreddit in "+name),"chrome");
+            Check(known.FileName==program.Path && known.Arguments=="https://github.com/" && !known.UseShellExecute,"known site plan "+id);
+            Check(address.FileName==program.Path && address.Arguments=="https://www.reddit.com/r/python/" && !address.UseShellExecute,"reviewed site plan "+id);
+        }
         if(browser!=null) {
+            var routed=c.Exact("please open GitHub in a new Chrome tab");
+            Check(routed!=null && Launcher.Destination(c,routed,"msedge").FileName==browser.Path,"explicit browser overrides preferred browser");
+            Check(c.Exact("can you open another tab in Google Chrome please")!=null,"another tab with browser name");
+            Check(Guided.Parse("go to the second tab").Index==2,"ordinal tab switching");
             foreach(var phrase in new[]{"open a new tab in chrome","new tab in chrome","open a tab in chrome",
                 "open a new chrome tab","can you open a new tab in google chrome","give me a new tab in chrome"}) {
                 var tab=c.Exact(phrase);
@@ -172,10 +206,47 @@ class Verify {
                 Check(tab.Kind==Kind.NewTab && start.FileName==browser.Path && start.Arguments=="about:blank" &&
                     !start.UseShellExecute,"new Chrome tab from another app "+phrase);
             }
-            foreach(var phrase in new[]{"don't open a new tab","close this tab","open a new tab in chrome or edge",
+            foreach(var phrase in new[]{"don't open a new tab","close all tabs","close this tab and open reddit","never close this tab","open a new tab in chrome or edge",
                 "new tab in chrome --flag","please do not open chrome","open a new tab and send"})
                 Check(c.Exact(phrase)==null,"ambiguous or negative tab command "+phrase);
             Check(Launcher.Destination(c,new Item(Kind.NewTab,"New tab","","","chrome"),"chrome")==null,"reject unlisted tab action");
+            foreach(var phrase in new[]{"close this tab","close the current tab","close tab in chrome","please close the active tab"}) {
+                var close=SpokenIntents.Resolve(c,new Transcript(phrase,true));
+                Check(close.Item!=null && close.Item.Kind==Kind.CloseTab && !close.AllowAuto &&
+                    !Listening.MayAuto(close.Item,phrase,true) && !c.CanOpen(close.Item),"close requires local review "+phrase);
+            }
+            foreach(var suffix in new[]{" in Google Chrome"," in a new Chrome tab"," in a new tab in chrome"," using Chrome"}) {
+                var site=c.Search("open GitHub"+suffix).Single();
+                var start=Launcher.Destination(c,site,"msedge");
+                Check(start.FileName==browser.Path && start.Arguments=="https://github.com/" && !start.UseShellExecute,"website via "+suffix);
+                var url=Catalog.Address("open example.com/SomePath?Case=Sensitive"+suffix);
+                Check(url!=null && url.Browser=="chrome" && url.Path=="https://example.com/SomePath?Case=Sensitive","literal via "+suffix);
+            }
+            foreach(string phrase in new[]{"go to the second tab","switch to tab two","select tab number 2","open the second tab"})
+                Check(Guided.Parse(phrase).Index==2 && Guided.Parse(phrase).Verb=="switch","tab position "+phrase);
+            Check(c.Exact("open GitHub").Browser==null && c.Exact("open github in chrome or edge")==null,
+                "browser choice remains local to one request");
+            foreach(var phrase in new[]{"Chrome, open GitHub","open Chrome and go to GitHub","open a new Chrome tab for GitHub","open Chrome to GitHub"}) {
+                var start=Launcher.Destination(c,c.Exact(phrase),"msedge");
+                Check(start!=null && start.FileName==browser.Path && start.Arguments=="https://github.com/","single browser-first destination "+phrase);
+            }
+            Check(Guided.Parse("switch to tab 12").Index==12 && Guided.Parse("switch to the GitHub or Reddit tab")==null,
+                "higher positions and ambiguous tabs");
+            Check(Catalog.Address("open reddit in Chrome in Edge")==null && c.Exact("a tab")==null,
+                "partial and conflicting browser intents stay inactive");
+            var address=Catalog.Address("please open example.com/MixedCase in Chrome please");
+            Check(address!=null && address.Path=="https://example.com/MixedCase" && address.Browser=="chrome","polite qualified address");
+            foreach(string id in new[]{"firefox","brave","msedge","chrome"}) {
+                string name=Catalog.BrowserLabel(id);
+                var site=c.Exact("open GitHub in "+name);
+                var start=Launcher.Destination(c,site,"chrome");
+                var host=c.BrowserApp(id);
+                Check(site!=null && site.Browser==id && (host==null ? start==null : start.FileName==host.Path),
+                    "explicit browser never falls back "+name);
+                if(host==null)continue;
+                var blank=Launcher.Destination(c,c.Exact("open a new tab in "+name),"chrome");
+                Check(blank.FileName==host.Path && blank.Arguments=="about:blank","installed browser for blank tab "+name);
+            }
             foreach(var request in new[]{"launch chrome","open google chrome","open chrome"}) {
                 var launch=Launcher.Destination(c,c.Exact(request),"");
                 Check(launch.FileName==browser.Path && launch.Arguments=="" && !launch.UseShellExecute,"launch installed Chrome "+request);
@@ -297,6 +368,10 @@ class Verify {
             p.ScrollBy=2;p.PreferredBrowser=1;p.PreviewTargets=true;
             Check(p.Save() && Preferences.Load(path).ScrollBy==2 && Preferences.Load(path).PreferredBrowser==1 &&
                 Preferences.Load(path).PreviewTargets,"guidance preferences round trip");
+            foreach(byte b in new byte[]{3,4}) {
+                p.PreferredBrowser=b;
+                Check(p.Save() && Preferences.Load(path).PreferredBrowser==b,"Firefox and Brave preferences round trip");
+            }
             p.ScrollBy=p.PreferredBrowser=0;p.PreviewTargets=false;
             Check(Preferences.Load(path).UsePotion && Preferences.Load(path).UseNeedle,"old profiles retain both model defaults");
             foreach(bool potion in new[]{true,false}) foreach(bool needle in new[]{false,true}) {
@@ -397,10 +472,17 @@ class Verify {
             var web=recognized==null || !recognized.Website ? null : Catalog.Address(recognized.Text,true);
             Check(web!=null && web.Path=="https://"+pair[1] && c.CanOpen(web),"spoken web route "+sample+" recognized "+(recognized==null?"nothing":recognized.Text+" web="+recognized.Website));
         }
+        foreach(var phrase in new[]{"open example dot com in edge","open the python subreddit in chrome"}) {
+            var text=Speech.Decode(Spoken(phrase),Speech.Commands(c),CancellationToken.None);
+            var site=text!=null && text.Website ? Catalog.Address(text.Text,true) : null;
+            Check(site!=null && (phrase.EndsWith("edge") ? site.Browser=="msedge" && site.Path=="https://example.com/" :
+                site.Browser=="chrome" && site.Path=="https://www.reddit.com/r/python/"),"spoken site plus browser "+phrase+" got "+(text==null?"none":text.Text));
+        }
         foreach(var phrase in new[]{"open launcher","open the launcher","open a website","open git hub","go to youtube"})
             Check(ListenSample(phrase,"",c)==phrase,"spoken destination "+phrase);
         if(c.Exact("open chrome")!=null)
-            foreach(var phrase in new[]{"launch chrome","open chrome","open google chrome","open a new tab in chrome","new tab in chrome","open a new chrome tab"})
+            foreach(var phrase in new[]{"launch chrome","open chrome","open google chrome","open a new tab in chrome","new tab in chrome","open a new chrome tab",
+                "open github in chrome","open another tab in chrome","close this tab","go to the second tab"})
                 Check(ListenSample(phrase,"",c)==phrase,"installed browser "+phrase);
         if(c.Exact("open edge")!=null) {
             Check(ListenSample("open a new tab in edge","",c)=="open a new tab in edge","Edge tab in Always mode");

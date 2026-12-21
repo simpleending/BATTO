@@ -1,4 +1,12 @@
-# Windows release verification · 0.3.3
+# Windows release verification · 0.3.4 candidate
+
+Windows Speech recognized generated requests to open GitHub in Chrome, a new tab in Edge, an example.com address in Edge and a Python subreddit in Chrome. Parser checks also covered browser-first wording, aliases, preserved URL case and conflicting browser names. The speech suite reported 2,690 assertions. These are repeatable examples, not a measure of real-world word accuracy.
+
+On separate private Windows desktops, Chrome 159, Edge 159 and Playwright Chromium 159 each switched forward and back without an Auto prompt. A stale “yes” after a tab change left both original tabs open. Each browser opened a third tab, waited for approval to close it, accepted a cancellation and then closed it after a fresh request and “yes”. A separate check verified that the last remaining tab could not be closed. Chrome exposed two documents on New Tab. The tab-only fallback successfully verified the native tab without choosing either document.
+
+The fixtures checked the private desktop, process, window and local test pages in place of the interactive foreground check. They used generated audio and temporary browser profiles. The separate Chrome and Edge voice suites covered push to talk, wake word, continuous listening, confirmation, Stop and Escape. Firefox and Brave launch tests inspected executable and argument selection with simulated catalog entries. Neither application was installed for a live launch.
+
+## Previous Windows release · 0.3.3
 
 On an isolated Windows desktop, we raised WPF click and drag events on the real controls. Double-clicking the pill left one visible launcher with the microphone indicator on. We sampled the moving glass surface, collapsed the launcher, checked the bar’s position and size, then verified that a generated command ran once. We also checked idle expansion with the mic off, reopening during collapse, minimizing, Stop and Escape. These checks don’t measure perceived smoothness or physical mouse timing across displays.
 

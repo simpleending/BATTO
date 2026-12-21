@@ -17,6 +17,9 @@ namespace Batto {
         int used;
         volatile bool focusing;
         Page page;
+        IUIAutomationElement blankTab;
+        IUIAutomationElement SelectedTab {get{return page==null ? blankTab : page.SelectedTab;}}
+        internal bool HasTab {get{return IsBrowser && SelectedTab!=null;}}
         internal CancellationToken Cancellation { get { return stop.Token; } }
         internal bool Valid { get { return !stop.IsCancellationRequested && age.ElapsedMilliseconds < 35000 && owner.Active && !TakenOver; } }
         [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -38,7 +41,7 @@ namespace Batto {
         internal void ReleaseGuard() {guarding=false;}
         internal void Interrupt() {stop.Cancel();}
         internal bool HasEditor { get { return direct != null ? direct.Editor : page != null && page.Editor != null; } }
-        internal string BrowserName { get { return owner.App == "msedge" ? "Edge" : owner.App == "chrome" ? "Chrome" : "this window"; } }
+        internal string BrowserName { get { return owner.Browser ? Catalog.BrowserLabel(owner.App) : "this window"; } }
         internal string AppName { get { return owner.App; } }
         internal Owner Window { get { return owner as Owner; } }
         internal bool HasPage { get { return page!=null || direct!=null; } }
@@ -89,13 +92,36 @@ namespace Batto {
             }
             if (direct != null) return direct.Pin(() => Valid) && Valid;
             page = Page.Read(owner);
-            return page != null && Valid;
+            if(page!=null)return Valid;
+            // Chromium's New Tab sometimes exposes no single accessible document.
+            // Keep this identity out of all page, focus and text operations.
+            try {
+                blankTab=ReadBlankTab();
+                return blankTab!=null && TabContainer()!=null && Valid;
+            } catch(Exception){return false;}
+        }
+
+        IUIAutomationElement ReadBlankTab() {
+            var u=Page.Client;
+            var tabs=u.ElementFromHandle(owner.Hwnd).FindAll(TreeScope.TreeScope_Descendants,
+                u.CreateAndCondition(u.CreatePropertyCondition(30003,50019),u.CreatePropertyCondition(30079,true)));
+            if(tabs.Length!=1)return null;
+            var tab=tabs.GetElement(0);
+            // Chrome appends live memory usage to the accessible label.
+            return tab.CurrentIsOffscreen==0 && System.Text.RegularExpressions.Regex.IsMatch(tab.CurrentName??"",
+                @"(?i)\ANew tab(?: - Memory usage - [\d.,]+ [KMG]B)?\z") ? tab : null;
         }
 
         internal bool Recheck() {
             if (!Valid) return false;
             if (!owner.Browser) return page==null || (page.Same(Page.Read(owner)) && Valid);
             if (direct != null) return direct.Run("check", () => Valid) && Valid;
+            if(blankTab!=null) {
+                try {
+                    var now=ReadBlankTab();
+                    return now!=null && Page.Client.CompareElements(now,blankTab)!=0 && Valid;
+                } catch(Exception){return false;}
+            }
             return page != null && page.Same(Page.Read(owner)) && Valid;
         }
 
@@ -103,9 +129,58 @@ namespace Batto {
             return Interlocked.CompareExchange(ref used, 1, 0) == 0 && Valid;
         }
 
+        // A web page can expose tab roles and "Close" buttons too. Only use the native
+        // tab strip that owns the selected tab pinned at the beginning of this utterance.
+        IUIAutomationElement TabContainer() {
+            if(!HasTab || !Valid)return null;
+            var u=Page.Client;
+            var node=SelectedTab;
+            if(((IUIAutomationSelectionItemPattern)node.GetCurrentPattern(10010)).CurrentIsSelected==0)return null;
+            var prefix=owner.App=="msedge" ? "Edge" : "";
+            IUIAutomationElement container=null;
+            foreach(string cls in new[]{prefix+"Tab",prefix=="Edge" ? "EdgeTabContainerImpl" : "TabContainer",
+                prefix+"TabStrip","TabStripRegionView","BrowserView"}) {
+                if(node==null || node.CurrentProcessId!=owner.Pid)return null;
+                if(cls=="TabStripRegionView") {
+                    if(!(node.CurrentClassName??"").Contains(cls))return null;
+                } else if(node.CurrentClassName!=cls)return null;
+                if(node.CurrentControlType==50018 && container==null)container=node;
+                node=u.RawViewWalker.GetParentElement(node);
+            }
+            return container;
+        }
+
+        bool HasAnotherTab() {
+            var strip=TabContainer();
+            if(strip==null)return false;
+            var u=Page.Client;
+            var other=u.CreateAndCondition(u.CreatePropertyCondition(30003,50019),u.CreatePropertyCondition(30079,false));
+            var sibling=strip.FindFirst(TreeScope.TreeScope_Children,other);
+            return sibling!=null && sibling.CurrentProcessId==owner.Pid && sibling.CurrentClassName==SelectedTab.CurrentClassName;
+        }
+
+        internal bool CloseTab(string requested) {
+            if(requested!=null && requested!=owner.App)return false;
+            try {
+                if(!HasAnotherTab())return false;
+                var u=Page.Client;
+                var buttons=SelectedTab.FindAll(TreeScope.TreeScope_Descendants,u.CreateAndCondition(
+                    u.CreatePropertyCondition(30003,50000),u.CreatePropertyCondition(30012,
+                        owner.App=="msedge" ? "EdgeTabCloseButton" : "TabCloseButton")));
+                if(buttons.Length!=1)return false;
+                var button=buttons.GetElement(0);
+                var invoke=button.GetCurrentPattern(10000) as IUIAutomationInvokePattern;
+                if(invoke==null || button.CurrentProcessId!=owner.Pid || button.CurrentIsOffscreen!=0 ||
+                    button.CurrentIsEnabled==0 || !Recheck())return false;
+                if(!HasAnotherTab() || !Claim())return false;
+                invoke.Invoke();
+                return true;
+            } catch(Exception) {return false;}
+        }
+
         // Only the browser's own tab strip qualifies. Never invoke page content named "New Tab".
         internal bool OpenTab() {
-            if(!owner.Browser || page==null || !Valid || (owner.App!="chrome" && owner.App!="msedge"))return false;
+            if(!HasTab || !Valid || (owner.App!="chrome" && owner.App!="msedge"))return false;
             try {
                 var u=Page.Client;
                 var root=u.ElementFromHandle(owner.Hwnd);
@@ -242,10 +317,10 @@ namespace Batto {
         });
         internal static IUIAutomation2 Client { get { return client.Value; } }
         readonly PageKey key;
-        internal readonly IUIAutomationElement Document, Editor, Search;
+        internal readonly IUIAutomationElement Document, Editor, Search, SelectedTab;
 
         Page(IUIAutomationElement doc, IUIAutomationElement selected, IUIAutomationElement field, IUIAutomationElement box) {
-            Document = doc; Search = box; Editor = field;
+            Document = doc; Search = box; Editor = field; SelectedTab=selected;
             key = new PageKey(doc.GetRuntimeId(), selected.GetRuntimeId(),
                 field == null ? null : field.GetRuntimeId(), box == null ? null : box.GetRuntimeId());
         }

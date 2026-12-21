@@ -47,6 +47,13 @@ namespace Batto {
         internal static Item Address(string input, bool speech=false) {
             if(String.IsNullOrWhiteSpace(input) || input.Length>4096 || input.Any(Char.IsControl))return null;
             string text=input.Trim();
+            if(text.EndsWith(" please",StringComparison.OrdinalIgnoreCase))text=text.Substring(0,text.Length-7);
+            string browser;
+            string destination=SiteRequest(text,out browser);
+            var site=ParseAddress(destination,speech);
+            return site==null ? null : site.InBrowser(browser);
+        }
+        static Item ParseAddress(string text,bool speech) {
             string q=CommandText(text);
             if(!WebRequest(q))return null;
 
@@ -69,6 +76,7 @@ namespace Batto {
             var community=Regex.Match(body,@"^(?:(?:r/|r slash |reddit (?!dot )|subreddit (?:for )?)(?<name>.+)|(?:the )?(?<name>.+?) (?:subreddit|on reddit|reddit))$");
             if(community.Success && !body.Contains(" dot ") && !body.Contains(".")) {
                 string name=community.Groups["name"].Value;
+                if(Regex.IsMatch(name,@"\b(?:in|on|using|with) (?:a new tab|"+BrowserWord+@")\b"))return null;
                 if(name.StartsWith("spelled ",StringComparison.Ordinal))name=name.Substring(8);
                 if(speech && name.EndsWith("'s",StringComparison.Ordinal))name=name.Substring(0,name.Length-2);
                 if(name.Contains(" "))name=JoinSpoken(name);
@@ -119,7 +127,9 @@ namespace Batto {
 
         internal bool CanOpen(Item item) {
             if(item==null || !item.Launchable)return false;
-            if(item.Kind!=Kind.Address)return Items.Contains(item);
+            if(item.Browser!=null && BrowserApp(item.Browser)==null)return false;
+            if(item.Kind!=Kind.Address)return Items.Contains(item) ||
+                (item.Kind==Kind.Website && Items.Contains(item.Site) && item.Path==item.Site.Path);
             var site=PageAddress(item.Name);
             return site!=null && site.Path==item.Path && site.Name==item.Name;
         }

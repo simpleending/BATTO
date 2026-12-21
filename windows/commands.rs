@@ -34,6 +34,9 @@ pub fn guided() -> String {
         "reset zoom",
         "next tab",
         "previous tab",
+        "last tab",
+        "switch to the next tab",
+        "go to the previous tab",
         "show tabs",
         "scroll to top",
         "scroll to bottom",
@@ -69,6 +72,14 @@ pub fn guided() -> String {
         for verb in ["show", "focus", "open", "number", "monitor", "grid"] {
             words.push(format!("{verb} {n}"));
         }
+        words.push(format!("switch to tab {n}"));
+        words.push(format!("go to tab {n}"));
+    }
+    for n in [
+        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "last",
+    ] {
+        words.push(format!("go to the {n} tab"));
+        words.push(format!("switch to the {n} tab"));
     }
     words.join("\n")
 }

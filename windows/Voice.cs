@@ -118,7 +118,7 @@ namespace Batto {
             var address=keyboardAction==null ? null : Catalog.Address(keyboardAction);
             var action=keyboardAction==null || keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
             bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null ||
-                (action!=null && action.Kind==Kind.NewTab));
+                (action!=null && (action.Kind==Kind.NewTab || action.Kind==Kind.CloseTab)));
             if (keepListening && Busy) return;
             if (handsFree && !keepListening) Stop("",true);
             if (pending!=null) {
@@ -153,7 +153,8 @@ namespace Batto {
                 if (current != turn) return;
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
                 if(TryGuide(current,keyboardAction,true,true))return;
-                if(address!=null) OfferApproval(current,address);
+                if(action!=null && action.Kind==Kind.CloseTab) OfferApproval(current,action);
+                else if(address!=null) OfferApproval(current,address);
                 else if(action==null) await Suggest(current,keyboardAction);
                 else Execute(current,action.Kind==Kind.Scroll ? ScrollSize(action,Catalog.Clean(keyboardAction),current.AppName) : action,action.Kind==Kind.NewTab);
                 return;
@@ -312,7 +313,7 @@ namespace Batto {
                     End("Which way? Say “up” or “down”."); return;
                 }
             }
-            if (app.Prefs.Auto && clear) { Execute(current,item,true); return; }
+            if (app.Prefs.Auto && clear && item.Kind!=Kind.CloseTab) { Execute(current,item,true); return; }
             current.ReleaseGuard();
             OfferApproval(current,item);
         }
@@ -325,6 +326,11 @@ namespace Batto {
             }
             Phase(3000);
             hud.Show("Checking " + item.Name + "…", handsFree ? "Microphone on" : "Microphone off");
+            if(item.Kind==Kind.CloseTab) {
+                bool closed=approved && await Task.Run(()=>current.CloseTab(item.Path));
+                if(current==turn)End(closed ? "Close requested." : "Keep another tab open and check the active tab.");
+                return;
+            }
             if(item.Kind==Kind.NewTab && current.IsBrowser && (item.Path=="" || item.Path==current.AppName)) {
                 bool opened=await Task.Run(()=>current.OpenTab());
                 if(current==turn)End(opened ? "Opened a new tab." : "Couldn’t verify the tab bar.");
@@ -365,9 +371,8 @@ namespace Batto {
             if (item.MovesWindow) { End(moves.Apply(current.Window,item.Kind)); return; }
             if(lockedApp!="") {
                 var launcher=app as Launcher;
-                if(item.Kind==Kind.NewTab && item.Path!="" && item.Path!=lockedApp) { End("Restricted to "+lockedApp+".");return; }
-                var host=item.Kind==Kind.App ? item : Launcher.BrowserHost(app.Prefs.Catalog,launcher==null ? current.AppName : launcher.Preferred(current.AppName));
-                if(host==null || !String.Equals(System.IO.Path.GetFileNameWithoutExtension(host.Path),lockedApp,StringComparison.OrdinalIgnoreCase)) {
+                var start=Launcher.Destination(app.Prefs.Catalog,item,launcher==null ? current.AppName : launcher.Preferred(current.AppName));
+                if(start==null || !String.Equals(System.IO.Path.GetFileNameWithoutExtension(start.FileName),lockedApp,StringComparison.OrdinalIgnoreCase)) {
                     End("Restricted to "+lockedApp+".");return;
                 }
             }

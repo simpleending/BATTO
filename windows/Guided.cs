@@ -25,6 +25,7 @@ namespace Batto {
         internal static Guided Parse(string value) {
             if(String.IsNullOrWhiteSpace(value) || value.Length>180)return null;
             string q=Catalog.Clean(value).TrimEnd('?','!','.');
+            if(Catalog.WebRequest(q) && Catalog.Address(value)!=null)return null;
             if(q.StartsWith("show me ")) q="show "+q.Substring(8);
             else q=Catalog.CommandText(q);
             var a=new Guided{Text=q};
@@ -54,8 +55,24 @@ namespace Batto {
                 a.Verb="pane";return a;
             }
             if(q.EndsWith(" in a new tab"))q=q.Substring(0,q.Length-" in a new tab".Length);
-            var m=Regex.Match(q,@"\A(?:switch to |select |open )(?:the )?(.+?) tab\z|\A(?:switch to tab|find tab) (.+)\z");
-            if(m.Success) {a.Verb="switch";a.Role=50019;a.Label=m.Groups[1].Value+m.Groups[2].Value;return a;}
+            var m=Regex.Match(q,@"\A(?:(?:go|switch|move|jump) to |select |open )?(?:the )?(?:tab (?:number )?(?<n>\w+)|(?<n>\w+) tab)\z");
+            if(m.Success) {
+                string n=m.Groups["n"].Value;
+                a.Index=Number(n);
+                if(n=="next" || n=="right")a.Text="next tab";
+                else if(n=="previous" || n=="left" || n=="prior")a.Text="previous tab";
+                else if(n=="last")a.Text="last tab";
+                else if(a.Index==0 && !Regex.IsMatch(n,@"^[1-9]\d?$"))a.Text="";
+                else if(a.Index==0)a.Index=Int32.Parse(n);
+                if(a.Text!=""){a.Verb="switch";a.Role=50019;return a;}
+                a.Text=q;
+            }
+            m=Regex.Match(q,@"\A(?:switch to |go to |jump to |select |open )(?:(?:the|my) )?(.+?) tab\z|\A(?:switch to tab|go to tab|find tab) (.+)\z");
+            if(m.Success) {
+                a.Label=m.Groups[1].Value+m.Groups[2].Value;
+                if(Regex.IsMatch(a.Label,@"\b(and|or|then|not|never|don't|close|new)\b") || !Hit.Safe(a.Label))return null;
+                a.Verb="switch";a.Role=50019;return a;
+            }
             m=Regex.Match(q,@"\Afind (.+?) on (?:this |the )?page\z|\Afind on page (.+)\z");
             if(m.Success) {a.Verb="find";a.Label=m.Groups[1].Value+m.Groups[2].Value;return a;}
             q=Regex.Replace(q,@"^(?:no|actually)[, ]+","");

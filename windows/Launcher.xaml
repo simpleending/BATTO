@@ -290,6 +290,7 @@
                 <DockPanel Margin="6,10,6,4">
                   <ComboBox Name="PreferredBrowser" DockPanel.Dock="Right" SelectedIndex="0" Width="135" Padding="6,4" AutomationProperties.Name="Browser for new sites">
                     <ComboBoxItem>Current</ComboBoxItem><ComboBoxItem>Chrome</ComboBoxItem><ComboBoxItem>Edge</ComboBoxItem>
+                    <ComboBoxItem>Firefox</ComboBoxItem><ComboBoxItem>Brave</ComboBoxItem>
                   </ComboBox>
                   <TextBlock Text="Open sites in" VerticalAlignment="Center"/>
                 </DockPanel>

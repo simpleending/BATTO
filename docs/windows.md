@@ -12,6 +12,22 @@ With Auto enabled, try **“open a new tab in Chrome”**, **“new tab in Chrom
 
 Say **“open Antigravity”** or **“open Visual Studio Code”** for installations in the standard user or system program folders. Open the launcher to check which apps BATTO found. Windows Speech can miss short phrases. If “new tab” is missed, try the full request with the browser name.
 
+## Browse by voice or keyboard
+
+| Request | Result |
+| --- | --- |
+| “Open GitHub in Chrome” | Open the known site in Chrome for this request. |
+| “Open Reddit in a new Edge tab” | Send the Reddit homepage to Edge. |
+| “Open example dot com in Edge” | Show the full address and requested browser for approval. |
+| “Next tab” or “previous tab” | Switch within the current native tab strip. |
+| “Go to the second tab” or “switch to tab three” | Select a visible position. The first tab is number one. |
+| “Switch to the GitHub tab” | Look for one matching tab title. If there are several, use “show tabs” and choose by number. |
+| “Close this tab” | Ask for confirmation in the original browser. Say “no” to cancel or “yes” to close. |
+
+You can also type requests in the launcher. For a tab action, open the launcher from the browser with **Ctrl + Space** so BATTO can remember the original tab. **Auto** can act on a clear, unambiguous switch. A close always needs confirmation. Changing tabs while the prompt is open cancels it. BATTO leaves the last tab open and never dismisses a browser’s unsaved-work prompt.
+
+Chrome and Edge expose native tab controls on the tested Windows installations. A hidden, grouped or unsupported tab strip can prevent a command. Firefox and Brave are launch destinations when installed in standard program folders. BATTO does not control their existing tab strips. If a named browser is unavailable, choose an installed one. For new sites, an explicit browser name takes priority over the preference in Settings.
+
 ## First run
 
 On x64 Windows, open the standalone **Batto.Windows.exe** or build with `cargo run --locked --offline -- app` at the project root. The Rust build uses the installed .NET Framework 4.8 x64 C# compiler, WPF, System.Speech and Windows UI Automation. Building requires the Windows SDK x64 resource compiler and x64 TlbImp from the .NET Framework 4.8 SDK. The compiler embeds the native UI Automation interfaces, so the standalone app does not need the SDK or a sidecar DLL. It downloads nothing. Running the Rust program with no arguments on Windows also starts the launcher. Keep that wrapper with its original build tree. The standalone Windows executable contains its own resources.
@@ -64,7 +80,9 @@ You can ask “could you pull up my pull requests” or “please bring up Calcu
 | “Move this window left” or “snap window right” | Moves the original resizable, non-maximized window to half of its monitor |
 | “Restore window” | Undoes the last move on that window |
 
-Sites open in the original browser when BATTO recognizes its installed executable. Otherwise BATTO chooses a supported browser from the catalog. Windows and the browser choose the profile and tab for new destinations. BATTO never passes a spoken URL to a shell. The close shortcut needs Chrome or Edge to expose the current github.com pull request URL and exactly one enabled button with the expected English label. If verification fails, use the page directly. BATTO cannot submit the close action.
+With the browser preference set to **Current**, sites open in the original browser when BATTO recognizes its installed executable. From another app, BATTO chooses a supported browser from the catalog. Windows and the browser choose the profile and tab for new destinations. BATTO never passes a spoken URL to a shell.
+
+“Close this pull request” only focuses GitHub’s button. Chrome or Edge must expose the current github.com pull request URL and exactly one enabled button with the expected English label. You complete that action on GitHub.
 
 Try **jump to the search field**, **put the cursor in the reply box** or **scroll down** from a Windows app. Use the voice or direct keyboard shortcut while the app is active. Windows UI Automation must expose a single eligible field or scroll area. Tabbed apps, web views and custom controls may be unavailable. The launcher’s saved-tab shortcuts work in Chrome and Edge. Window moves with Auto can skip approval during push to talk or after a wake phrase. Continuous listening still asks.
 

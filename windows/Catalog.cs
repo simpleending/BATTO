@@ -8,12 +8,22 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace Batto {
-    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose, Control, Launcher, Sites, Address, Practice, Profile, NewTab }
+    enum Kind { App, Website, Focus, SearchField, Scroll, Settings, Clips, Snippets, NewSnippet, Draft, Left, Right, Restore, Answer, ReviewClose, Control, Launcher, Sites, Address, Practice, Profile, NewTab, CloseTab }
 
     sealed class Item {
         internal readonly Kind Kind;
         internal readonly string Name, Icon, Path;
         internal string Hint;
+        internal string Browser {get;private set;}
+        internal Item Site {get;private set;}
+        internal Item InBrowser(string browser) {
+            if(String.IsNullOrEmpty(browser))return this;
+            var route=(Item)MemberwiseClone();
+            route.Site=this;
+            route.Browser=browser;
+            route.Hint=Catalog.BrowserLabel(browser)+" · "+Hint;
+            return route;
+        }
         internal int Step;
         internal NativeUI.IUIAutomationElement Control;
         internal bool DirectFocus;
@@ -131,8 +141,10 @@ namespace Batto {
                       catch (UnauthorizedAccessException) { }
                 }
             }
-            App("Chrome", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                @"Google\Chrome\Application\chrome.exe", "\uE774");
+            App("Chrome",local,@"Google\Chrome\Application\chrome.exe","\uE774");
+            App("Edge",local,@"Microsoft\Edge\Application\msedge.exe","\uE774");
+            App("Brave",local,@"BraveSoftware\Brave-Browser\Application\brave.exe","\uE774");
+            App("Firefox",local,@"Mozilla Firefox\firefox.exe","\uE774");
             var home=new Item(Kind.Launcher,"Open launcher","BATTO","\uE721");
             var sites=new Item(Kind.Sites,"Open a website","Browse websites","\uE774");
             foreach(string verb in new[]{"open","show","launch"}) {
@@ -151,10 +163,6 @@ namespace Batto {
                     Commands[verb+" "+host]=item;
                 }
             }
-            foreach(var item in Items.Where(i=>i.Kind==Kind.App && (i.Name=="Chrome" || i.Name=="Edge"))) {
-                string full=item.Name=="Chrome" ? "google chrome" : "microsoft edge";
-                foreach(var verb in new[]{"open","launch","start"}) Commands[verb+" "+full]=item;
-            }
             foreach(var item in Items.Where(i=>i.Kind==Kind.App && i.Name.StartsWith("Antigravity",StringComparison.Ordinal))) {
                 string suffix=item.Name=="Antigravity" ? "" : " ide";
                 foreach(var verb in new[]{"open","launch","start"})
@@ -162,8 +170,10 @@ namespace Batto {
                         Commands[verb+" "+name+suffix]=item;
             }
             AddTab("");
-            foreach(string browser in new[]{"Chrome","Edge"})
+            foreach(string browser in new[]{"Chrome","Edge","Brave","Firefox"})
                 if(Items.Any(x=>x.Kind==Kind.App && x.Name==browser)) AddTab(browser);
+            foreach(var phrase in new[]{"close tab","close this tab","close the tab","close the current tab","close current tab","close the active tab"})
+                Commands[phrase]=new Item(Kind.CloseTab,"Close this tab","Ask before closing","\uE711");
         }
 
         void EditorApps(string root) {
@@ -183,7 +193,9 @@ namespace Batto {
             if(browser!="") {
                 foreach(var prefix in new[]{"open a tab in ","a new tab in ","give me a new tab in ","can i get a new tab in "})
                     Commands[prefix+Clean(browser)]=tab;
-                var full=browser=="Chrome" ? "google chrome" : "microsoft edge";
+                var full=browser=="Chrome" ? "google chrome" : browser=="Edge" ? "microsoft edge" :
+                    browser=="Firefox" ? "mozilla firefox" : "brave browser";
+                foreach(var verb in new[]{"open","launch","start"})Commands[verb+" "+full]=Items.Single(x=>x.Kind==Kind.App && x.Name==browser);
                 Commands["new tab in "+full]=Commands["open a new tab in "+full]=tab;
                 Commands["in "+Clean(browser)+" open a new tab"]=tab;
             }
@@ -243,8 +255,8 @@ namespace Batto {
             string answer = Arithmetic.Evaluate(query.Replace('×', '*').Replace('÷', '/'));
             if (answer != null)
                 return new List<Item> { new Item(Kind.Answer, answer, "Copy result", "\uE8EF") };
-            Item route;
-            if (Commands.TryGetValue(query,out route)) return new List<Item> { route };
+            var route=Exact(input);
+            if (route!=null && route.Kind!=Kind.Scroll) return new List<Item> { route };
             var address=Address(input);
             if(address!=null)return new List<Item> { address };
             if(input.Length>128 || (WebRequest(query) && (query.Contains("://") || query.Contains(" dot ") || query.Contains("/"))))
@@ -262,9 +274,16 @@ namespace Batto {
 
         // Only a complete final turn may propose an automatic action. Search never activates a row.
         internal Item Exact(string phrase) {
-            string q = CommandText(phrase);
+            string q = CommandText(phrase).TrimEnd('?','!','.');
             var scroll=Scroll(q);
             if(scroll!=null) return scroll;
+            if(q.Length>180)return null;
+            var item=Known(q);
+            if(item!=null)return item;
+            return BrowserRequest(q);
+        }
+
+        Item Known(string q) {
             Item route;
             if (Commands.TryGetValue(q,out route)) return route;
             var match = Regex.Match(q, @"^(open|launch|start) ([a-z0-9 ]+)$");
