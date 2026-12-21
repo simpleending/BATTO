@@ -130,6 +130,17 @@ namespace Batto {
             rows = Get<ListBox>("Results");
             SessionEvents = Win.WTSRegisterSessionNotification(handle, 0);
             voice = new Voice(host ?? this,view,moves);
+            voice.hud.OpenPanel=()=>{
+                bool opening=!view.IsVisible;
+                if(opening)view.Opacity=0;
+                try {
+                    ShowResults("",true);
+                    if(!view.IsVisible || view.WindowState==WindowState.Minimized)return;
+                    if(voice.ListeningNow)voice.hud.Dock(view);
+                    if(opening)Morph(true);
+                } finally {view.Opacity=1;}
+            };
+            view.IsVisibleChanged+=(s,e)=>{if(!view.IsVisible)voice.hud.Undock();};
             shortcuts = new KeyRegistry(k => Win.RegisterHotKey(handle, k.Id, (uint)(0x4000 | k.Mod), (uint)k.Code),
                 id => Win.UnregisterHotKey(handle,id));
             string startupError;
@@ -144,7 +155,7 @@ namespace Batto {
             menu.MenuItems.Add("Stop", (s, e) => voice.Stop());
             menu.MenuItems.Add("Quit", (s, e) => view.Close());
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowResults(""); };
-            voice.ListeningChanged=UpdateHints;
+            voice.ListeningChanged=()=>{if(cancelMorph!=null)cancelMorph(); UpdateHints();};
             ConnectShortcuts();
             UpdateHints();
             tray.Visible = true;
@@ -166,7 +177,7 @@ namespace Batto {
                 tray.Dispose();
                 icon.Dispose();
             };
-            view.Deactivated += (s, e) => { CancelMicCheck(); ForgetMenu(); };
+            view.Deactivated += (s, e) => { CancelMicCheck(); ForgetMenu(); voice.hud.Undock(); };
             view.ContentRendered += (s, e) => {
                 query.Focus();
                 // Prepare native query definitions without enumerating any window.
@@ -175,6 +186,13 @@ namespace Batto {
             Get<Grid>("TitleBar").MouseLeftButtonDown += (s, e) => { if (e.LeftButton == MouseButtonState.Pressed) view.DragMove(); };
             view.PreviewKeyDown += Keys;
             Click("Hide", Hide);
+            Click("CollapsePill",()=>{
+                if(cancelMorph!=null || !DiscardChanges())return;
+                voice.PaletteChanged();
+                if(voice.ListeningNow)voice.hud.Dock(view);
+                voice.hud.Position();
+                Morph(false);
+            });
             view.StateChanged+=(s,e)=>{if(view.WindowState==WindowState.Minimized)Hide();};
             Click("Quit", view.Close);
             Click("Options", () => { if (active == "Settings") ShowResults(""); else Settings(); });
@@ -331,11 +349,13 @@ namespace Batto {
             Status(ShortcutStatus());
         }
         void Present() {
+            if(cancelMorph!=null)cancelMorph();
             if(view.WindowState==WindowState.Minimized) view.WindowState=WindowState.Normal;
             if (!view.IsVisible) view.Show();
             view.Activate();
         }
         void Hide() {
+            if(cancelMorph!=null)cancelMorph();
             ResetVoiceSetup();
             CancelRecording();
             voice.PaletteChanged(); ForgetMenu();

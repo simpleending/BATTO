@@ -32,6 +32,7 @@ The Windows ZIP includes Potion and Needle. BATTO checks Potion in the backgroun
 | Move a window | Say “move this window left”, “snap window right” or “restore window” over a resizable, non-maximized window. |
 | Focus a field | Try “jump to the search field” or “put the cursor in the reply box”. The field must have a unique, accessible label. |
 | Mark the screen | Point at something and say “circle here”, “point here” or “underline here”. Hold the talk shortcut and say “write on screen hello world” to show a temporary note. **Esc** clears it. |
+| Switch views | Double-click the pill or floating icon to expand it. Choose **Collapse to floating pill** beside Minimize to go back. The mic stays in its current state. |
 | Resize BATTO | Drag the right grip on the pill or lower-right grip on the launcher. Try “make the pill bigger” or “make the launcher smaller”. Double-click the grip to reset. |
 | Use one key | Click the shortcut in Voice, press F8, then save. Shortcuts also accepts Ctrl, Alt or Shift plus one key. |
 | Skip routine prompts | Enable **Auto** once for clear scroll, focus, window positioning and named app or site requests. Corrections and model suggestions still ask. |

@@ -25,15 +25,14 @@
       GitHub
     </a>
   </header>
-  <main class="frame" id="main">
+  <main id="main">
     <section class="hero" aria-labelledby="name">
       <div class="intro">
-        <a class="release" href="https://github.com/simpleending/batto/releases/latest">v0.3.2 · Release notes <span aria-hidden="true">↗</span></a>
+        <a class="release" href="https://github.com/simpleending/batto/releases/latest">v0.3.3 · Release notes</a>
         <h1 id="name"><img src="./wordmark.svg" width="568" height="124" alt="BATTO"></h1>
         <p class="tagline">Control Windows by voice.</p>
-        <p class="copy">Enable voice in <strong>Settings → Voice</strong>. Start with Push to talk or go hands-free with Always listening and Auto.</p>
+        <p class="copy">Open apps, switch tabs and scroll by speaking. For hands-free control, turn on <strong>Always listening</strong> and <strong>Auto</strong>.</p>
       </div>
-      <img class="print" src="./shakuhachi.webp" width="960" height="960" fetchpriority="high" alt="An ink print of a bamboo shakuhachi crossing a vermilion sun, framed by windblown leaves.">
       <div class="actions">
         <a class="primary" href="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip" aria-describedby="requirements">
           <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
@@ -44,10 +43,14 @@
         <a class="link start" href="/docs#start">Voice setup</a>
         <small id="requirements">Windows x64 · US English speech</small>
       </div>
-      <p class="first"><span>First command · Push to talk</span> Hold <kbd>Alt</kbd> + <kbd>B</kbd>. Say <q>open launcher</q>.<br>Release the keys. The launcher opens.</p>
+      <p class="first">Once the mic is on, say <q>open launcher</q>.</p>
+      <div class="illustrations" aria-hidden="true">
+        <img class="crane" src="./crane.webp" srcset="./crane-small.webp 480w, ./crane.webp 1254w" sizes="(max-width:46rem) min(44vw, 15rem), min(27vw, 34rem)" width="1254" height="1254" fetchpriority="high" alt="">
+        <img class="print" src="./shakuhachi.webp" srcset="./flute-small.webp 480w, ./shakuhachi.webp 960w" sizes="(max-width:46rem) min(52vw, 18rem), min(36vw, 45rem)" width="960" height="960" fetchpriority="high" alt="">
+      </div>
     </section>
 
-    <section id="example" aria-labelledby="example-title">
+    <section class="frame" id="example" aria-labelledby="example-title">
       <h2 class="visually-hidden" id="example-title">Hands-free control in action</h2>
       <p id="description" class="visually-hidden">In this video, Always listening and Auto are on. “Open launcher” brings up BATTO. “Launch Chrome” opens the browser. “Open a website” shows sites to choose by voice. “GitHub” opens the site, then “open pull requests” goes to the pull request list. “Open Reddit” goes to reddit.com. “Open the Codex subreddit” opens r/codex. On an illustrated page, “scroll down”, “a little more” and “focus search” move the page and place the cursor. BATTO asks before opening example.com. “Yes” approves it. “Stop” turns off the microphone.</p>
       <video width="1440" height="900" playsinline muted preload="none"
@@ -62,7 +65,7 @@
       </noscript>
     </section>
 
-    <section class="repository row" id="repository" aria-labelledby="repo-title">
+    <section class="frame repository row" id="repository" aria-labelledby="repo-title">
       <div class="explain">
         <h2 id="repo-title">Go hands-free</h2>
         <a class="link readme" href="/docs">Read the docs</a>

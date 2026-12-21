@@ -435,6 +435,15 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
                 Check(launches.Last()=="Antigravity","Auto resolves the spoken editor once");
             }
             int previous=launches.Count;
+            await Say("new tab");
+            await Until(()=>Label()=="Open New tab?" || launches.Count==previous+1,"short tab command or local review");
+            if(Label()=="Open New tab?") {
+                Check(launches.Count==previous,"weak short tab command waits for confirmation");
+                await Say("yes");
+            }
+            await Until(()=>launches.Count==previous+1 && Label()=="Always listening","approved new tab");
+            Check(launches.Last()=="New tab" && recording.Live,"one new tab, listening continues");
+            previous=launches.Count;
             await Say("do not open chrome");
             Check(launches.Count==previous && recording.Live,"negative wording cannot launch an app");
             var bar=Application.Current.Windows.Cast<Window>().Single(w=>w.Title=="BATTO · Voice" && w.IsVisible);
@@ -579,9 +588,28 @@ namespace Batto {
                     Require(launcher.voice.ListeningNow && !bar.IsActive,"changing pill size preserves capture");
                 }
                 host.Palette=launcher;
+                double savedLeft=bar.Left,savedTop=bar.Top,savedWidth=bar.Width;
                 move.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
-                Require(launcher.view.IsVisible && launcher.voice.Active,"double click opens launcher and preserves active listening");
+                if(launcher.cancelMorph!=null) {
+                    Require(!bar.IsVisible && launcher.Get<Border>("Transition").IsVisible &&
+                        launcher.Get<FrameworkElement>("TransitionLive").IsVisible,"motion uses a single marked surface");
+                    var origin=launcher.Get<Border>("Transition").Margin;
+                    await Task.Delay(105);
+                    Require(launcher.cancelMorph==null || launcher.Get<Border>("Transition").Margin!=origin,"transition advances toward the launcher");
+                }
+                await Task.Delay(420);
+                Require(launcher.view.IsVisible && !bar.IsVisible && launcher.voice.ListeningNow,"double click leaves a single live launcher");
                 Require(launcher.Get<TextBlock>("Mode").Text=="Mic on · Auto","live Auto state shown in the panel");
+                Require(launcher.Get<Button>("CollapsePill").IsVisible,"return to pill is available while listening");
+                launcher.Tap("CollapsePill");
+                await Task.Delay(420);
+                Require(!launcher.view.IsVisible && bar.IsVisible && !bar.IsActive && launcher.voice.ListeningNow,
+                    "collapse returns to one nonactivating live pill");
+                Require(Math.Abs(savedLeft-bar.Left)<1 && Math.Abs(savedTop-bar.Top)<1 && savedWidth==bar.Width,"collapse preserves pill placement");
+                host.Self=false;
+                await command("collapsed");
+                move.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
+                await Task.Delay(420);
                 launcher.view.WindowState=WindowState.Minimized;
                 await Task.Delay(120);
                 Require(!launcher.view.IsVisible && launcher.voice.ListeningNow,"minimize hides the panel and keeps listening");
@@ -601,6 +629,22 @@ namespace Batto {
                 Require(!launcher.voice.Active && launcher.tray.ContextMenu.MenuItems[2].Visible,"tray Stop ends background listening");
                 launcher.ShowResults(""); launcher.Tap("Hide");
                 Require(!launcher.voice.Active && !launcher.tray.Text.Contains("Mic on"),"hide cannot restart stopped microphone");
+                launcher.ShowResults("");
+                launcher.Tap("CollapsePill");
+                await Task.Delay(420);
+                Require(!launcher.view.IsVisible && bar.IsVisible && !launcher.voice.Active &&
+                    ((TextBlock)bar.FindName("State")).Text=="Mic off","idle collapse never starts capture");
+                move.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
+                await Task.Delay(420);
+                Require(launcher.view.IsVisible && !bar.IsVisible && !launcher.voice.Active &&
+                        launcher.cancelMorph==null && ((Grid)launcher.view.Content).IsHitTestVisible && launcher.view.Opacity==1,
+                        "idle pill expands to one interactive launcher");
+                launcher.Tap("CollapsePill");
+                launcher.ShowResults("");
+                await Task.Delay(350);
+                Require(launcher.view.IsVisible && !bar.IsVisible && launcher.cancelMorph==null &&
+                    launcher.Get<Border>("PanelSurface").Opacity==1,"reopen interrupts collapse without a late hide");
+                host.Self=false;
                 launcher.ShowResults("");
                 launcher.Tap("Talk");
                 Require(launcher.voice.Active && !launcher.view.IsVisible,"mic button starts saved hands-free mode");

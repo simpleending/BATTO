@@ -400,8 +400,15 @@ class Verify {
         foreach(var phrase in new[]{"open launcher","open the launcher","open a website","open git hub","go to youtube"})
             Check(ListenSample(phrase,"",c)==phrase,"spoken destination "+phrase);
         if(c.Exact("open chrome")!=null)
-            foreach(var phrase in new[]{"launch chrome","open chrome","open google chrome"})
+            foreach(var phrase in new[]{"launch chrome","open chrome","open google chrome","open a new tab in chrome","new tab in chrome","open a new chrome tab"})
                 Check(ListenSample(phrase,"",c)==phrase,"installed browser "+phrase);
+        if(c.Exact("open edge")!=null) {
+            Check(ListenSample("open a new tab in edge","",c)=="open a new tab in edge","Edge tab in Always mode");
+            Check(ListenSample("hello atlas bring up a new tablet","hello atlas",c)==null,"tablet is not a tab request");
+        }
+        foreach(var phrase in new[]{"no new tab","do not open a new tab in chrome","i have a new tab in chrome"})
+            Check(ListenSample(phrase,"",c)==null,"ambient conversation stays inactive "+phrase);
+        Check(ListenSample("hello atlas new tab","hello atlas",c)=="new tab","combined wake and tab request");
         var failed = false;
         foreach (var q in new[] { "focus composer", "write this", "open notepad", "scroll down", "a little more up", "up", "a little more", "send it", "open notepad and send", "a quiet morning" }) {
             byte[] audio = Spoken(q);

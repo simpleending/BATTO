@@ -30,7 +30,7 @@
     <Border Background="#F6F5EF" CornerRadius="21" Padding="1">
       <Image Source="{Binding Source, ElementName=Crest}" RenderOptions.BitmapScalingMode="HighQuality"/>
     </Border>
-    <Ellipse Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#B74822" Stroke="#F6F5EF" StrokeThickness="2"/>
+    <Ellipse Name="LiveDot" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#B74822" Stroke="#F6F5EF" StrokeThickness="2"/>
   </Grid>
   <DockPanel Name="Bar" Margin="17,0,26,0" VerticalAlignment="Center">
     <Border Name="Emblem" Background="#F6F5EF" CornerRadius="17" Padding="1" Margin="0,0,13,0" VerticalAlignment="Center" IsHitTestVisible="False">

@@ -4,9 +4,11 @@ Extract the entire [release ZIP](https://github.com/simpleending/batto/releases/
 
 ## The voice bar
 
-Drag the bar or the floating icon to move it. Click the crest to shrink the bar, then click the icon to expand it. Double-click the bar to bring up the launcher. Confirmations and notices expand automatically. Minimize hides the panel in the tray and keeps an active session running. Right-click the small icon, press **Esc**, or choose **Stop** in the tray to end listening. After restarting BATTO, **Alt + L** resumes the saved hands-free mode.
+Drag the bar or the floating icon to move it. Click the crest to shrink the bar, then click the icon to expand it. Double-click either size to expand into the launcher. Choose **Collapse to floating pill** beside Minimize to return to the same place. This keeps your current microphone setting, including **Mic off**. Turning off animations in Windows makes the change instant.
 
-With Auto enabled, try **“open a new tab in Chrome”**, **“new tab in Chrome”**, or **“open a new tab in Edge”**. In the named browser BATTO checks the original window and tab and invokes the browser’s own accessible New tab button. An unavailable or ambiguous tab strip stops the request. From a different application BATTO asks the installed browser to open `about:blank`. It never types a shortcut into another window. The browser decides which window receives that page.
+Minimize hides the launcher in the tray. If you’re listening, the bar stays visible so you can see the mic state and stop it. A confirmation can expand the bar to show the full request. Right-click the floating icon, press **Esc**, or choose **Stop** in the tray to end listening. After restarting BATTO, **Alt + L** resumes the saved hands-free mode.
+
+With Auto enabled, try **“open a new tab in Chrome”**, **“new tab in Chrome”**, or **“open a new tab in Edge”**. If BATTO only caught a faint **“new tab”**, it may ask you to confirm. In the named browser BATTO checks the original window and tab and invokes the browser’s own accessible New tab button. An unavailable or ambiguous tab strip stops the request. From a different application BATTO asks the installed browser to open `about:blank`. It never types a shortcut into another window. The browser decides which window receives that page.
 
 Say **“open Antigravity”** or **“open Visual Studio Code”** for installations in the standard user or system program folders. Open the launcher to check which apps BATTO found. Windows Speech can miss short phrases. If “new tab” is missed, try the full request with the browser name.
 

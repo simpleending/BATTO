@@ -11,12 +11,25 @@ using System.Windows.Media.Imaging;
 namespace Batto {
     sealed partial class Overlay {
         internal readonly Window View = Load("Overlay");
-        internal bool Visible { get { return View.IsVisible && View.WindowState != WindowState.Minimized; } }
+        Window expanded;
+        internal bool Visible { get {
+            return (View.IsVisible && View.WindowState != WindowState.Minimized) ||
+                (expanded!=null && expanded.IsVisible && expanded.WindowState!=WindowState.Minimized);
+        } }
+        internal void Dock(Window panel) {
+            expanded=panel;
+            View.Hide();
+        }
+        internal void Undock() {
+            if(expanded==null)return;
+            expanded=null;
+            Reveal();
+        }
         internal Action Cancel { get; set; }
         internal Action Approve { get; set; }
         internal Action OpenPanel { get; set; }
         readonly Thumb move;
-        bool compact, pinnedOpen, positioned;
+        bool compact, pinnedOpen, positioned, idle;
         readonly Button confirm, stop;
         readonly TextBlock state, detail;
         readonly ScrollViewer destination;
@@ -46,7 +59,8 @@ namespace Batto {
             stop = (Button)View.FindName("Stop");
             move=(Thumb)View.FindName("MovePill");
             var emblem=(Border)View.FindName("Emblem");
-            bool dragged=false, onLogo=false;
+            bool dragged=false, onLogo=false, wasCompact=false;
+            move.PreviewMouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==1)wasCompact=compact;};
             move.DragStarted+=(s,e)=>{
                 dragged=false;
                 var p=move.TranslatePoint(new Point(e.HorizontalOffset,e.VerticalOffset),emblem);
@@ -67,7 +81,12 @@ namespace Batto {
             };
             move.MouseDoubleClick+=(s,e)=>{
                 e.Handled=true;
-                if(!pinnedOpen && OpenPanel!=null)OpenPanel();
+                if(!pinnedOpen && OpenPanel!=null) {
+                    onLogo=false;
+                    compact=wasCompact;
+                    LayoutPill();
+                    OpenPanel();
+                }
             };
             move.MouseRightButtonUp+=(s,e)=>{if(compact && !pinnedOpen && Cancel!=null)Cancel();};
             Theme(0);
@@ -91,11 +110,13 @@ namespace Batto {
             ((UIElement)View.FindName("Bar")).Visibility=small ? Visibility.Collapsed : Visibility.Visible;
             ((UIElement)View.FindName("Mini")).Visibility=small ? Visibility.Visible : Visibility.Collapsed;
             ((UIElement)View.FindName("ScaleGrip")).Visibility=small ? Visibility.Collapsed : Visibility.Visible;
-            move.ToolTip=small ? state.Text+" · Click to expand · Right-click to stop" :
+            move.ToolTip=small ? state.Text+" · Click to expand · Double-click to open BATTO · Right-click to "+(idle ? "dismiss" : "stop") :
                 pinnedOpen ? "Drag to move" : "Drag to move · Click logo to shrink · Double-click to open BATTO";
             SizeControl.Compact(small);
         }
-        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false, bool notice=false) {
+        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false, bool notice=false, bool resting=false) {
+            idle=resting;
+            ((UIElement)View.FindName("LiveDot")).Visibility=idle ? Visibility.Collapsed : Visibility.Visible;
             state.Text = headline;
             detail.Text = hint;
             pinnedOpen=prompt || receipt || address || notice;
@@ -115,24 +136,35 @@ namespace Batto {
                 }
                 SizeControl.Expand(extra);
             }
-            string label = receipt ? "Dismiss" : prompt ? "Decline and stop" : "Stop listening";
-            stop.ToolTip = label + " (Esc)";
+            string label = receipt || idle ? "Dismiss" : prompt ? "Decline and stop" : "Stop listening";
+            stop.ToolTip = label + (idle ? "" : " (Esc)");
             System.Windows.Automation.AutomationProperties.SetName(stop, label);
-            ((UIElement)View.FindName("Dismiss")).Visibility = receipt ? Visibility.Visible : Visibility.Collapsed;
-            ((UIElement)View.FindName("Reject")).Visibility = receipt ? Visibility.Collapsed : Visibility.Visible;
+            ((UIElement)View.FindName("Dismiss")).Visibility = receipt || idle ? Visibility.Visible : Visibility.Collapsed;
+            ((UIElement)View.FindName("Reject")).Visibility = receipt || idle ? Visibility.Collapsed : Visibility.Visible;
             confirm.Visibility = prompt ? Visibility.Visible : Visibility.Collapsed;
-            if (View.IsVisible) return;
+            if(expanded!=null && !prompt && !address && !receipt) {
+                if(notice) ((TextBlock)expanded.FindName("Status")).Text=hint;
+                return;
+            }
+            expanded=null;
+            Reveal();
+        }
+        internal void Position() {
             if(!positioned) {
                 var area = SystemParameters.WorkArea;
                 View.Left = area.Left + (area.Width - View.Width) / 2;
                 View.Top = area.Bottom - View.Height - 26;
                 positioned=true;
             } else SizeControl.Clamp();
+        }
+        void Reveal() {
+            if(View.IsVisible)return;
+            Position();
             View.Show();
         }
         internal void Receipt(string message) {
             Show(message, "Microphone off", receipt: true);
         }
-        internal void Hide() { View.Hide(); state.Text = detail.Text = ""; }
+        internal void Hide() { expanded=null; View.Hide(); state.Text = detail.Text = ""; }
     }
 }

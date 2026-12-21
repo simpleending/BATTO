@@ -136,6 +136,9 @@
             <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE713;" Margin="0,3,7,0"/><TextBlock Text="Settings"/></StackPanel>
           </Button>
           <Border Width="1" Height="15" Background="{DynamicResource Line}" Margin="7,0"/>
+          <Button Name="CollapsePill" ToolTip="Collapse to floating pill" AutomationProperties.Name="Collapse to floating pill" Style="{StaticResource Quiet}">
+            <Path Data="M5 1L9 4 13 1 M4 8H14A3 3 0 0 1 14 14H4A3 3 0 0 1 4 8Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+          </Button>
           <Button Name="Hide" ToolTip="Hide to tray (Esc)" AutomationProperties.Name="Hide to tray" Style="{StaticResource Quiet}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE921;"/>
           <Button Name="Quit" ToolTip="Quit BATTO" AutomationProperties.Name="Quit BATTO" Style="{StaticResource Quiet}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE8BB;"/>
         </StackPanel>
@@ -413,5 +416,11 @@
         </ControlTemplate>
       </Thumb.Template>
     </Thumb>
+    <Border Name="Transition" Visibility="Collapsed" Background="{DynamicResource PanelGlass}" IsHitTestVisible="False">
+      <Grid Width="38" Height="38">
+        <Border CornerRadius="19" Background="#F6F5EF"><Image Source="{Binding Source, ElementName=Crest}" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
+        <Ellipse Name="TransitionLive" Width="11" Height="11" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#B74822" Stroke="#F6F5EF" StrokeThickness="2"/>
+      </Grid>
+    </Border>
   </Grid>
 </Window>

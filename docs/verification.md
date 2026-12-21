@@ -1,4 +1,14 @@
-# Windows release verification · 0.3.2
+# Windows release verification · 0.3.3
+
+On an isolated Windows desktop, we raised WPF click and drag events on the real controls. Double-clicking the pill left one visible launcher with the microphone indicator on. We sampled the moving glass surface, collapsed the launcher, checked the bar’s position and size, then verified that a generated command ran once. We also checked idle expansion with the mic off, reopening during collapse, minimizing, Stop and Escape. These checks don’t measure perceived smoothness or physical mouse timing across displays.
+
+The installed US English Windows Speech recognizer accepted generated samples of “open a new Chrome tab”, “open a new tab in Chrome”, “new tab in Chrome” and “open a new tab in Edge”. A weak “new tab” waited for “yes”. Negative requests and “bring up a new tablet” took no action. “Open Antigravity” resolved to the installed app once in the test host, which intercepted the launch.
+
+In disposable Chrome 159 and Edge 159 profiles, a spoken request in Always listening with Auto opened one tab and preserved both fixture tabs. Changing tabs during speech or before approval canceled the old request. The tests used local pages with a substituted foreground check and generated audio. We did not test a physical microphone, personal tabs or every speaker’s voice.
+
+We also checked 42 Rust tests, 2,620 Windows assertions including generated speech, and the bundled Potion helper’s startup, cancellation, replacement and shutdown in an extracted ZIP.
+
+## Previous Windows release · 0.3.2
 
 We ran the installed US English Windows Speech recognizer with generated audio on isolated Windows desktops. In disposable Chrome 159 and Edge 159 profiles, Always listening with Auto opened exactly one selected tab and kept both original fixture tabs. The requests were “new tab in Chrome” and “open a new tab in Edge”. Switching tabs during speech or before approval canceled the old request. Tests used local pages and substituted the foreground check. No personal tabs or physical microphone were involved.
 

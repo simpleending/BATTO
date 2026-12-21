@@ -11,14 +11,15 @@ const tag=process.argv[2] || "v5";
 if(!/^v[1-9][0-9]?$/.test(tag)) throw Error("bad tag");
 const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
 mkdirSync(dir,{recursive:true});
-const assets = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","preview.mjs","../README.md",
+const home = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","crane.webp","crane-small.webp","flute-small.webp"];
+const assets = [...home,"preview.mjs","../README.md",
   "about.html","docs.html","privacy.html","terms.html","404.html","wind.svg","voice.png","scroll.png","sitemap.xml","robots.txt"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
 const media=["launcher.jpg","launcher.mp4","portrait.jpg","portrait.mp4","launcher-start.jpg","portrait-start.jpg"];
 const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
-const report = {seal, bytes:data.slice(0,6).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
+const report = {seal, bytes:data.slice(0,home.length).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
-const allowed = ["/", "/README.md", "/about", "/docs", "/terms", "/privacy", "/wind.svg", "/voice.png","/scroll.png", ...[...assets.slice(0,6),...media].map(a=>"/"+a)];
+const allowed = ["/", "/README.md", "/about", "/docs", "/terms", "/privacy", "/wind.svg", "/voice.png","/scroll.png", ...[...home,...media].map(a=>"/"+a)];
 function check(name, ok){ report.checks.push({name,ok}); if(!ok)report.errors.push(name); }
 let browser;
 const server=preview(4289);
@@ -63,6 +64,7 @@ try {
   const save=async name=>await page.screenshot({path:dir+tag+"-"+name+".png",fullPage:true,animations:"disabled"});
   for(const [width,height] of [[1440,900],[1920,1080],[1280,720],[1024,768],[1009,720],[930,740],[768,1024],[737,970],[736,970],[640,900],[430,932],[390,844],[375,812],[361,780],[352,744],[320,640]]){
     await page.setViewportSize({width,height});
+    await page.locator(".illustrations img").evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
     await frame();
     const result=await page.evaluate(()=>{
       const rect=(q)=>document.querySelector(q).getBoundingClientRect();
@@ -73,9 +75,17 @@ try {
     });
     report.sizes.push(result);
     check("frame "+width,result.overflow===0 && !result.small.length && result.assets);
+    check("center and illustrated margins "+width, await page.evaluate(()=>{
+      const box=q=>document.querySelector(q).getBoundingClientRect();
+      const left=box(".crane"),right=box(".print"),name=box("#name");
+      return Math.abs(name.left+name.right-innerWidth)<2 && left.right<right.left &&
+        Math.abs(left.bottom-right.bottom)<2 && (matchMedia("(max-width:46rem)").matches
+          ? Math.min(left.top,right.top)>box(".first").bottom+5
+          : left.right<box(".primary").left && right.left>box(".hero .start").right);
+    }));
     if(width===1280 || width===390 || width===320)
       check("first command above fold "+width,await page.locator(".first").evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
-    if([1440,1280,390,320].includes(width))await save(String(width));
+    if([1920,1440,1280,768,390,320].includes(width))await save(String(width));
   }
   if (process.env.BATTO_AXE) {
     const axe = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");

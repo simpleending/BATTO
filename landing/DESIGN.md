@@ -6,7 +6,7 @@ The first view introduces hands-free Windows control. A single motion graphic mo
 
 | Direction and anchor | Signature frame and feeling | Originality / fit / feasibility / portability |
 | --- | --- | --- |
-| Breath through bamboo. The voice bar shows the active listening session. | A cut wordmark beside a single shakuhachi and vermilion disc. Quiet and decisive. | 5 / 5 / 5 / 1 |
+| Breath through bamboo. The voice bar shows the active listening session. | A calling crane and a shakuhachi frame the cut wordmark. A vermilion crown answers the sun. | 5 / 5 / 5 / 1 |
 | A transcript on paper. An unfinished name remains a preview. | A cropped command fills the screen and resolves into a short line of type. Intimate, but hard to scan. | 3 / 4 / 5 / 4 |
 | Two distances. A page scroll and a small correction use different steps. | Two fine ink horizons advance by different amounts on input. Precise, but less recognizable. | 4 / 4 / 4 / 3 |
 
@@ -25,7 +25,9 @@ Warm paper #f6f5ef, charcoal #1a1b19, ash #53554e, rule #cacac0 and seal red #b8
     -----------------------------------------------------------------
     Windows setup            local microphone and Auto
 
-The hero shows the default push-to-talk shortcut separately from hands-free mode. Keep the result icon, action and shortcut aligned. Nimbus Quick’s arrow wraparound and brand icon sizing informed the Windows navigation. A lightweight switch and a keyboard list replace the settings form on a single page.
+The hero gives hands-free use and the first spoken request priority. The two ink prints rest on the same line. Below 46rem they move under the instructions so the download remains within reach. The layout uses static HTML and CSS so both illustrations can load independently of the film.
+
+The Awwwards listings for [Chande Bootcamp](https://www.awwwards.com/sites/chande-bootcamp-2026) and [197 Historias Ilustradas](https://www.awwwards.com/sites/197-historias-ilustradas) informed two choices. Use a natural setting to frame an invitation, then let illustration carry the idea so the center needs very little explanation. The crane calls across the page toward the instrument. Both images are original to BATTO.
 
 The film keeps the voice bar in view as the first request opens the Windows launcher. Its paper border stays in place through the dark passages. The opening print returns at the end. On a phone the launcher and bar sit beneath the command and the search box moves closer for the result hold. The other pages share a horizon with birds, a sail, a mountain or bamboo. A single entrance settles into stillness for reading. Reduced motion skips that entrance.
 

@@ -230,7 +230,7 @@ namespace Batto {
                             slot.AppendDictation();
                             engine.LoadGrammar(new Grammar(slot){Name="guided"});
                         }
-                        if (commands.Contains("write on screen")) {
+                        if (requests) {
                             // Give corrections a complete parse beside free-form domain dictation.
                             // This grammar only proposes a new name and can never produce a clear action.
                             var names=commands.Where(x=>x.StartsWith("open ",StringComparison.Ordinal))
@@ -241,6 +241,8 @@ namespace Batto {
                             correction.Append(new Choices("actually","i mean"));
                             correction.Append(new Choices(names));
                             engine.LoadGrammar(new Grammar(correction) { Name="correction" });
+                        }
+                        if (commands.Contains("write on screen")) {
                             var note = new GrammarBuilder { Culture = info.Culture };
                             note.Append("write on screen");
                             note.AppendDictation();
@@ -248,6 +250,8 @@ namespace Batto {
                         }
                     }
                     var parts = new List<string>();
+                    int rejected=0;
+                    bool reviewNewTab=false;
                     bool clear = true, website = true, error = false;
                     bool guided=true;
                     engine.SpeechRecognized += (s, e) => {
@@ -259,13 +263,20 @@ namespace Batto {
                         // Bare names, focus and approval words still require the higher confidence.
                         float threshold = q == "scroll down" || q == "scroll up" ? .70f :
                             q.StartsWith("new tab in ",StringComparison.Ordinal) ? .65f :
-                            q=="open a new tab" || q=="new chrome tab" || q=="new edge tab" ||
+                            q=="open a new tab" || q=="open new tab" || q=="new chrome tab" || q=="new edge tab" ||
                             q.StartsWith("launch ",StringComparison.Ordinal) ? .73f :
                             q.StartsWith("go to ",StringComparison.Ordinal) ? .77f : .80f;
                         website &= e.Result.Confidence>=.65f && (e.Result.Grammar.Name=="address" || e.Result.Grammar.Name=="local");
                         clear &= e.Result.Confidence >= threshold && e.Result.Grammar.Name == "local";
                     };
-                    engine.SpeechRecognitionRejected += (s, e) => clear = website = guided = false;
+                    engine.SpeechRecognitionRejected += (s,e)=>{
+                        clear=website=guided=false;
+                        rejected++;
+                        var r=e.Result;
+                        // A lone weak “new tab” can ask for confirmation, never authorize Auto.
+                        reviewNewTab=r!=null && r.Grammar!=null && r.Grammar.Name=="local" &&
+                            r.Confidence>=.55f && Catalog.Clean(r.Text)=="new tab";
+                    };
                     engine.RecognizeCompleted += (s, e) => {
                         error = e.Error != null || e.Cancelled || !e.InputStreamEnded;
                         done.Set();
@@ -276,7 +287,8 @@ namespace Batto {
                         done.WaitOne(500);
                         return null;
                     }
-                    if (error || cancel.IsCancellationRequested || parts.Count == 0) return null;
+                    if (error || cancel.IsCancellationRequested) return null;
+                    if (parts.Count==0) return rejected==1 && reviewNewTab ? new Transcript("new tab",false,true) : null;
                     return new Transcript(string.Join(" ", parts), clear && parts.Count == 1, website && parts.Count == 1,guided && parts.Count==1);
                 }
             } catch (Exception) { return null; }
@@ -301,7 +313,8 @@ namespace Batto {
                     if(x.Alias!="") list.Add(x.Alias);
                 }
             }
-            foreach(string request in list.Where(q=>q.StartsWith("open ",StringComparison.Ordinal)).ToArray())
+            // “Bring up a new tablet” otherwise competes with “…a new tab on Edge”.
+            foreach(string request in list.Where(q=>q.StartsWith("open ",StringComparison.Ordinal) && !q.Contains(" tab on ")).ToArray())
                 foreach(string verb in Catalog.OpenVerbs) list.Add(verb+request.Substring(4));
             return list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }

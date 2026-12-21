@@ -8,7 +8,7 @@ namespace Batto {
     // One owner for the capture lease, pending confirmation and asynchronous continuations.
     sealed partial class Voice {
         readonly IVoiceHost app;
-        readonly Overlay hud = new Overlay();
+        internal readonly Overlay hud = new Overlay();
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(12) };
         readonly Stopwatch elapsed = new Stopwatch();
         Target turn;
@@ -32,7 +32,6 @@ namespace Batto {
             app = parent;
             RefreshTheme();
             hud.Cancel = () => Stop();
-            hud.OpenPanel = () => app.ShowResults("",true,false);
             tick.Tick += (s, e) => Tick();
         }
 
