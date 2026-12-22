@@ -29,7 +29,7 @@ namespace Batto {
         }
         internal Action Cancel { get; set; }
         internal Action Approve { get; set; }
-        internal Action OpenPanel { get; set; }
+        internal Action<Rect> OpenPanel { get; set; }
         readonly Thumb move;
         bool compact, pinnedOpen, positioned, idle, shrinking;
         readonly Button confirm, stop;
@@ -64,7 +64,6 @@ namespace Batto {
             bool dragged=false, onLogo=false, wasCompact=false;
             move.PreviewMouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==1)wasCompact=compact;};
             move.DragStarted+=(s,e)=>{
-                FinishResize();
                 dragged=false;
                 var p=move.TranslatePoint(new Point(e.HorizontalOffset,e.VerticalOffset),emblem);
                 onLogo=compact || new Rect(emblem.RenderSize).Contains(p);
@@ -72,6 +71,7 @@ namespace Batto {
             move.DragDelta+=(s,e)=>{
                 if(!dragged && Math.Abs(e.HorizontalChange)<SystemParameters.MinimumHorizontalDragDistance &&
                     Math.Abs(e.VerticalChange)<SystemParameters.MinimumVerticalDragDistance)return;
+                FinishResize();
                 dragged=true;
                 SizeControl.Move(e.HorizontalChange,e.VerticalChange);
             };
@@ -86,10 +86,14 @@ namespace Batto {
                 e.Handled=true;
                 if(!pinnedOpen && OpenPanel!=null) {
                     onLogo=false;
+                    // A first click on the crest may have already started shrinking the pill.
+                    var surface=((Border)View.FindName("Glass")).RenderTransform.Value;
+                    double height=View.Height*surface.M22;
+                    var bounds=new Rect(View.Left,View.Top+(View.Height-height)/2,View.Width*surface.M11,height);
                     compact=wasCompact;
                     LayoutPill();
                     FinishResize();
-                    OpenPanel();
+                    OpenPanel(bounds);
                 }
             };
             move.MouseRightButtonUp+=(s,e)=>{if(compact && !pinnedOpen && Cancel!=null)Cancel();};
@@ -101,9 +105,11 @@ namespace Batto {
             // Build the text and button templates once without showing the HUD.
             state.Text = "Listening for a command";
             detail.Text = "Release to finish";
+            confirm.Visibility=Visibility.Hidden;
             View.Measure(new Size(View.Width, View.Height));
             View.Arrange(new Rect(0, 0, View.Width, View.Height));
             View.UpdateLayout();
+            confirm.Visibility=Visibility.Collapsed;
         }
         static IntPtr NoActivate(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) {
             if (msg == 0x21) { handled = true; return new IntPtr(3); } // WM_MOUSEACTIVATE: MA_NOACTIVATE
@@ -129,7 +135,8 @@ namespace Batto {
             grip.Visibility=Visibility.Collapsed;
             Action settle=()=>{
                 finishResize=null;
-                glass.Margin=new Thickness();
+                Motion.Reset(glass);
+                glass.CornerRadius=new CornerRadius(small ? 27 : 37);
                 mini.Visibility=small ? Visibility.Visible : Visibility.Collapsed;
                 bar.Visibility=small ? Visibility.Collapsed : Visibility.Visible;
                 mini.Opacity=bar.Opacity=1;
@@ -139,9 +146,10 @@ namespace Batto {
             if(!Motion.Enabled || !View.IsVisible || pinnedOpen) { settle();return; }
             double scale=((FrameworkElement)View.Content).LayoutTransform.Value.M11;
             double dx=View.Width/scale-54,dy=(View.Height/scale-54)/2;
+            var paint=Motion.Surface(glass,View.Width/scale,View.Height/scale);
             finishResize=Motion.Run(210,t=>{
-                double p=small ? t : 1-t;
-                glass.Margin=new Thickness(0,dy*p,dx*p,dy*p);
+                double p=Motion.Ease(small ? t : 1-t);
+                paint(new Rect(0,dy*p,54+dx*(1-p),54+2*dy*(1-p)),37-10*p);
                 mini.Opacity=Math.Min(1,p*3);
                 bar.Opacity=Math.Max(0,1-p*5);
             },settle);

@@ -83,7 +83,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Grey}"/>
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border Name="Pill" Background="Transparent" CornerRadius="9" BorderBrush="Transparent" BorderThickness="1" Padding="4,9">
+          <Border Name="Pill" Background="Transparent" CornerRadius="8" BorderBrush="Transparent" BorderThickness="1" Padding="4,9">
             <ContentPresenter HorizontalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -123,7 +123,7 @@
   </Window.Resources>
   <Grid>
   <Border CornerRadius="23" Name="PanelSurface" BorderThickness="1" BorderBrush="Transparent" Background="{DynamicResource PanelGlass}">
-    <DockPanel>
+    <DockPanel Name="LauncherBody">
       <Grid DockPanel.Dock="Top" Height="60" Name="TitleBar" Background="Transparent" Margin="25,0,15,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Border Background="#F6F5EF" CornerRadius="16"><Image Name="Crest" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
@@ -152,10 +152,10 @@
       </Border>
       <Grid>
         <DockPanel Name="Home" Margin="15,0,15,0">
-          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Background="{DynamicResource Field}" Padding="15,0,9,0" Height="58" Margin="5,0">
+          <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="19" Background="{DynamicResource Field}" Padding="15,0,9,0" Height="58" Margin="5,0">
             <DockPanel>
               <TextBlock DockPanel.Dock="Left" FontSize="20" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE721;" Foreground="{DynamicResource Grey}" VerticalAlignment="Center" Margin="0,0,11,0"/>
-              <Button DockPanel.Dock="Right" Name="Talk" Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}" Padding="12,9" ToolTip="Hold to talk after setup" AutomationProperties.Name="Push to talk">
+              <Button DockPanel.Dock="Right" Name="Talk" Height="38" Background="{DynamicResource Tint}" Foreground="{DynamicResource Accent}" Padding="12,6" ToolTip="Hold to talk after setup" AutomationProperties.Name="Push to talk">
                 <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE720;" Margin="0,3,6,0"/><TextBlock Name="TalkLabel" FontWeight="SemiBold"/></StackPanel>
               </Button>
               <Grid Margin="0,0,10,0">
@@ -417,7 +417,7 @@
         </ControlTemplate>
       </Thumb.Template>
     </Thumb>
-    <Border Name="Transition" Visibility="Collapsed" Background="{DynamicResource PanelGlass}" IsHitTestVisible="False">
+    <Border Name="Transition" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
       <Grid Width="38" Height="38">
         <Border CornerRadius="19" Background="#F6F5EF"><Image Source="{Binding Source, ElementName=Crest}" RenderOptions.BitmapScalingMode="HighQuality"/></Border>
         <Ellipse Name="TransitionLive" Width="11" Height="11" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#B74822" Stroke="#F6F5EF" StrokeThickness="2"/>

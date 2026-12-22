@@ -21,9 +21,9 @@
     </Style>
   </Window.Resources>
   <Grid>
-  <Border Name="Glass" CornerRadius="32">
+  <Border Name="Glass" CornerRadius="37">
   <Thumb Name="MovePill" Cursor="SizeAll" Focusable="False" AutomationProperties.Name="Move pill or double-click to open BATTO">
-    <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" CornerRadius="32"/></ControlTemplate></Thumb.Template>
+    <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType=Border}}"/></ControlTemplate></Thumb.Template>
   </Thumb>
   </Border>
   <Grid Name="Mini" Visibility="Collapsed" IsHitTestVisible="False" Width="42" Height="42" HorizontalAlignment="Left" Margin="6,0,0,0">
@@ -32,7 +32,7 @@
     </Border>
     <Ellipse Name="LiveDot" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="#B74822" Stroke="#F6F5EF" StrokeThickness="2"/>
   </Grid>
-  <DockPanel Name="Bar" Margin="17,0,26,0" VerticalAlignment="Center">
+  <DockPanel Name="Bar" Margin="20,0,26,0" VerticalAlignment="Center">
     <Border Name="Emblem" Background="#F6F5EF" CornerRadius="17" Padding="1" Margin="0,0,13,0" VerticalAlignment="Center" IsHitTestVisible="False">
       <Image Name="Crest" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
     </Border>

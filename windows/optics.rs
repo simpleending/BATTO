@@ -93,7 +93,7 @@ fn main() -> std::io::Result<()> {
     for (name, w, h, r) in [
         ("Panel", 1440, 1088, 46),
         ("Dialog", 820, 412, 32),
-        ("Pill", 956, 148, 64),
+        ("Pill", 956, 148, 74),
         ("Note", 400, 120, 24),
     ] {
         for (theme, dark) in [("Day", false), ("Night", true)] {

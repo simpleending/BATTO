@@ -9,6 +9,28 @@ namespace Batto {
     static class Motion {
         internal static bool Enabled { get { return SystemParameters.ClientAreaAnimation && SystemParameters.UIEffects; } }
 
+        // Keep the layout fixed and compensate for the stretch so corners stay round.
+        internal static Action<Rect,double> Surface(Border glass,double width,double height) {
+            var stretch=new MatrixTransform();
+            var clip=new RectangleGeometry(new Rect(0,0,width,height));
+            glass.CornerRadius=new CornerRadius();
+            glass.RenderTransform=stretch;
+            glass.Clip=clip;
+            return (rect,radius)=>{
+                double x=rect.Width/width,y=rect.Height/height;
+                stretch.Matrix=new Matrix(x,0,0,y,rect.Left,rect.Top);
+                clip.RadiusX=radius/x;
+                clip.RadiusY=radius/y;
+            };
+        }
+
+        internal static void Reset(Border glass) {
+            glass.RenderTransform=Transform.Identity;
+            glass.Clip=null;
+        }
+
+        internal static double Ease(double t) {return t*t*(3-2*t);}
+
         // One update per WPF render frame, including on high-refresh displays.
         internal static Action Run(int milliseconds,Action<double> draw,Action settle,Action finished=null) {
             TimeSpan? start=null,last=null;
@@ -23,7 +45,7 @@ namespace Batto {
                 last=now;
                 if(!start.HasValue)start=now;
                 double t=(now-start.Value).TotalMilliseconds/milliseconds;
-                if(t<1) {draw(t*t*(3-2*t));return;}
+                if(t<1) {draw(t);return;}
                 cancel();
                 if(finished!=null)finished();
             };
@@ -42,9 +64,9 @@ namespace Batto {
                 voice.hud.Show("Mic off","Double-click to open BATTO",resting:true);
         }
 
-        void Morph(bool opening) {
+        void Morph(bool opening,Rect from=default(Rect)) {
             var pill=voice.hud.View;
-            var from=new Rect(pill.Left,pill.Top,pill.Width,pill.Height);
+            if(!opening)from=new Rect(pill.Left,pill.Top,pill.Width,pill.Height);
             var to=new Rect(view.Left,view.Top,view.Width,view.Height);
             // Never stretch a transparent window across two monitors or different DPI scales.
             if(!Motion.Enabled ||
@@ -54,36 +76,50 @@ namespace Batto {
             }
             var root=(FrameworkElement)view.Content;
             var panel=Get<Border>("PanelSurface");
-            var glass=Get<Border>("Transition");
+            var body=panel.Child;
+            var badge=Get<Border>("Transition");
+            var logo=new MatrixTransform();
+            badge.RenderTransform=logo;
             var area=Rect.Union(from,to);
             double scale=root.LayoutTransform.Value.M11;
-            Func<Rect,Thickness> inset=r=>new Thickness((r.Left-area.Left)/scale,(r.Top-area.Top)/scale,
-                (area.Right-r.Right)/scale,(area.Bottom-r.Bottom)/scale);
+            double zoom=((FrameworkElement)pill.Content).LayoutTransform.Value.M11/scale;
+            double cap=from.Height/(2*scale);
+            double size=(from.Width==from.Height ? 42 : 34)*zoom;
+            var corner=panel.CornerRadius;
+            var paint=Motion.Surface(panel,to.Width/scale,to.Height/scale);
             Action<Rect> bounds=r=>{view.Left=r.Left; view.Top=r.Top; view.Width=r.Width; view.Height=r.Height;};
             // Only resize the native window at the endpoints. Keep text at its final size throughout.
             Action settle=()=>{
                 cancelMorph=null;
-                glass.Visibility=Visibility.Collapsed;
+                badge.Visibility=Visibility.Collapsed;
+                Motion.Reset(panel);
+                panel.CornerRadius=corner;
                 panel.Margin=new Thickness();
-                panel.Opacity=1;
+                body.Opacity=1;
                 root.IsHitTestVisible=true;
                 Visible("ScaleGrip",true);
                 bounds(to);
             };
             Action<double> draw=t=>{
-                double p=opening ? t : 1-t;
-                double fade=Math.Max(0,(p-.64)/.36);
-                panel.Opacity=fade;
-                glass.Opacity=1-fade;
-                glass.CornerRadius=new CornerRadius(23+(1-p)*9);
-                glass.Margin=inset(new Rect(from.Left+(to.Left-from.Left)*p,from.Top+(to.Top-from.Top)*p,
-                    from.Width+(to.Width-from.Width)*p,from.Height+(to.Height-from.Height)*p));
+                // Move one pane. Reveal its text only after the pane is in place.
+                double phase=opening ? t : 1-t;
+                double p=Motion.Ease(Math.Min(1,phase/.72)),q=1-p;
+                body.Opacity=Motion.Ease(Math.Max(0,(phase-.72)/.28));
+                badge.Opacity=1-body.Opacity;
+                paint(new Rect((from.Left-to.Left)*q/scale,(from.Top-to.Top)*q/scale,
+                    (from.Width*q+to.Width*p)/scale,(from.Height*q+to.Height*p)/scale),
+                    cap*q+corner.TopLeft*p);
+                double side=size*q+32*p;
+                logo.Matrix=new Matrix(side/38,0,0,side/38,
+                    (from.Left*q+to.Left*p-area.Left)/scale+cap*q+42*p-side/2,
+                    (from.Top*q+to.Top*p-area.Top)/scale+cap*q+31*p-side/2);
             };
             root.IsHitTestVisible=false;
             Visible("ScaleGrip",false);
             Visible("TransitionLive",voice.ListeningNow);
-            glass.Visibility=Visibility.Visible;
-            panel.Margin=inset(to);
+            badge.Visibility=Visibility.Visible;
+            panel.Margin=new Thickness((to.Left-area.Left)/scale,(to.Top-area.Top)/scale,
+                (area.Right-to.Right)/scale,(area.Bottom-to.Bottom)/scale);
             bounds(area);
             cancelMorph=Motion.Run(opening ? 300 : 265,draw,settle,()=>{if(!opening)ReturnToPill();});
         }

@@ -130,14 +130,14 @@ namespace Batto {
             rows = Get<ListBox>("Results");
             SessionEvents = Win.WTSRegisterSessionNotification(handle, 0);
             voice = new Voice(host ?? this,view,moves);
-            voice.hud.OpenPanel=()=>{
+            voice.hud.OpenPanel=origin=>{
                 bool opening=!view.IsVisible;
                 if(opening)view.Opacity=0;
                 try {
                     ShowResults("",true);
                     if(!view.IsVisible || view.WindowState==WindowState.Minimized)return;
                     if(voice.ListeningNow)voice.hud.Dock(view);
-                    if(opening)Morph(true);
+                    if(opening)Morph(true,origin);
                 } finally {view.Opacity=1;}
             };
             view.IsVisibleChanged+=(s,e)=>{if(!view.IsVisible)voice.hud.Undock();};

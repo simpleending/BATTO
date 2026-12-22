@@ -340,6 +340,11 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             pill.Show("Always listening","Mic on");
             await Task.Delay(220);
             pill.View.UpdateLayout();
+            var glass=(Border)pill.View.FindName("Glass");
+            var emblem=(Border)pill.View.FindName("Emblem");
+            var offset=emblem.TranslatePoint(new Point(),glass);
+            Check(offset.X==offset.Y && offset.X+emblem.CornerRadius.TopLeft==glass.CornerRadius.TopLeft,
+                  "pill crest shares the glass corner center");
             var square=(System.Windows.Shapes.Rectangle)pill.View.FindName("StopMark");
             Check(!shown("Reject") && !shown("Confirm") && shown("StopMark") && square.Fill!=null,"no thumbs during listening");
             var yes=(Button)pill.View.FindName("Confirm");
@@ -660,6 +665,13 @@ namespace Batto {
                 launcher.view.Show();
                 await Task.Delay(100);
                 CheckCorners(launcher.view);
+                var talk=launcher.Get<Button>("Talk");
+                var box=(Border)((DockPanel)talk.Parent).Parent;
+                var face=(Border)talk.Template.FindName("Face",talk);
+                var inset=face.TranslatePoint(new Point(face.ActualWidth,0),box);
+                Require(Math.Abs(box.ActualWidth-inset.X-inset.Y)<.6 &&
+                        Math.Abs(box.CornerRadius.TopRight-inset.Y-face.CornerRadius.TopRight)<.6,
+                        "talk button and search field have concentric corners");
                 Require(launcher.tray.Icon!=null && launcher.view.Icon==launcher.Get<Image>("Crest").Source,
                         "tray has an icon and the taskbar uses the panel crest");
                 Require(launcher.Get<TextBlock>("Mode").Text=="Mic off" && launcher.Get<TextBlock>("TalkLabel").Text=="Start listening",
@@ -679,35 +691,57 @@ namespace Batto {
                 for(int n=0;n<2;n++) {
                     bar.UpdateLayout();
                     var glass=(Border)bar.FindName("Glass");
-                    frames.Start(()=>glass.Margin.Right);
+                    frames.Start(()=>glass.RenderTransform.Value.M11);
                     move.RaiseEvent(new DragStartedEventArgs(34,37){RoutedEvent=Thumb.DragStartedEvent});
                     move.RaiseEvent(new DragCompletedEventArgs(0,0,false){RoutedEvent=Thumb.DragCompletedEvent});
                     await Task.Delay(300);
                     frames.Report(n==0 ? "Shrink" : "Expand");
                     Require(n==0 ? bar.Width==bar.Height && bar.Width<60 : bar.Width>400,"crest toggles compact size");
+                    Require(glass.CornerRadius.TopLeft==glass.ActualHeight/2,"compact and normal glass use half-height caps");
                     Require(launcher.voice.ListeningNow && !bar.IsActive,"changing pill size preserves capture");
                 }
                 host.Palette=launcher;
+                bar.Left=SystemParameters.WorkArea.Left+12;
+                bar.Top=SystemParameters.WorkArea.Top+12;
                 double savedLeft=bar.Left,savedTop=bar.Top,savedWidth=bar.Width;
+                double savedPanelWidth=launcher.view.Width;
                 var transition=launcher.Get<Border>("Transition");
-                frames.Start(()=>transition.Margin.Left+transition.Margin.Right);
+                var sheet=launcher.Get<Border>("PanelSurface");
+                var body=launcher.Get<DockPanel>("LauncherBody");
+                bool ghost=false;
+                EventHandler checkLayers=(s,e)=>{
+                    if(transition.IsVisible && body.Opacity>0 &&
+                        (transition.Background!=null || !sheet.RenderTransform.Value.IsIdentity))ghost=true;
+                };
+                System.Windows.Media.CompositionTarget.Rendering+=checkLayers;
+                var cap=(Border)bar.FindName("Glass");
+                move.RaiseEvent(new DragStartedEventArgs(34,37){RoutedEvent=Thumb.DragStartedEvent});
+                move.RaiseEvent(new DragCompletedEventArgs(0,0,false){RoutedEvent=Thumb.DragCompletedEvent});
+                await Task.Delay(95);
+                double openingWidth=bar.Width*cap.RenderTransform.Value.M11;
+                frames.Start(()=>sheet.RenderTransform.Value.M11);
                 move.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
                 if(launcher.cancelMorph!=null) {
+                    Require(Math.Abs(savedPanelWidth*sheet.RenderTransform.Value.M11-openingWidth)<.1,
+                        "double click continues from the visible pill width");
                     Require(!bar.IsVisible && launcher.Get<Border>("Transition").IsVisible &&
                         launcher.Get<FrameworkElement>("TransitionLive").IsVisible,"motion uses a single marked surface");
-                    var origin=launcher.Get<Border>("Transition").Margin;
+                    var origin=sheet.RenderTransform.Value;
                     await Task.Delay(105);
-                    Require(launcher.cancelMorph==null || launcher.Get<Border>("Transition").Margin!=origin,"transition advances toward the launcher");
+                    Require(launcher.cancelMorph==null || sheet.RenderTransform.Value!=origin,"transition advances toward the launcher");
                 }
                 await Task.Delay(420);
                 frames.Report("Panel opening");
+                Require(!ghost,"no second launcher behind the moving glass");
                 Require(launcher.view.IsVisible && !bar.IsVisible && launcher.voice.ListeningNow,"double click leaves a single live launcher");
                 Require(launcher.Get<TextBlock>("Mode").Text=="Mic on · Auto","live Auto state shown in the panel");
                 Require(launcher.Get<Button>("CollapsePill").IsVisible,"return to pill is available while listening");
-                frames.Start(()=>transition.Margin.Left+transition.Margin.Right);
+                frames.Start(()=>sheet.RenderTransform.Value.M11);
                 launcher.Tap("CollapsePill");
                 await Task.Delay(420);
                 frames.Report("Panel closing");
+                System.Windows.Media.CompositionTarget.Rendering-=checkLayers;
+                Require(!ghost,"no ghost while collapsing to a distant pill");
                 Require(!launcher.view.IsVisible && bar.IsVisible && !bar.IsActive && launcher.voice.ListeningNow,
                     "collapse returns to one nonactivating live pill");
                 Require(Math.Abs(savedLeft-bar.Left)<1 && Math.Abs(savedTop-bar.Top)<1 && savedWidth==bar.Width,"collapse preserves pill placement");
@@ -748,7 +782,8 @@ namespace Batto {
                 launcher.ShowResults("");
                 await Task.Delay(350);
                 Require(launcher.view.IsVisible && !bar.IsVisible && launcher.cancelMorph==null &&
-                    launcher.Get<Border>("PanelSurface").Opacity==1,"reopen interrupts collapse without a late hide");
+                    sheet.Opacity==1 && body.Opacity==1 && sheet.Clip==null && sheet.RenderTransform.Value.IsIdentity &&
+                    !transition.IsVisible,"reopen interrupts collapse without a late hide");
                 host.Self=false;
                 launcher.ShowResults("");
                 launcher.Tap("Talk");
@@ -787,6 +822,12 @@ namespace Batto {
                 launcher.voice.ZoomLauncher(0);
                 Require(launcher.view.Width==initialWidth,"launcher zoom resets");
                 launcher.Settings();
+                launcher.view.UpdateLayout();
+                var mode=launcher.Get<RadioButton>("HoldMode");
+                var group=(Border)((FrameworkElement)mode.Parent).Parent;
+                var choice=(Border)mode.Template.FindName("Pill",mode);
+                Require(choice.CornerRadius.TopLeft==group.CornerRadius.TopLeft-choice.TranslatePoint(new Point(),group).Y,
+                        "settings selection follows measured inset");
                 long clock=0;
                 Probe probe=null;
                 int starts=0;
