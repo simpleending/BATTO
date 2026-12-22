@@ -36,11 +36,22 @@ fn main() {
     std::fs::write(&intent, intent_pin).expect("Write intent model manifest");
     let out = output.parent().unwrap();
     let version = out.join("Version.cs");
-    let release = env::var("CARGO_PKG_VERSION").unwrap();
+    // The portable Windows release uses four components, separately from the Rust crate.
+    let release = include_str!("windows/RELEASE_VERSION").trim();
+    let numeric = release.split('.').collect::<Vec<_>>();
+    assert!(
+        numeric.len() == 4
+            && numeric.iter().all(|part| {
+                !part.is_empty()
+                    && part.bytes().all(|b| b.is_ascii_digit())
+                    && part.parse::<u16>().map_or(false, |v| v < u16::MAX)
+            }),
+        "Expected a four-part numeric Windows release"
+    );
     std::fs::write(
         &version,
         format!(
-            "using System.Reflection;\n[assembly: AssemblyVersion(\"{release}.0\")]\n\
+            "using System.Reflection;\n[assembly: AssemblyVersion(\"{release}\")]\n\
              [assembly: AssemblyInformationalVersion(\"{release}\")]\n[assembly: AssemblyProduct(\"BATTO\")]"
         ),
     )
