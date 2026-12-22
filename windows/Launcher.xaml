@@ -257,6 +257,9 @@
                 <TextBlock Name="MicCheckStatus" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" Margin="5,0,0,6"/>
                 <ProgressBar Name="MicLevel" Visibility="Collapsed" Height="5" Maximum="100" Margin="5,0,0,5"
                              Foreground="{DynamicResource Accent}" AutomationProperties.Name="Microphone input level"/>
+                <CheckBox Name="ShowVoiceDiagnostics" Margin="0,0,0,3" Content="Troubleshoot voice for this session"
+                          AutomationProperties.Name="Show private voice diagnostics" ToolTip="Shows signal and recognition results, not words. Does not turn on the microphone."/>
+                <TextBlock Name="VoiceDiagnosticsStatus" Visibility="Collapsed" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,7"/>
                 <CheckBox Name="EnableVoice" AutomationProperties.Name="Enable local voice control">
                   <DockPanel><TextBlock Text="Enable voice" FontWeight="SemiBold" FontSize="15"/><TextBlock Style="{StaticResource Small}" Margin="14,1,0,0" Text="US English   ·   On this PC"/></DockPanel>
                 </CheckBox>

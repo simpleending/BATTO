@@ -8,6 +8,7 @@ namespace Batto {
     // One owner for the capture lease, pending confirmation and asynchronous continuations.
     sealed partial class Voice {
         readonly IVoiceHost app;
+        internal readonly VoiceDiagnostics Diagnostics=new VoiceDiagnostics();
         internal readonly Overlay hud = new Overlay();
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(12) };
         readonly Stopwatch elapsed = new Stopwatch();
@@ -166,7 +167,8 @@ namespace Batto {
             if (!Held() || !current.Valid || !hud.Visible) { Stop("Hold to speak."); return; }
             speech = new SpeechTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog,true,current.IsLauncher), current.Cancellation,
                 current.Pin, saved == null ? null : Task.FromResult(true));
-            mic = app.Recorder((block, size) => speech.Audio.Write(block, 0, size));
+            if(!draft)speech.Audio.Diagnostics=Diagnostics.Begin();
+            mic = app.Recorder((block, size) => {if(!draft)Diagnostics.Input(block,size);speech.Audio.Write(block,0,size);});
             if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
             Phase(19800);
             Tick();
@@ -194,6 +196,16 @@ namespace Batto {
             speech = null;
             var result = await completion;
             if (current != turn) return;
+            var sample=capturedTurn.Audio.Diagnostics;
+            if(sample!=null){
+                var reason=!current.Valid || (capturedTurn.Binding.IsCompleted && !capturedTurn.Binding.Result) ? VoiceDiagnostics.Outcome.Target :
+                    result==null ? VoiceDiagnostics.Outcome.NoWords :
+                    result.ReviewApp ? VoiceDiagnostics.Outcome.ReviewApp :
+                    result.ReviewTab ? VoiceDiagnostics.Outcome.ReviewTab :
+                    result.Clear ? VoiceDiagnostics.Outcome.Matched :
+                    offered!=null ? VoiceDiagnostics.Outcome.ReviewReply : VoiceDiagnostics.Outcome.Unclear;
+                Diagnostics.Report(sample,reason);
+            }
             decodedMs=completionClock.ElapsedMilliseconds;
             if (offered!=null) {
                 if (pending==offered) ApprovalResult(offered,result);

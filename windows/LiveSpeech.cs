@@ -15,6 +15,7 @@ namespace Batto {
         internal Task<Transcript> Completed { get { return result; } }
         internal volatile string Partial = "";
         internal volatile bool ShortCommand;
+        internal VoiceDiagnostics.Sample Diagnostics;
         internal void Hypothesis(string text,string wake,bool local) {
             var words=Catalog.Clean(text);
             if(wake!="") words=words.StartsWith(wake+" ",StringComparison.Ordinal) ? words.Substring(wake.Length+1) : "";
@@ -64,6 +65,7 @@ namespace Batto {
             lock (buffer) {
                 if (sealedInput || aborted) return;
                 if (count > buffer.Length - written || (count & 1) != 0) { Abort(); return; }
+                var metrics=Diagnostics;if(metrics!=null)metrics.Feed(data,offset,count);
                 Buffer.BlockCopy(data, offset, buffer, written, count);
                 written += count;
                 Monitor.PulseAll(buffer);

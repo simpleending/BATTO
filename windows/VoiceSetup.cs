@@ -31,6 +31,8 @@ namespace Batto {
             Click("TestModels",TestSelectedModels);
             foreach(var option in new[]{potion,needle})
                 option.Click+=(s,e)=>Text("ModelTestStatus","Save settings to apply your selection.");
+            var troubleshoot=Get<CheckBox>("ShowVoiceDiagnostics");
+            troubleshoot.Click+=(s,e)=>{voice.Diagnostics.Enable(troubleshoot.IsChecked==true);RefreshVoiceSetup();};
             micCheck=new MicrophoneCheck(((IVoiceHost)this).Recorder);
             Click("TestMicrophone",()=>{
                 if(micCheck.Running) { CancelMicCheck(); return; }
@@ -113,6 +115,10 @@ namespace Batto {
                 case MicrophoneCheck.State.Cancelled: status="Test stopped. Microphone off."; break;
                 default: status="A three-second level check. No recording is saved."; break;
             }
+            Visible("VoiceDiagnosticsStatus",voice.Diagnostics.Enabled);
+            Text("VoiceDiagnosticsStatus",voice.Diagnostics.Enabled ?
+                "Microsoft Speech Recognizer 8.0 (US English). "+voice.Diagnostics.Describe()+
+                " Nothing is saved. Turn troubleshooting off to clear." : "");
             Text("MicCheckStatus",status);
             Get<Button>("TestMicrophone").Content=micCheck.Running ? "Stop test" : "Test microphone";
             Get<ProgressBar>("MicLevel").Value=micCheck.Running ? micCheck.Level : 0;

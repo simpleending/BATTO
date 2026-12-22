@@ -92,6 +92,7 @@ namespace Batto {
         LiveSpeech BeginApprovalAudio(Approval offered) {
             if(!CurrentApproval(offered) || checkingApproval) return null;
             speech=new SpeechTurn(ApprovalWords,offered.Target.Cancellation,offered.Target.Pin,System.Threading.Tasks.Task.FromResult(true));
+            speech.Audio.Diagnostics=Diagnostics.Begin();
             approvalCapture=true;
             return speech.Audio;
         }
@@ -102,7 +103,7 @@ namespace Batto {
             if(!Held()) return;
             var audio=BeginApprovalAudio(pending);
             if(audio==null) return;
-            mic=app.Recorder((block,size)=>audio.Write(block,0,size));
+            mic=app.Recorder((block,size)=>{Diagnostics.Input(block,size);audio.Write(block,0,size);});
             if(!mic.Start()) { Stop("Check microphone access in Windows."); return; }
             hud.Show(pending.Item.Name + "?", "Mic on · Say yes or no, then release.",prompt:true);
         }

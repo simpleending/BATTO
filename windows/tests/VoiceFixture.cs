@@ -183,6 +183,7 @@ sealed partial class Private : IVoiceHost {
                 using(var target=new Target(this)) {
                     if(!Active || !await Task.Run(()=>target.Pin()))throw new Exception("Cannot bind owned new tab, active="+Active);
                 }
+                voice.Diagnostics.Enable(true);
                 await Say("close out this tab");
                 await Until(()=>Label()=="Close this tab?","new tab review");
                 await Say("no");
@@ -193,6 +194,12 @@ sealed partial class Private : IVoiceHost {
                 await Say("yesterday");
                 await Until(()=>Label()=="Close this tab?","unclear reply preserves proposal");
                 if(!Active)throw new Exception("Unclear reply acted");
+                var privateReport=voice.Diagnostics.Describe();
+                if(!privateReport.Contains("Audio window") || privateReport.IndexOf("yesterday",StringComparison.OrdinalIgnoreCase)>=0)
+                    throw new Exception("Fixture report must show timing and never include dictated text");
+                voice.Diagnostics.Enable(false);
+                if(voice.Diagnostics.Describe()!="")throw new Exception("Disabling troubleshooting did not clear its data");
+                Console.WriteLine("PASS isolated spoken reply reported numeric diagnostics only; disabling cleared all data");
                 await Say("yes");
                 await Task.Delay(600);
                 verifiedNewTab=false;

@@ -352,6 +352,7 @@ namespace Batto {
                     bool clear = true, website = true, error = false;
                     bool guided=true;
                     engine.SpeechRecognized += (s, e) => {
+                        if(live!=null && live.Diagnostics!=null)live.Diagnostics.Engine(e.Result.Confidence,e.Result.Grammar is DictationGrammar,false);
                         if(live!=null)live.Hypothesis(e.Result.Text,wake,e.Result.Grammar.Name=="local");
                         guided &= e.Result.Grammar.Name=="guided" && e.Result.Confidence>=.82f;
                         parts.Add(e.Result.Text);
@@ -380,6 +381,7 @@ namespace Batto {
                         clear=website=guided=false;
                         rejected++;
                         var r=e.Result;
+                        if(r!=null && live!=null && live.Diagnostics!=null)live.Diagnostics.Engine(r.Confidence,r.Grammar is DictationGrammar,true);
                         if(r!=null && r.Grammar!=null && r.Grammar.Name=="tabRequest" && r.Confidence>=.58f)reviewTab=Catalog.Clean(r.Text);
                         if(r!=null && r.Grammar!=null && (r.Grammar.Name=="local" || r.Grammar.Name=="appLaunch") &&
                             ReviewableApp(r.Text,r.Confidence,apps))reviewApp=r.Text;

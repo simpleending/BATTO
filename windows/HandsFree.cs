@@ -48,6 +48,7 @@ namespace Batto {
             interruption.Reset();
             var hum=new RoomTone();
             mic = app.Recorder((block, size) => {
+                Diagnostics.Input(block,size);
                 if (size != 640) { badBlock = true; return; }
                 hum.Filter(block);
                 if(interruptible && turn!=null && pending==null) {
@@ -102,6 +103,7 @@ namespace Batto {
                 (armed ? localCommands : wakeCommands);
             speech = new SpeechTurn(grammar, current.Cancellation,
                 current.Pin, armed ? wakeBinding : null,armed ? "" : Wake);
+            speech.Audio.Diagnostics=Diagnostics.Begin();
             afterWake = armed;
             armed = false;
             Phase(9300);
@@ -120,6 +122,7 @@ namespace Batto {
             if (speech == null) return;
             if (speech.Binding.IsCompleted && !speech.Binding.Result) { End("Can’t verify this window. Try another."); return; }
             if (gate.NoiseOnly || gate.TooLong) {
+                Diagnostics.Report(speech.Audio.Diagnostics,gate.NoiseOnly ? VoiceDiagnostics.Outcome.Noise : VoiceDiagnostics.Outcome.Overlong);
                 if(approvalCapture && pending!=null && CurrentApproval(pending)) {
                     speech.Audio.Abort(); speech=null; approvalCapture=false;
                     gate.Clear(gate.TooLong); ShowApproval(pending,true);

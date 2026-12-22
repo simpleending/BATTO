@@ -766,7 +766,40 @@ class Verify {
         }
         Console.WriteLine("Passed "+total+" local confirmation checks");
     }
+    static void CheckVoiceDiagnostics() {
+        var d=new VoiceDiagnostics();var block=new byte[640];for(int i=0;i<640;i+=2)block[i+1]=0x40;
+        Check(!d.Enabled && d.Begin()==null,"voice observation must be off by default");
+        d.Input(block,640);Check(d.Describe()=="","no signal collected before opt-in");
+        d.Enable(true);Check(d.Describe().Contains("No audio frames"),"differentiate no capture from weak recognition");
+        d.Input(block,640);Check(d.Describe().Contains("Audio arrived"),"numeric indication of live input without a segment");
+        d.Input(new byte[640],640);
+        Check(d.Describe().Contains("strongest frame -6 dBFS") && d.Describe().Contains("latest frame silence"),"a later silent frame does not hide transient input");
+        var view=Overlay.Load("Launcher");
+        var opt=view.FindName("ShowVoiceDiagnostics") as System.Windows.Controls.CheckBox;
+        var pane=view.FindName("VoiceDiagnosticsStatus") as System.Windows.Controls.TextBlock;
+        Check(opt!=null && opt.IsChecked!=true && System.Windows.Automation.AutomationProperties.GetName(opt)!="","opt-in is off, accessible and loads from real launcher");
+        Check(pane!=null && pane.Visibility==System.Windows.Visibility.Collapsed && pane.TextWrapping==System.Windows.TextWrapping.Wrap,"no visible extra panel by default");
+        view.Close();
+        var sample=d.Begin();sample.Feed(block,0,640);sample.Engine(.57f,true,false);sample.Engine(.46f,false,true);
+        d.Report(sample,VoiceDiagnostics.Outcome.Unclear);
+        var desc=d.Describe();
+        Check(desc.Contains("20 ms") && desc.Contains("-6 dBFS") && desc.Contains("57/100"),"actual PCM duration, measured peak and raw engine score");
+        Check(desc.Contains("free dictation") && desc.Contains("1 rejected"),"distinguish unmatched dictation from an empty microphone");
+        var prior=sample;
+        d.Enable(false);prior.Feed(block,0,640);prior.Engine(1f,false,false);d.Report(prior,VoiceDiagnostics.Outcome.Matched);
+        Check(d.Describe()=="" && d.Begin()==null,"disable discards last attempt and ignores pending callbacks");
+        d.Enable(true);d.Report(prior,VoiceDiagnostics.Outcome.Matched);
+        Check(d.Describe().Contains("No audio frames") && !d.Describe().Contains("57/100"),"old session cannot report into next session");
+        sample=d.Begin();sample.Feed(new byte[640],0,640);d.Report(sample,VoiceDiagnostics.Outcome.NoWords);
+        Check(d.Describe().Contains("silence") && d.Describe().Contains("no words"),"handle true silence without fabricated score");
+        var later=d.Begin();d.Report(sample,VoiceDiagnostics.Outcome.Matched);later.Engine(.78f,false,false);
+        d.Report(later,VoiceDiagnostics.Outcome.ReviewApp);
+        Check(d.Describe().Contains("confirmation") && !d.Describe().Contains("Matched a clear command"),"keep only current reason; valid but uncertain app is not authorization");
+        Console.WriteLine("Passed "+total+" no-content diagnostics checks");
+    }
+
     [STAThread] static int Main(string[] args) {
+        if(args.SequenceEqual(new[]{"voice-diagnostics"})){CheckVoiceDiagnostics();return 0;}
         if(args.SequenceEqual(new[]{"confirmation-speech"})){
             try{ApprovalSpeech();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
         }

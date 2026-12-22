@@ -55,3 +55,11 @@ python -B windows/tests/speech_trials.py target/windows-verification/generated D
 ```
 
 If CARGO_TARGET_DIR is set, substitute that directory for target. The tester only reads generated clips and model data and writes the two test keyword definitions inside the generated sample folder. It never runs recognized actions.
+
+### Private voice troubleshooting on Windows
+
+The command recognizer is the installed **Microsoft Speech Recognizer 8.0 for Windows (English - US)**, not Potion or Needle. Those optional models help interpret actions after recognition. An unclear result does not, by itself, mean a microphone is too quiet: Windows can return ordinary dictation without a confident match to BATTO's commands.
+
+In Settings > Voice, enable **Troubleshoot voice for this session**, listen as you normally would, say a command and return to this panel. It reports whether input frames arrived, the signal peak and duration of the last speech window, and whether the recognizer got no words, got dictation rather than a command, or suggested an action that needs confirmation. The score, if supplied by Windows, is its best first-pass speech score and is **not** a calibrated probability of the right action. A window includes endpoint padding, not just time speaking. For no completed utterance it distinguishes the strongest frame so far from the latest, which is often quiet by the time you look.
+
+Troubleshooting starts off. It does not open the microphone, change input sensitivity or approvals, persist audio or text, or send anything. Disabling it clears its session-only observations. Draft dictation content is not observed. Ordinary microphone selection and a three-second level check remain separate.
