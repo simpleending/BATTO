@@ -62,7 +62,7 @@
           <li><strong>Set up voice.</strong> In <strong>Settings → Voice</strong>, select <strong>Test microphone</strong> and speak for three seconds. Turn on <strong>Enable voice</strong>, choose <strong>Push to talk</strong> and select <strong>Save settings</strong>.</li>
           <li><strong>Try it.</strong> Hide the empty panel with <kbd>Esc</kbd>. Hold <kbd>Alt</kbd> + <kbd>B</kbd>, say <q>open launcher</q> and release. The panel appears over your window.</li>
           </ol>
-          <p>Check the ZIP you downloaded. If it contains <code>Speech/ggml-base.en.bin</code>, it includes Whisper base.en, an English fallback that runs on your CPU without a download or API key. Without Windows Speech, try <q>open Notepad</q> if installed. Read the proposed action; for an app launch, say <q>confirm launch</q> only if that is the prompt. The fallback cannot dictate free-form text or control arbitrary apps. For a ZIP without the Speech folder, install the US English desktop speech recognizer to use voice.</p>
+          <p>Check the ZIP you downloaded. If it contains <code>Speech/ggml-base.en.bin</code>, it includes Whisper base.en, an English fallback that runs on your CPU without a download or API key. Without Windows Speech, try <q>open Notepad</q> if installed. Read the proposed action; for an app launch, say <q>confirm launch</q> only if that is the prompt. The fallback cannot dictate free-form text or control arbitrary apps. For a ZIP without the Speech folder, install the US English desktop speech recognizer to use voice. For bundled speech, extract the complete ZIP to a normal folder on an internal drive, not a removable drive, network share or linked folder.</p>
           <p>Turn off <strong>Use the included offline English speech model</strong> in Voice settings and save to disable the fallback. On older CPUs without AVX2 the fallback can be slower than the ten-second confirmation window. Use the confirm button or the displayed keyboard shortcut instead.</p>
           <p>Nothing happened? <a href="#help">Check your mic and shortcut</a>. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open the launcher with the keyboard at any time.</p>
           <p>To skip the shortcut, <a href="#hands-free">set up Always listening and Auto</a>.</p>
@@ -97,7 +97,7 @@
           <dl class="examples">
           <dt>“Open Antigravity”</dt><dd>Launch the installed editor. Say “open launcher” to see which apps BATTO found.</dd>
           <dt>“Open a new tab in Chrome”</dt><dd>Keep the current tab open. You can also ask for a new tab in Edge, Firefox or Brave.</dd>
-          <dt>“Go back a tab”</dt><dd>Switch to the previous tab. Say “close this tab” and confirm with “yes” to close it.</dd>
+          <dt>“Go back a tab”</dt><dd>Switch to the previous tab. Say “close this tab”, check the tab, then say “confirm close tab” or choose Confirm.</dd>
           <dt>“Open GitHub”</dt><dd>Follow with “open pull requests” for the list.</dd>
           <dt>“Open the Python subreddit”</dt><dd>Go straight to a community. Try “open subreddit spelled R U S T” for a tricky name.</dd>
           <dt>“Open example dot com slash about”</dt><dd>Review a specific page. Paste a full HTTPS link for exact capitalization.</dd>
@@ -111,7 +111,7 @@
         <section id="approval">
           <h2>Auto and approval</h2>
           <p>Auto also handles clear scroll and focus requests without a prompt. New web addresses still need your approval. Read the full destination before answering.</p>
-          <p>Read the action and the phrase shown on the bar. In push to talk, hold the displayed shortcut while you speak and release it to finish. In hands-free mode, speak while the microphone is on. Closing a tab, opening a link or focusing the close button needs its own spoken phrase, not a bare <q>yes</q>. To approve without speaking, choose Confirm or use <kbd>Alt</kbd> + <kbd>Y</kbd> if shown. Say <q>cancel</q> to decline. Prompts expire after ten seconds; changing tabs cancels the pending request.</p>
+          <p>Read the action and the phrase shown on the bar. In push to talk, hold the displayed shortcut while you speak and release it to finish. In hands-free mode, speak while the microphone is on. Closing a tab, opening a link or focusing the close button needs its own spoken phrase, not a bare <q>yes</q>. For a new address, the phrase is <q>confirm open link</q>. To approve without speaking, choose Confirm or use <kbd>Alt</kbd> + <kbd>Y</kbd> if shown. Say <q>cancel</q> to decline. Prompts expire after ten seconds; changing tabs cancels the pending request.</p>
           <p>Manual review shows thumbs; Auto review shows a Confirm button. The decline control dismisses the action and stops listening. At other times, use the stop square on the bar, <kbd>Esc</kbd> or <strong>Stop</strong> in the tray.</p>
         </section>
         <section id="keyboard">
