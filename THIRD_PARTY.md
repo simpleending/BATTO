@@ -7,4 +7,5 @@ BATTO source code is MIT licensed. The following items have their own terms.
 - The helper is built with Zig, LLVM libc++, libc++abi, libunwind and MinGW-w64. The archive includes their notices under `Needle`.
 - The optional browser lab uses [Playwright Core](https://github.com/microsoft/playwright) under Apache 2.0. It is installed separately and is unnecessary for the Windows launcher.
 - The small website icons identify GitHub, Reddit, Wikipedia and YouTube. The respective owners retain rights in their logos and marks. The icons do not imply affiliation or endorsement. Installed application icons are read locally at runtime.
-- Microsoft Windows, .NET Framework and the installed US English recognizer are system prerequisites. The archive does not distribute them.
+- Microsoft Windows and .NET Framework are system prerequisites. Microsoft’s US English desktop recognizer is optional for the supported bundled English fallback; Microsoft components are not redistributed.
+- The Windows speech pack includes OpenAI Whisper base.en and two CPU variants of an isolated BATTO worker statically linked with whisper.cpp and ggml (MIT). The pack preserves OpenAI, whisper.cpp/ggml and YaRN notices under `Speech/licenses`. Source pins, weight checksum and native build instructions are in [the offline speech build guide](windows/offline-speech/BUILDING.md).

@@ -16,17 +16,43 @@ namespace Batto {
         internal volatile string Partial = "";
         internal volatile bool ShortCommand;
         internal VoiceDiagnostics.Sample Diagnostics;
+        internal readonly OfflineSpeech Offline;
+        internal readonly RecoveryScope OfflineScope;
+        internal readonly System.Collections.Generic.HashSet<string> OfflineRoutines;
+        byte[] BoundedReplay() {
+            lock(buffer){
+                if(aborted || !sealedInput || written<4800 || written>OfflineSpeech.WindowBytes)return null;
+                var snapshot=new byte[written];Buffer.BlockCopy(buffer,0,snapshot,0,written);return snapshot;
+            }
+        }
         internal void Hypothesis(string text,string wake,bool local) {
             var words=Catalog.Clean(text);
             if(wake!="") words=words.StartsWith(wake+" ",StringComparison.Ordinal) ? words.Substring(wake.Length+1) : "";
             Partial=text;
             ShortCommand=local && SoundGate.ShortStem(words);
         }
-        internal LiveSpeech(string[] grammar, CancellationToken cancel,string wake="") {
+        internal LiveSpeech(string[] grammar, CancellationToken cancel,string wake="",OfflineSpeech offline=null,RecoveryScope scope=RecoveryScope.None,
+            System.Collections.Generic.HashSet<string> routines=null, Func<LiveSpeech,Transcript> native=null) {
+            Offline=offline;OfflineScope=scope;OfflineRoutines=routines;
             result = Task.Run(() => {
                 using (cancel.Register(Abort)) {
                     try {
-                        var transcript = Speech.DecodeStream(this, grammar, cancel, 29000,wake);
+                        var transcript = native==null ? Speech.DecodeStream(this, grammar, cancel, 29000,wake) : native(this);
+                        var local=Offline;
+                        // An absent OS recognizer can return before the first block. The bundled
+                        // decoder must see this one normally ended input, not the next microphone turn.
+                        if(local!=null && local.Enabled && scope!=RecoveryScope.None){
+                            var wait=System.Diagnostics.Stopwatch.StartNew();
+                            lock(buffer)while(!sealedInput && !aborted && !cancel.IsCancellationRequested && wait.ElapsedMilliseconds<20000)
+                                Monitor.Wait(buffer,Math.Max(1,20000-(int)wait.ElapsedMilliseconds));
+                        }
+                        if(local!=null && local.Enabled && !cancel.IsCancellationRequested && OfflineGrammar.CanTry(transcript,scope)){
+                            var pcm=BoundedReplay();
+                            if(pcm!=null)try{
+                                string text=local.Decode(pcm,pcm.Length,cancel);
+                                if(text!=null && !cancel.IsCancellationRequested)transcript=OfflineGrammar.Pick(transcript,text,scope,OfflineRoutines,wake);
+                            }finally{Array.Clear(pcm,0,pcm.Length);}
+                        }
                         lock (buffer) return !aborted && sealedInput && !cancel.IsCancellationRequested ? transcript : null;
                     }
                     finally { lock (buffer) {

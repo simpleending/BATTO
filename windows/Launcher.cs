@@ -170,6 +170,7 @@ namespace Batto {
                     return;
                 }
                 if (!DiscardChanges()) { e.Cancel = true; return; }
+                speechSetupClosed=true; ++speechSetupGeneration;voice.Offline.Dispose();
                 Intent.KeepReady(false);
                 Win.WTSUnRegisterSessionNotification(handle);
                 shortcuts.Close();
@@ -522,6 +523,7 @@ namespace Batto {
             Get<ComboBox>("PreferredBrowser").SelectedIndex=Prefs.PreferredBrowser;
             Get<CheckBox>("UsePotion").IsChecked=Prefs.CanMatch;
             Get<CheckBox>("UseNeedle").IsChecked=Prefs.CanNavigate;
+            Get<CheckBox>("UseOfflineVoice").IsChecked=Prefs.UseLocalSpeech;
             Get<ComboBox>("ScrollBy").SelectedIndex=Prefs.ScrollBy;
             Get<CheckBox>("PreviewTargets").IsChecked=Prefs.PreviewTargets;
             Get<ScrollViewer>("VoicePanel").ScrollToTop();
@@ -557,7 +559,8 @@ namespace Batto {
             byte oldTheme = Prefs.Theme;
             byte oldBrowser=Prefs.PreferredBrowser,oldScroll=Prefs.ScrollBy;
             bool oldPreview=Prefs.PreviewTargets;
-            bool oldPotion=Prefs.UsePotion, oldNeedle=Prefs.UseNeedle;
+            bool oldPotion=Prefs.UsePotion, oldNeedle=Prefs.UseNeedle, oldSpeech=Prefs.UseLocalSpeech;
+            Prefs.UseLocalSpeech=Get<CheckBox>("UseOfflineVoice").IsChecked==true;
             if(Intent.Available) Prefs.UsePotion=Get<CheckBox>("UsePotion").IsChecked==true;
             if(Needle.Available) Prefs.UseNeedle=Get<CheckBox>("UseNeedle").IsChecked==true;
             Prefs.PreferredBrowser=(byte)Get<ComboBox>("PreferredBrowser").SelectedIndex;
@@ -571,11 +574,12 @@ namespace Batto {
                 Prefs.Keys = previousKeys;
                 Prefs.Theme = oldTheme;
                 Prefs.PreferredBrowser=oldBrowser;Prefs.ScrollBy=oldScroll;Prefs.PreviewTargets=oldPreview;
-                Prefs.UsePotion=oldPotion;Prefs.UseNeedle=oldNeedle;
+                Prefs.UsePotion=oldPotion;Prefs.UseNeedle=oldNeedle;Prefs.UseLocalSpeech=oldSpeech;
                 Prefs.Mode = oldMode; Prefs.Wake = oldWake;
                 Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
                 Status(error); return;
             }
+            ApplyBundledSpeech();
             Intent.KeepReady(Prefs.CanMatch);
             voice.RefreshTheme();
             if (!Prefs.History) history.Clear();

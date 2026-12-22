@@ -257,6 +257,9 @@
                 <TextBlock Name="MicCheckStatus" Style="{StaticResource Small}" AutomationProperties.LiveSetting="Polite" Margin="5,0,0,6"/>
                 <ProgressBar Name="MicLevel" Visibility="Collapsed" Height="5" Maximum="100" Margin="5,0,0,5"
                              Foreground="{DynamicResource Accent}" AutomationProperties.Name="Microphone input level"/>
+                <CheckBox Name="UseOfflineVoice" Margin="0,0,0,3" Content="Use the included offline English speech model"
+                          AutomationProperties.Name="Use the included local speech model" ToolTip="Used for unclear local commands. No download or cloud. Turn off and save to unload."/>
+                <TextBlock Name="OfflineVoiceStatus" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,5"/>
                 <CheckBox Name="ShowVoiceDiagnostics" Margin="0,0,0,3" Content="Troubleshoot voice for this session"
                           AutomationProperties.Name="Show private voice diagnostics" ToolTip="Shows signal and recognition results, not words. Does not turn on the microphone."/>
                 <TextBlock Name="VoiceDiagnosticsStatus" Visibility="Collapsed" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,7"/>

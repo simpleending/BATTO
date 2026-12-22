@@ -1,0 +1,24 @@
+# Local English speech for Windows
+
+The portable package puts `Speech/ggml-base.en.bin` and two CPU workers (`Speech/batto-stt-worker.exe` and `Speech/batto-stt-worker-avx2.exe`) beside the desktop executable. Keep this directory intact when extracting. The application does not download these files. Voice access remains off until the user enables it. Choosing hold-to-talk does not enable continuous listening. The model warms on local CPU when voice is enabled; an idle worker unloads after one minute.
+
+## Build and stage
+
+Build the native helper from [whisper.cpp v1.9.0](https://github.com/ggml-org/whisper.cpp/tree/86c40c3bd6fc86f1187fb751d111b49e0fc18e84), commit `86c40c3bd6fc86f1187fb751d111b49e0fc18e84`, and the checked-in worker source. The GitHub source archive used for this build hashes to `4a37ff5589f802a45e21f5c7d5f55fcb75f13f371a9c908dae015c88765aad67`. Do not use a random executable from PATH or drop DLLs into the application's search path.
+
+```powershell
+cmake -S windows/offline-speech -B build-local-speech -G "Visual Studio 17 2022" -A x64 "-DWHISPER_SOURCE=D:/src/whisper.cpp"
+cmake --build build-local-speech --target batto-stt-worker --config Release --parallel 3
+```
+
+Save the baseline output before reconfiguring with `-DBATTO_FAST_CPU=ON` and rebuilding. Name the second output `batto-stt-worker-avx2.exe`. BATTO asks only the verified baseline executable to check the CPU and OS register state: AVX2, AVX, FMA, F16C, and SSE4.2. A positive result selects the supported fast binary; other CPUs stay on the SSE4.2 baseline. Both are x64 builds and import only Windows KERNEL32 and ADVAPI32. Put the model and the two audited outputs in a local directory and run `windows/offline-speech/stage.ps1 -BundleSource <local-dir> -Destination <new-package>/Speech`. Rebuilds must update both C# and staging pins after independent checks. No model or helper is fetched at app startup.
+
+Check exact executable size, SHA256, imported DLLs and target CPU; record the verified fingerprint in `OfflineSpeech.cs` before compiling the app. The program refuses other binaries. Ship the MIT notices for [whisper.cpp/ggml](https://github.com/ggml-org/whisper.cpp/blob/86c40c3bd6fc86f1187fb751d111b49e0fc18e84/LICENSE), [OpenAI Whisper code and model weights](https://github.com/openai/whisper#license), and YaRN (the CPU implementation includes a credited MIT-licensed operation). Preserve existing BATTO third-party notices. The [English-only GGML base weights](https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin) are 147,964,211 bytes, SHA256 `a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002`. The fast worker has an 8.5s per-turn deadline, the basic CPU path 26s, and startup has a separate 30s ceiling. A model can take longer after the disk cache cools; no delay grants permission. No FFmpeg executable, uploader, GPU toolkit, server, microphone recorder or Python runtime is needed by the helper.
+
+## Capture, detection and acceptance
+
+* Hold-to-talk ends on release. Hands-free uses one microphone lease, a short preroll and one bounded endpoint; canceled or overlong input is discarded, never cut into an apparent positive command.
+* Whisper base.en is a recognizer, not a separately mounted VAD. The native worker explicitly sets `vad=false`; whisper.cpp's optional VAD requires separate VAD weights, which this package does not include. Decoder no-speech probability is not another capture timer. Windows Speech (where installed) and the local fallback process the same completed turn, not competing live microphones. Only the existing window-bound router may act.
+* Separate model startup and inference deadlines; serial request IDs; exact termination on cancellation; fresh inference state per request; no retained text, audio, log, network connection or training. The optional local troubleshooting panel contains levels, duration and outcome, not recordings.
+* A Windows-recognizer-free session can propose supported local commands. In the default wake configuration, use a separate **start voice** if it mishears the name BATTO. The fallback does not reinterpret “crow” as Chrome or “bottle” as a wake. For a displayed Chrome/Notepad proposal, **confirm launch** is a separate hands-free response. These alternatives never create a new request and expire with the pending target. When it cannot verify a consequential target or an isolated yes, the explicit review button or shown keyboard shortcut is still available. No utterance that merely contains a match grants permission. A browser's unsaved-work dialog remains the browser's decision.
+* To verify the UI/policy: `windows/tests/check.ps1 -OfflinePolicy`. For private integration use only generated fixture audio and a disposable browser profile. Do not use a user's microphone or personal tabs for automated testing.

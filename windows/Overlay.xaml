@@ -46,9 +46,13 @@
       </Grid>
     </Button>
     <Button Name="Confirm" DockPanel.Dock="Right" Visibility="Collapsed" AutomationProperties.Name="Confirm" ToolTip="Confirm">
-      <Rectangle Name="Accept" Width="27" Height="27"/>
+      <Grid>
+        <Rectangle Name="Accept" Width="27" Height="27"/>
+        <TextBlock Name="AutoConfirmLabel" Text="Confirm" Visibility="Collapsed" Foreground="{Binding Foreground, ElementName=State}" VerticalAlignment="Center"/>
+      </Grid>
     </Button>
     <StackPanel VerticalAlignment="Center">
+      <TextBlock Name="AutoReviewHeading" Visibility="Collapsed" Text="Review action" FontSize="10" Foreground="{Binding Foreground, ElementName=Detail}"/>
       <ScrollViewer Name="Destination" IsHitTestVisible="False" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Focusable="False" BorderThickness="0" Padding="0">
         <TextBlock Name="State" Foreground="#F6F5EF" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
       </ScrollViewer>

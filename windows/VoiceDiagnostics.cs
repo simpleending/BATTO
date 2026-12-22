@@ -49,7 +49,7 @@ namespace Batto {
             if(!enabled)return null;
             if(attempts<1000000000)attempts++;active=new Sample(this,generation);return active;
         }
-        internal void Report(Sample s,Outcome o) {
+        internal void Report(Sample s,Outcome o,bool secondary=false) {
             if(!Current(s))return;
             string reason;
             switch(o) {
@@ -64,7 +64,7 @@ namespace Batto {
                 default:reason=s.Free!=0 ? "Windows returned free dictation, not a clear command." :
                     "Windows did not return a clear command.";break;
             }
-            last="Attempt "+attempts+": "+reason+" Audio window "+(s.Bytes/32)+" ms, peak "+Level(s.Peak)+
+            last="Attempt "+attempts+": "+reason+(secondary?" Optional local fallback contributed.":"")+" Audio window "+(s.Bytes/32)+" ms, peak "+Level(s.Peak)+
                 (s.Score<0 ? ", no engine score" : ", best first-pass score "+s.Score+"/100")+
                 (s.Rejected==0 ? "." : ", "+s.Rejected+" rejected.");
             active=null;

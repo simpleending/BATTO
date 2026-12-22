@@ -18,6 +18,33 @@ namespace Batto {
         Task<bool> potionStartup;
         const string InspectHint="Optional file inspection. GGUF files cannot run in BATTO.";
 
+        int speechSetupGeneration; bool speechSetupClosed;
+        // Verify distribution files off the UI thread. Microphone permission and listening
+        // remain separate; the small local helper starts only if a command needs a retry.
+        async void ApplyBundledSpeech(){
+            int generation=++speechSetupGeneration;
+            var helper=voice.Offline;
+            if(!Prefs.UseLocalSpeech || Prefs.ReadOnly || speechSetupClosed){
+                helper.Disable();Text("OfflineVoiceStatus","Offline fallback is off.");return;
+            }
+            if(helper.Enabled){if(Prefs.Voice)await WarmBundledSpeech(generation);return;}
+            Text("OfflineVoiceStatus","Checking the local English model included with BATTO.");
+            long ticket=helper.BeginConfigure();
+            bool ok=await Task.Run(()=>helper.Configure(OfflineSpeech.PackagedModel,ticket));
+            if(speechSetupClosed || generation!=speechSetupGeneration)return;
+            Text("OfflineVoiceStatus",ok ?
+                "Ready. Uses local CPU for unclear commands, unloads after one minute idle and never uploads audio." :
+                "Windows Speech is still available if installed. For offline fallback, extract the complete BATTO package including its Speech folder.");
+            if(ok && Prefs.Voice)await WarmBundledSpeech(generation);
+        }
+
+        async Task WarmBundledSpeech(int generation){
+            if(!voice.Offline.Ready)Text("OfflineVoiceStatus","Preparing local speech on this PC. The microphone stays off until you start talking.");
+            bool good=await voice.Offline.Prepare();if(generation!=speechSetupGeneration || speechSetupClosed)return;
+            Text("OfflineVoiceStatus",good?"Ready to talk offline. No microphone was opened by model setup.":
+                "Local speech could not start. Windows Speech can still be used if installed.");
+        }
+
         void ConnectVoiceSetup() {
             var potion=Get<CheckBox>("UsePotion");
             var needle=Get<CheckBox>("UseNeedle");
@@ -31,6 +58,8 @@ namespace Batto {
             Click("TestModels",TestSelectedModels);
             foreach(var option in new[]{potion,needle})
                 option.Click+=(s,e)=>Text("ModelTestStatus","Save settings to apply your selection.");
+            Get<CheckBox>("UseOfflineVoice").Click+=(s,e)=>Text("OfflineVoiceStatus","Save settings to apply. No microphone is opened by this option.");
+            ApplyBundledSpeech();
             var troubleshoot=Get<CheckBox>("ShowVoiceDiagnostics");
             troubleshoot.Click+=(s,e)=>{voice.Diagnostics.Enable(troubleshoot.IsChecked==true);RefreshVoiceSetup();};
             micCheck=new MicrophoneCheck(((IVoiceHost)this).Recorder);

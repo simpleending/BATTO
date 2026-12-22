@@ -79,6 +79,7 @@ namespace Batto {
                 !(exact.Kind==Kind.SearchField && (!current.HasSearch || app.Prefs.PreviewTargets)))return false;
             var a=Guided.Parse(input);
             if(a==null)return false;
+            a.ExactLocal=clear || keyboard;
             if(a.Browser!="" && (!current.IsBrowser || current.AppName!=a.Browser)) {
                 End("Choose a tab in "+Catalog.BrowserLabel(a.Browser)+" first.");return true;
             }
@@ -107,11 +108,12 @@ namespace Batto {
             if(a.Preview || (keyboard && a.Verb!="read") || a.Verb=="monitor" || a.Verb=="more" || a.Verb=="point" || a.Verb=="match" || a.Verb=="open" ||
                 (a.Verb=="describe" || a.Verb=="mark"))
                 Execute(current,item,true);
-            else Route(current,item,clear && a.Verb!="read" && a.Verb!="open" && a.Verb!="browser" &&
+            else Route(current,item,clear && a.Verb!="read" && a.Verb!="open" && (a.Verb!="browser" || SafeZoom(a.Text)) &&
                 (a.Verb!="switch" || (!a.Reference && !app.Prefs.PreviewTargets)));
             return true;
         }
 
+        internal static bool SafeZoom(string text){return text=="zoom in" || text=="zoom out" || text=="reset zoom";}
         static Box Cell(Box area,int n) {
             int x=(n-1)%3,y=(n-1)/3;
             return Box.FromLTRB(area.Left+area.Width*x/3,area.Top+area.Height*y/3,
@@ -233,6 +235,13 @@ namespace Batto {
                 if(tab && a.Verb=="open") {
                     var confirm=new Guided{Verb="switch",Role=50019,Reference=true,Index=index-offset+1,Text="Switch to "+chosen.Label};
                     if(!follow){End("Show tabs first.");return;}
+                    if(a.ExactLocal && app.Prefs.Auto && !app.Prefs.PreviewTargets &&
+                        await Task.Run(()=>check() && current.NativeSiblingTab(chosen))){
+                        if(current!=turn)return;
+                        bool saw=await Task.Run(()=>check() && current.NativeSiblingTab(chosen) && current.SwitchTab(chosen));
+                        if(current==turn){ClearHints();End(saw ? "Tab selected." : "Tab changed or unavailable.");}
+                        return;
+                    }
                     OfferApproval(current,new Item(Kind.Control,confirm.Text,"Tab",""){Guide=confirm});return;
                 }
                 if(a.Verb=="open" && !tab){End("Only verified links and tabs can open.");return;}

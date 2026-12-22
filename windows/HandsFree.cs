@@ -28,6 +28,7 @@ namespace Batto {
             if (Active || !app.Prefs.Voice || app.Prefs.Mode == ListenMode.Hold) return;
             if (!app.SessionEvents) { Stop("Can’t detect screen lock. Use push to talk."); return; }
             Stop();
+            StartLocalPreparation();
             dictation=false;
             localCommands = Speech.Commands(app.Prefs.Catalog);
             wakeCommands = Listening.Grammar(localCommands, Wake);
@@ -82,7 +83,7 @@ namespace Batto {
         void Ready(string note) {
             Speech.Warm(wakeCommands,Wake);
             hud.Show(Wake == "" ? "Always listening" : "Say “" + Wake + "”",
-                "Mic on   ·   " + (note == "" ? (app.Prefs.Auto ? "Auto on" : "Ask before acting") : note),notice:note!="");
+                "Mic on   ·   " + (note == "" ? (Wake=="hey batto" ? "Or say: start voice" : app.Prefs.Auto ? "Auto on" : "Ask before acting") : note),notice:note!="");
             elapsed.Restart();
             limit = note == "" ? Int32.MaxValue : 1800;
         }
@@ -101,8 +102,7 @@ namespace Batto {
             var current = turn;
             var grammar=current.IsLauncher ? (armed ? launcherCommands : launcherWake) :
                 (armed ? localCommands : wakeCommands);
-            speech = new SpeechTurn(grammar, current.Cancellation,
-                current.Pin, armed ? wakeBinding : null,armed ? "" : Wake);
+            speech = NewVoiceTurn(grammar,current,armed ? wakeBinding : null,armed ? "" : Wake,armed || Wake=="" ? RecoveryScope.Command : RecoveryScope.Wake);
             speech.Audio.Diagnostics=Diagnostics.Begin();
             afterWake = armed;
             armed = false;
@@ -145,7 +145,7 @@ namespace Batto {
             }
             wakeBinding = speech.Binding;
             gate.Clear(false);
-            Phase(3500);
+            Phase(Offline.Enabled && !Offline.Ready ? 39000 : Offline.Enabled ? 9500 : 3500);
             hud.Show("Checking locally…", "Mic on");
             await Recognize(current);
         }

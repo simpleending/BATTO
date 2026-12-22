@@ -21,7 +21,7 @@ namespace Batto {
         internal string Profile="";
         internal byte PreferredBrowser,ScrollBy;
         internal bool PreviewTargets;
-        internal bool UsePotion=true, UseNeedle=true;
+        internal bool UsePotion=true, UseNeedle=true, UseLocalSpeech=true;
         internal bool CanMatch { get { return UsePotion && Intent.Available; } }
         internal bool CanNavigate { get { return UseNeedle && Needle.Available; } }
         readonly string path;
@@ -82,6 +82,10 @@ namespace Batto {
                         data.UsePotion=reader.ReadBoolean();
                         data.UseNeedle=reader.ReadBoolean();
                     }
+                    if(reader.BaseStream.Position < raw.Length){
+                        if(reader.ReadString()!="localspeech.1")throw new InvalidDataException();
+                        data.UseLocalSpeech=reader.ReadBoolean();
+                    }
                     if (reader.BaseStream.Position != raw.Length) throw new InvalidDataException();
                 }
                 return data;
@@ -102,7 +106,7 @@ namespace Batto {
                     foreach (var item in rows) { writer.Write(item.Name); writer.Write(item.Alias); }
                     writer.Write(Snippets.Count);
                     foreach (var pair in Snippets) { writer.Write(pair.Key); writer.Write(pair.Value); }
-                    bool models=!UsePotion || !UseNeedle;
+                    bool models=!UsePotion || !UseNeedle || !UseLocalSpeech;
                     bool guidance=PreferredBrowser!=0 || ScrollBy!=0 || PreviewTargets || models;
                     bool options = Theme != 0 || Profile!="" || guidance;
                     if (Mode != ListenMode.Hold || Wake != "hey batto" || Keys.Custom || options) {
@@ -118,6 +122,7 @@ namespace Batto {
                         writer.Write("guide.1");writer.Write(PreferredBrowser);writer.Write(ScrollBy);writer.Write(PreviewTargets);
                     }
                     if(models) { writer.Write("models.1");writer.Write(UsePotion);writer.Write(UseNeedle); }
+                    if(!UseLocalSpeech){writer.Write("localspeech.1");writer.Write(false);}
                     writer.Flush();
                     var bytes = ProtectedData.Protect(buffer.ToArray(), null, DataProtectionScope.CurrentUser);
                     if (bytes.Length > 1024 * 1024) return false;

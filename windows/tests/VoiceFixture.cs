@@ -200,7 +200,7 @@ sealed partial class Private : IVoiceHost {
                 voice.Diagnostics.Enable(false);
                 if(voice.Diagnostics.Describe()!="")throw new Exception("Disabling troubleshooting did not clear its data");
                 Console.WriteLine("PASS isolated spoken reply reported numeric diagnostics only; disabling cleared all data");
-                await Say("yes");
+                await Say("confirm close tab");
                 await Task.Delay(600);
                 verifiedNewTab=false;
                 await Task.Run((Action)SwitchFixtureTab);
@@ -210,6 +210,8 @@ sealed partial class Private : IVoiceHost {
                 await Say("close this tab");
                 await Until(()=>Label()=="Close this tab?","close one of two");
                 await Say("yes");
+                await Until(()=>Label()=="Close this tab?","generic yes cannot close a tab");
+                await Say("confirm close tab");
                 await Task.Delay(500);
                 using(var last=new Target(this)) {
                     if(!await Task.Run(()=>last.Pin() && last.Locate(Guided.Parse("show tabs")).Count==1 && !last.CloseTab(null)))
@@ -330,7 +332,7 @@ sealed partial class Private : IVoiceHost {
                 await Say(parts[0]);
                 await Until(()=>Label()==parts[1],"display exact address");
                 expectedUrl="https://"+parts[1];
-                await Say("yes");
+                await Say("confirm open link");
                 await Until(()=>expectedUrl==null && Label()=="Always listening","only reviewed URL");
                 await CheckPage("search",1);
             }

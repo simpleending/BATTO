@@ -108,9 +108,9 @@ namespace Batto {
 
     sealed class Transcript {
         internal readonly string Text;
-        internal readonly bool Clear, Website, Guided, ReviewApp, ReviewTab;
-        internal Transcript(string text,bool clear,bool website=false,bool guided=false,bool reviewApp=false,bool reviewTab=false) {
-            Text=text;Clear=clear;Website=website;Guided=guided;ReviewApp=reviewApp;ReviewTab=reviewTab;
+        internal readonly bool Clear, Website, Guided, ReviewApp, ReviewTab, Offline;
+        internal Transcript(string text,bool clear,bool website=false,bool guided=false,bool reviewApp=false,bool reviewTab=false,bool offline=false) {
+            Text=text;Clear=clear;Website=website;Guided=guided;ReviewApp=reviewApp;ReviewTab=reviewTab;Offline=offline;
         }
     }
 
@@ -248,7 +248,7 @@ namespace Batto {
             return next==null ? CreateEngine(commands,wake) : next.Result;
         }
 
-        internal static bool Affirms(string words) { return words=="yes" || words=="yes please" || words=="confirm" || words=="go ahead"; }
+        internal static bool Affirms(string words) { return Array.IndexOf(Voice.YesWords,words)>=0 || words=="yes please" || words=="confirm" || words=="go ahead"; }
         static SpeechRecognitionEngine CreateEngine(string[] commands,string wake,bool limitedReply=false) {
             SpeechRecognitionEngine engine=null;
             try {
@@ -256,14 +256,14 @@ namespace Batto {
                     r => r.Id.Equals("MS-1033-80-DESK", StringComparison.OrdinalIgnoreCase));
                 if(info==null)return null;
                 engine=new SpeechRecognitionEngine(info);
-                bool reply=Object.ReferenceEquals(commands,Voice.ApprovalWords) && wake=="";
+                bool reply=Voice.ReplyGrammar(commands) && wake=="";
                 if(!limitedReply)engine.LoadGrammar(new DictationGrammar());
                 if(reply) {
                     // Common acoustic neighbours compete as non-actionable words in both
                     // passes. General dictation is the primary rejection path.
                     engine.MaxAlternates=5;
                     var other=new GrammarBuilder {Culture=info.Culture};
-                    other.Append(new Choices("yesterday","guess","best","chess","less","mess","west","test","dress","yet","maybe","next","now","note","notice","Jess","yes no","no yes","do not confirm","not now","a mess","I guess","did you say yes"));
+                    other.Append(new Choices("yesterday","guess","best","chess","less","mess","west","test","dress","yet","maybe","next","now","note","notice","Jess","yes no","no yes","do not confirm","not now","a mess","I guess","did you say yes","yeast","yell","yawn","chefs","chip","yap","Ned","noodle","yeah no","yup no","yeah do not close this tab","close this tablet","close this tap"));
                     engine.LoadGrammar(new Grammar(other){Name="other"});
                 }
                 if (commands.Length > 0) {
@@ -332,7 +332,7 @@ namespace Batto {
         }
 
         static Transcript DecodeStreamInner(Stream stream,string[] commands,CancellationToken cancel,int timeout,string wake,bool limitedReply) {
-            bool reply=Object.ReferenceEquals(commands,Voice.ApprovalWords);
+            bool reply=Voice.ReplyGrammar(commands);
             if (!Monitor.TryEnter(gate)) return null;
             try {
                 if(cancel.IsCancellationRequested)return null;
@@ -360,7 +360,7 @@ namespace Batto {
                         if(reply && !limitedReply)weakShortDictation=e.Result.Grammar is DictationGrammar &&
                             e.Result.Confidence<.68f && q.Length<=28 && q.Split(' ').Length<=2 &&
                             !q.Split(' ').Any(w=>w=="no" || w=="not" || w=="never" || w=="cancel" || w=="stop");
-                        bool isolatedYes=!reply || !Affirms(q) || (e.Result.Confidence>=(limitedReply ? .89f : .86f) &&
+                        bool isolatedYes=!reply || (!Affirms(q) && !(Object.ReferenceEquals(commands,Voice.GuardedWords) && !Voice.Negative(q))) || (e.Result.Confidence>=(limitedReply ? .89f : .86f) &&
                             !e.Result.Alternates.Any(z=>z.Grammar!=null && z.Grammar.Name=="other" &&
                                 z.Confidence>=e.Result.Confidence-.045f));
                         if(e.Result.Grammar.Name=="tabRequest" && e.Result.Confidence>=.58f)reviewTab=q;

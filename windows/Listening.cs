@@ -18,7 +18,8 @@ namespace Batto {
 
         internal static string[] Grammar(string[] commands, string wake) {
             if (wake.Length == 0) return commands;
-            return commands.Select(c => wake + " " + c).Concat(new[]{wake,"stop","cancel"}).ToArray();
+            var standalones=wake=="hey batto" ? new[]{wake,"start voice","stop","cancel"} : new[]{wake,"stop","cancel"};
+            return commands.Select(c => wake + " " + c).Concat(standalones).ToArray();
         }
 
         // A wake-only utterance grants one short, same-target window. A prefix is never
@@ -27,14 +28,16 @@ namespace Batto {
             if (result == null || !result.Clear) return null;
             string phrase = Catalog.Clean(result.Text);
             if (phrase == "stop" || phrase == "cancel" || wake.Length == 0) return phrase;
-            if (phrase == wake) return "";
+            if (phrase == wake || (wake=="hey batto" && phrase=="start voice")) return "";
             return phrase.StartsWith(wake + " ", StringComparison.Ordinal) ? phrase.Substring(wake.Length + 1) : null;
         }
 
         internal static bool MayAuto(Item item, string phrase, bool always) {
             if (item.Kind==Kind.Address) return false; // Arbitrary URLs always need their own review.
             if (item.Launchable) return true;
-            if (item.MovesWindow) return !always;
+            if (item.MovesWindow) return !always || (phrase.Contains("window") &&
+                (phrase.StartsWith("move ",StringComparison.Ordinal) || phrase.StartsWith("snap ",StringComparison.Ordinal) || phrase.StartsWith("restore ",StringComparison.Ordinal)));
+            // Always mode needs an explicit window request, not ambient "left" or "right".
             if (item.Kind != Kind.Focus && item.Kind != Kind.SearchField && item.Kind != Kind.Scroll) return false;
             // Ambient single words such as "down" or "more" need explicit confirmation.
             return !always || phrase.Contains(" ");
@@ -46,13 +49,14 @@ namespace Batto {
     sealed class SpeechTurn {
         internal readonly LiveSpeech Audio;
         internal readonly Task<bool> Binding;
-        internal SpeechTurn(string[] commands, CancellationToken stop, Func<bool> pin, Task<bool> existing = null, string wake="") {
+        internal SpeechTurn(string[] commands, CancellationToken stop, Func<bool> pin, Task<bool> existing = null, string wake="", OfflineSpeech offline=null, RecoveryScope scope=RecoveryScope.None,
+            System.Collections.Generic.HashSet<string> routines=null,Func<LiveSpeech,Transcript> native=null) {
             var elapsed = Stopwatch.StartNew();
             Binding = existing ?? Task.Run(() => {
                 try { return !stop.IsCancellationRequested && pin() && elapsed.ElapsedMilliseconds < 3200; }
                 catch (Exception) { return false; }
             });
-            Audio = new LiveSpeech(commands, stop,wake);
+            Audio = new LiveSpeech(commands,stop,wake,offline,scope,routines,native);
         }
         internal async Task<Transcript> Finish() {
             var transcript = await Audio.Finish();

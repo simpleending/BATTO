@@ -142,10 +142,17 @@ namespace Batto {
             return HasTab ? TabContainer(SelectedTab) : null;
         }
 
-        IUIAutomationElement TabContainer(IUIAutomationElement node) {
+        internal bool NativeSiblingTab(Hit hit) {
+            if(hit==null || hit.Role!=50019 || !Valid)return false;
+            try {var pinned=TabContainer();var candidate=TabContainer(hit.Node,false);
+                return pinned!=null && candidate!=null && Page.Client.CompareElements(pinned,candidate)!=0;
+            }catch(Exception){return false;}
+        }
+        IUIAutomationElement TabContainer(IUIAutomationElement node,bool requireSelected=true) {
             if(node==null || !Valid || !owner.Browser)return null;
             var u=Page.Client;
-            if(((IUIAutomationSelectionItemPattern)node.GetCurrentPattern(10010)).CurrentIsSelected==0)return null;
+            var selection=node.GetCurrentPattern(10010) as IUIAutomationSelectionItemPattern;
+            if(selection==null || (requireSelected && selection.CurrentIsSelected==0))return null;
             if(owner.App=="firefox") {
                 if(node.CurrentClassName!="tabbrowser-tab" || node.CurrentProcessId!=owner.Pid)return null;
                 var strip=u.RawViewWalker.GetParentElement(node);

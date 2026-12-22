@@ -20,7 +20,7 @@ namespace Batto {
         }
         internal string Verb="",Label="",Scope="",Text="",Browser="";
         internal int Index,Role;
-        internal bool Reference;
+        internal bool Reference,ExactLocal;
         internal bool Preview {get{return Verb=="show" || Verb=="grid" || Verb=="help" || Verb=="find" || Verb=="practice" || Verb=="timing";}}
         internal static Guided Parse(string value) {
             if(String.IsNullOrWhiteSpace(value) || value.Length>180)return null;

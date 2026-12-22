@@ -51,7 +51,9 @@ namespace Batto {
                 return window;
             }
         }
-        internal Overlay() {
+        readonly bool displayWindow;
+        internal Overlay(bool displayWindow=true) {
+            this.displayWindow=displayWindow;
             state = (TextBlock)View.FindName("State");
             destination=(ScrollViewer)View.FindName("Destination");
             SizeControl=new WindowScale(View,true);
@@ -175,7 +177,11 @@ namespace Batto {
             };
             part.BeginAnimation(UIElement.OpacityProperty,fade);
         }
-        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false, bool notice=false, bool resting=false) {
+        bool wasAutoReview;
+        static void HideApprovalPart(UIElement part){
+            part.BeginAnimation(UIElement.OpacityProperty,null);part.Opacity=0;part.Visibility=Visibility.Collapsed;
+        }
+        internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false, bool notice=false, bool resting=false,bool autoReview=false) {
             idle=resting;
             ((UIElement)View.FindName("LiveDot")).Visibility=idle ? Visibility.Collapsed : Visibility.Visible;
             state.Text = headline;
@@ -201,11 +207,17 @@ namespace Batto {
             string label = receipt || idle ? "Dismiss" : prompt ? "Decline and stop" : "Stop listening";
             stop.ToolTip = label + (idle ? "" : " (Esc)");
             System.Windows.Automation.AutomationProperties.SetName(stop, label);
-            Fade((UIElement)View.FindName("Dismiss"),receipt || idle);
+            bool focused=autoReview && prompt;
+            ((UIElement)View.FindName("AutoReviewHeading")).Visibility=focused ? Visibility.Visible : Visibility.Collapsed;
+            ((UIElement)View.FindName("AutoConfirmLabel")).Visibility=focused ? Visibility.Visible : Visibility.Collapsed;
+            ((UIElement)View.FindName("Accept")).Visibility=focused ? Visibility.Collapsed : Visibility.Visible;
+            Fade((UIElement)View.FindName("Dismiss"),receipt || idle || focused);
             confirm.IsEnabled=prompt;
             Fade((UIElement)View.FindName("StopMark"),!prompt && !receipt && !idle);
-            Fade(confirm,prompt);
-            Fade((UIElement)View.FindName("Reject"),prompt);
+            if(wasAutoReview && !prompt)HideApprovalPart(confirm);else Fade(confirm,prompt);
+            var reject=(UIElement)View.FindName("Reject");
+            if(focused || (wasAutoReview && !prompt))HideApprovalPart(reject);else Fade(reject,prompt);
+            wasAutoReview=focused;
             if(expanded!=null && !prompt && !address && !receipt) {
                 if(notice) ((TextBlock)expanded.FindName("Status")).Text=hint;
                 return;
@@ -223,7 +235,7 @@ namespace Batto {
             } else SizeControl.Clamp();
         }
         void Reveal() {
-            if(View.IsVisible)return;
+            if(!displayWindow || View.IsVisible)return;
             Position();
             View.Show();
         }

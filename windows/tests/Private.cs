@@ -332,7 +332,15 @@ sealed partial class Private : IWindowScope {
             int n=0; for(int i=0;i<tabs.Length;i++)if(tabs.GetElement(i).CurrentClassName=="Tab" && tabs.GetElement(i).CurrentProcessId==Pid)n++;
             return n;
         };
-        if(await Task.Run(count)!=2 || await Task.Run(()=>Proof())!="proof-clean")throw new Exception("Two owned native tabs required");
+        // A new private browser can expose its HWND before its native strip and page
+        // have appeared to UI Automation. Never weaken either ownership check.
+        var begun=System.Diagnostics.Stopwatch.StartNew();int owned=0;string proof="";
+        do{
+            owned=await Task.Run(count);proof=await Task.Run(()=>Proof());
+            if(owned==2 && proof=="proof-clean")break;await Task.Delay(150);
+        }while(begun.ElapsedMilliseconds<8000);
+        if(owned!=2 || proof!="proof-clean")throw new Exception("Two owned native tabs required; count="+owned+", synthetic status="+proof);
+
         if(dirty) {
             await Task.Run(()=>{
                 if(!Active)throw new Exception("Fixture changed");

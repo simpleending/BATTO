@@ -333,7 +333,8 @@ class Verify {
         Check(c.Exact("move this window left").Kind==Kind.Left && c.Exact("snap window right").Kind==Kind.Right &&
             c.Exact("restore window").Kind==Kind.Restore,"window motion");
         Check(SpokenIntents.Resolve(c,new Transcript("move this window left",true)).AllowAuto &&
-            !Listening.MayAuto(c.Exact("restore window"),"restore window",true),"only deliberate window motion can skip approval");
+            Listening.MayAuto(c.Exact("restore window"),"restore window",true) &&
+                !Listening.MayAuto(c.Exact("restore window"),"restore",true),"explicit window motion skips approval; ambient shorthand does not");
         Check(c.Exact("close this pull request").Kind==Kind.ReviewClose && c.Exact("close this")==null &&
             c.Exact("open pull requests or reddit")==null && c.Exact("open github.example")==null,"no guessing");
         Check(Page.PullRequest("https://github.com/example/project/pull/42#discussion") &&

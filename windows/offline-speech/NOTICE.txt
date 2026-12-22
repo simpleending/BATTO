@@ -1,0 +1,11 @@
+BATTO Offline English Speech
+This archive includes OpenAI Whisper base.en model weights converted to GGML by the whisper.cpp project. OpenAI releases Whisper code and model weights under MIT.
+The local worker statically incorporates whisper.cpp and its included ggml CPU implementation, MIT. See licenses/. The worker receives mono 16 kHz command audio in memory over anonymous standard pipes only. It exposes no server.
+Public sources:
+https://github.com/openai/whisper#license
+https://github.com/openai/whisper/blob/86098128c0b4f24f0e2aa2994de830614b474227/LICENSE
+https://github.com/ggml-org/whisper.cpp/tree/86c40c3bd6fc86f1187fb751d111b49e0fc18e84
+https://huggingface.co/ggerganov/whisper.cpp/blob/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
+Model SHA256: a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002
+
+Third-party CPU operation: YaRN interpolation, MIT. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng. See licenses/YaRN-MIT.txt.

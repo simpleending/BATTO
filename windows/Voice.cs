@@ -9,6 +9,9 @@ namespace Batto {
     sealed partial class Voice {
         readonly IVoiceHost app;
         internal readonly VoiceDiagnostics Diagnostics=new VoiceDiagnostics();
+        internal readonly OfflineSpeech Offline=new OfflineSpeech();
+        Catalog recoveryCatalog;
+        System.Collections.Generic.HashSet<string> recoveryRoutines;
         internal readonly Overlay hud = new Overlay();
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(12) };
         readonly Stopwatch elapsed = new Stopwatch();
@@ -165,8 +168,9 @@ namespace Batto {
             }
             hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
             if (!Held() || !current.Valid || !hud.Visible) { Stop("Hold to speak."); return; }
-            speech = new SpeechTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog,true,current.IsLauncher), current.Cancellation,
-                current.Pin, saved == null ? null : Task.FromResult(true));
+            if(!draft && Offline.Enabled) StartLocalPreparation();
+            speech = NewVoiceTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog,true,current.IsLauncher),current,
+                saved == null ? null : Task.FromResult(true),"",draft?RecoveryScope.None:RecoveryScope.Command);
             if(!draft)speech.Audio.Diagnostics=Diagnostics.Begin();
             mic = app.Recorder((block, size) => {if(!draft)Diagnostics.Input(block,size);speech.Audio.Write(block,0,size);});
             if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
@@ -183,9 +187,20 @@ namespace Batto {
             catch (System.IO.IOException) { Stop(); Application.Current.Shutdown(1); return; }
             mic = null;
             if (!captured) { Stop("Try holding a little longer."); return; }
-            if (!approvalCapture) Phase(9500);
-            hud.Show(approvalCapture ? "Checking confirmation." : "Recognizing locally.", "Microphone off");
+            if (!approvalCapture) Phase(Offline.Enabled && !Offline.Ready ? 39000 : 9500);
+            hud.Show(approvalCapture ? "Checking confirmation." : Offline.Enabled && !Offline.Ready ? "Preparing local speech." : "Recognizing locally.", "Microphone off");
             await Recognize(current);
+        }
+
+        void StartLocalPreparation(){if(Offline.Enabled)Offline.Prepare();}
+        SpeechTurn NewVoiceTurn(string[] grammar,Target current,Task<bool> binding,string wake,RecoveryScope scope) {
+            var editor=app as Launcher;
+            if(dictation || (editor!=null && editor.Reviewing) || !Offline.Enabled)scope=RecoveryScope.None;
+            if(scope==RecoveryScope.Command && recoveryCatalog!=app.Prefs.Catalog) {
+                recoveryCatalog=app.Prefs.Catalog;recoveryRoutines=OfflineGrammar.RoutineVocabulary(recoveryCatalog);
+            }
+            return new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,scope==RecoveryScope.None?null:Offline,scope,
+                scope==RecoveryScope.Command?recoveryRoutines:null);
         }
 
         async Task Recognize(Target current) {
@@ -204,7 +219,7 @@ namespace Batto {
                     result.ReviewTab ? VoiceDiagnostics.Outcome.ReviewTab :
                     result.Clear ? VoiceDiagnostics.Outcome.Matched :
                     offered!=null ? VoiceDiagnostics.Outcome.ReviewReply : VoiceDiagnostics.Outcome.Unclear;
-                Diagnostics.Report(sample,reason);
+                Diagnostics.Report(sample,reason,result!=null && result.Offline);
             }
             decodedMs=completionClock.ElapsedMilliseconds;
             if (offered!=null) {
@@ -339,6 +354,17 @@ namespace Batto {
             Route(current,item,item.DirectFocus);
         }
 
+        internal static bool AutoCanRun(Kind kind,bool clear) {
+            if(!clear)return false;
+            switch(kind){
+            // Known installed apps, catalog websites and native local controls have additional
+            // existing target/allowlist checks in Execute. New kinds default to review.
+            case Kind.App:case Kind.Website:case Kind.Focus:case Kind.SearchField:case Kind.Scroll:
+            case Kind.Left:case Kind.Right:case Kind.Restore:case Kind.Control:case Kind.NewTab:
+            case Kind.Launcher:case Kind.Sites:return true;
+            default:return false;
+            }
+        }
         void Route(Target current, Item item, bool clear) {
             if(item.OpensPanel) {
                 if(current!=turn || !current.Claim()) { End(""); return; }
@@ -352,7 +378,7 @@ namespace Batto {
                     End("Which way? Say “up” or “down”."); return;
                 }
             }
-            if (app.Prefs.Auto && clear && item.Kind!=Kind.CloseTab && item.Kind!=Kind.Address && item.Kind!=Kind.ReviewClose) { Execute(current,item,true); return; }
+            if (app.Prefs.Auto && AutoCanRun(item.Kind,clear)) { Execute(current,item,true); return; }
             current.ReleaseGuard();
             OfferApproval(current,item);
         }
