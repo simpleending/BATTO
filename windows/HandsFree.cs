@@ -139,7 +139,7 @@ namespace Batto {
             completionClock.Restart();
             if (approvalCapture) {
                 gate.Clear(false);
-                hud.Show("Checking confirmation.","Mic on");
+                // Keep the existing, clickable proposal on screen while decoding.
                 await Recognize(current);
                 return;
             }

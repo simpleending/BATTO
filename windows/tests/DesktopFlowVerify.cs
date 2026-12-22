@@ -295,7 +295,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         Check(launches.Count==count,"no cancels a new address");
         await Say("open example dot com");
         await Until(()=>Label()=="example.com?","new address ticket");
-        await Say("yes");
+        await Say("confirm open link");
         await Until(()=>launches.Count==count+1 && Label()=="Always listening","confirmed domain");
         Check(launches.Last()=="example.com","confirmed host once");
         count=launches.Count;
@@ -308,7 +308,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             var state=(TextBlock)bar.FindName("State");
             Check(!bar.IsActive && state.TextWrapping==TextWrapping.Wrap && state.TextTrimming==TextTrimming.None && launches.Count==count,"whole address in nonactivating review "+words);
             if(words.Contains("python subreddit")) {
-                await Say("yes");
+                await Say("confirm open link");
                 await Until(()=>launches.Count==count+1 && Label()=="Always listening","subreddit opened");
                 Check(launches.Last()==site.Name,"approved subreddit once");
                 count++;
@@ -379,6 +379,74 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         Console.WriteLine(checks+" actual WPF confirmation HUD checks passed");
     }
 
+    async Task AutoLoops() {
+        if(Win.GetForegroundWindow()!=IntPtr.Zero)throw new Exception("Private desktop required");
+        var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"auto-fixture-"+Guid.NewGuid().ToString("N")+".dat");
+        var saved=new Preferences(path){Voice=true,Auto=true,Mode=ListenMode.Always};
+        if(!saved.Save())throw new Exception("Cannot save throwaway settings");
+        Prefs=Preferences.Load(path);Active=true;voice=new Voice(this);
+        var trace=new List<string>();
+        var state=(TextBlock)voice.hud.View.FindName("State");
+        var descriptor=DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty,typeof(TextBlock));
+        EventHandler changed=(s,e)=>trace.Add(state.Text);
+        descriptor.AddValueChanged(state,changed);
+        try {
+            voice.Listen();
+            await Until(()=>voice.ListeningNow && recording!=null && recording.Live,"throwaway always-listening state");
+            var model=Environment.GetEnvironmentVariable("BATTO_FIXTURE_MODEL");
+            if(!String.IsNullOrEmpty(model)){
+                Check(voice.Offline.Configure(model) && await voice.Offline.Prepare(),"packaged CPU helper enabled for synthetic PCM only");
+            }
+            var record=recording;
+            await Say("open notepad");
+            await Until(()=>launches.Count==1 && !voice.Busy,"real synthesized app command across installed native grammars");
+            Check(launches.SequenceEqual(new[]{"Notepad"}) && !trace.Any(s=>s.StartsWith("Open Notepad?")),"real Auto recognition opens the fixture sink exactly once, no approval");
+            trace.Clear();
+            await voice.TestFinishRecognition(new Transcript("open calculator",false,reviewApp:true),false);
+            await Until(()=>!voice.Busy || Label()=="Open Calculator?","actual weak app decision");
+            Check(!voice.Busy && Label()!="Open Calculator?" && launches.Count==1,"uncertain solo decoder does not arm approval or launch in Auto");
+            foreach(var reply in new[]{"yes","yeah","yep","no","nah"}){
+                await voice.TestFinishRecognition(new Transcript(reply,true),false);
+                Check(launches.Count==1 && !voice.Busy,"no latent ticket after uncertain Auto recognition: "+reply);
+            }
+            var vocab=OfflineGrammar.RoutineVocabulary(Prefs.Catalog);
+            var exact=OfflineGrammar.Pick(new Transcript("open notepad",false,website:true),"Open Notepad please.",RecoveryScope.Command,vocab);
+            await voice.TestFinishRecognition(exact,false);
+            await Until(()=>!voice.Busy,"corroborated app action completes");
+            Check(launches.Count==2 && launches.Last()=="Notepad" && !trace.Any(s=>s.StartsWith("Open Notepad?")),"same local app across aliases closes the loop without confirmation");
+            foreach(var text in new[]{"open new YouTube tab","open a new YouTube tab","open a new YouTube tab in Chrome"}){
+                int before=launches.Count;
+                await voice.TestFinishRecognition(new Transcript(text,true),false);
+                await Until(()=>!voice.Busy,"single new-tab route");
+                Check(launches.Count==before+1 && launches.Last()=="YouTube" && voice.hud.Approve==null,
+                    "fresh named site opens once without confirmation: "+text);
+            }
+            Prefs.Auto=false;
+            foreach(var reply in new[]{"yes","yeah","yep","no","nah","confirm launch"}){
+                int start=launches.Count;
+                await voice.TestFinishRecognition(new Transcript("open calculator",true),false);
+                await Until(()=>Label()=="Open Calculator?","Ask mode: one bound proposal");
+                var prior=voice.hud.Approve;
+                trace.Clear();
+                await voice.TestFinishRecognition(new Transcript("Jess",false),true);
+                Check(voice.Busy && Label()=="Open Calculator?" && !trace.Contains("Checking confirmation."),"a failed reply keeps the same HUD, without flashing");
+                await voice.TestFinishRecognition(new Transcript(reply,true),true);
+                await Until(()=>!voice.Busy,"reply completes once");
+                prior();voice.Confirm();
+                int expected=start+(reply=="no" || reply=="nah"?0:1);
+                Check(launches.Count==expected,"duplicate callback/reply cannot act twice; "+reply);
+            }
+            Prefs.Auto=true;
+            voice.Start(0,false,"https://www.example.org/test");
+            await Until(()=>Label().Contains("example.org"),"guarded link");
+            int count=launches.Count;
+            await voice.TestFinishRecognition(new Transcript("yes",true),true);
+            Check(voice.Busy && launches.Count==count,"generic yes cannot approve unrelated link");
+            await voice.TestFinishRecognition(new Transcript("nah",true),true);
+            Check(!voice.Busy && record==recording && recording.Live && launches.Count==count,"no microphone churn or accidental action");
+        } finally { descriptor.RemoveValueChanged(state,changed);voice.Stop();voice.Offline.Dispose();voice.hud.View.Close();if(File.Exists(path))File.Delete(path); }
+        Console.WriteLine(checks+" dedicated auto-loop WPF checks passed");
+    }
     async Task Run() {
         Check(Motion.FrameStep(6,6)==6 && Motion.FrameStep(48,6)<=1000.0/60 &&
               Motion.FrameStep(33,33)==33 && Motion.FrameStep(6,48)==6 &&
@@ -613,13 +681,13 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             }
             int previous=launches.Count;
             await Say("new tab");
-            await Until(()=>Label()=="Open New tab?" || launches.Count==previous+1,"short tab command or local review");
-            if(Label()=="Open New tab?") {
-                Check(launches.Count==previous,"weak short tab command waits for confirmation");
-                await Say("yes");
+            await Until(()=>!voice.Busy && Label()=="Always listening","tab Recognition completed");
+            if(launches.Count==previous) {
+                Check(voice.hud.Approve==null,"unclear short new-tab request leaves no proposal in Auto");
+                await Say("open a new tab");
+                await Until(()=>!voice.Busy && launches.Count==previous+1,"complete new-tab command");
             }
-            await Until(()=>launches.Count==previous+1 && Label()=="Always listening","approved new tab");
-            Check(launches.Last()=="New tab" && recording.Live,"one new tab, listening continues");
+            Check(launches.Count==previous+1 && launches.Last()=="New tab" && recording.Live,"one new tab, listening continues");
             previous=launches.Count;
             await Say("do not open chrome");
             Check(launches.Count==previous && recording.Live,"negative wording cannot launch an app");
@@ -671,14 +739,27 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
 
     [STAThread] static int Main(string[] args) {
         var root=AppDomain.CurrentDomain.BaseDirectory;
-        if(args.Length==0 || (args.Length==1 && args[0]=="--approval-hints")) {
-            var name=(args.Length==0?"BATTO-Flow-":"BATTO-Hints-")+Guid.NewGuid().ToString("N");
+        if(args.Length==0 || (args.Length==1 && (args[0]=="--approval-hints" || args[0]=="--auto-loop"))) {
+            var name=(args.Length==0?"BATTO-Flow-":args[0]=="--auto-loop"?"BATTO-Auto-":"BATTO-Hints-")+Guid.NewGuid().ToString("N");
             var desk=CreateDesktop(name,IntPtr.Zero,IntPtr.Zero,0,0xc7,IntPtr.Zero);
             if(desk==IntPtr.Zero) throw new Win32Exception();
             try {
                 using(var child=Private.StartPrivate(typeof(DesktopFlowVerify).Assembly.Location,name,name)) {
-                    if(!child.WaitForExit(225000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
                     string log=Path.Combine(root,name+".log");
+                    // Synthetic speech can run slowly on busy Windows hosts. Keep each
+                    // actual action's deadline, plus an outer stall guard and an absolute cap.
+                    var watchdog=System.Diagnostics.Stopwatch.StartNew();long seen=0,lastProgress=0;
+                    while(!child.WaitForExit(1000)) {
+                        try {
+                            using(var trace=new FileStream(log,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
+                                long size=trace.Length;if(size>seen){seen=size;lastProgress=watchdog.ElapsedMilliseconds;}
+                            }
+                        } catch(IOException) { /* no evidence of progress */ }
+                        if(watchdog.ElapsedMilliseconds>420000 || watchdog.ElapsedMilliseconds-lastProgress>60000) {
+                            child.Kill();child.WaitForExit(3000);
+                            throw new TimeoutException("Owned fixture stopped progressing or exceeded its absolute test deadline");
+                        }
+                    }
                     if(File.Exists(log)) Console.WriteLine(File.ReadAllText(log));
                     string status=Path.Combine(root,name+".status");
                     int exit;
@@ -687,13 +768,13 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
                 }
             } finally { CloseDesktop(desk); }
         }
-        if(args.Length!=1 || !Regex.IsMatch(args[0],@"\ABATTO-(?:Flow|Hints)-[a-f0-9]{32}\z") ||
+        if(args.Length!=1 || !Regex.IsMatch(args[0],@"\ABATTO-(?:Flow|Hints|Auto)-[a-f0-9]{32}\z") ||
            args[0]!=Private.Desk(GetCurrentThreadId())) return 2;
         using(var log=new StreamWriter(Path.Combine(root,args[0]+".log")){AutoFlush=true}) {
             Console.SetOut(log); Console.SetError(log);
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.Dispatcher.BeginInvoke(new Action(async () => {
-                try { var suite=new DesktopFlowVerify(); if(args[0].StartsWith("BATTO-Hints-",StringComparison.Ordinal)) await suite.ConfirmationHints(); else {await suite.ConfirmationHints();await new DesktopFlowVerify().Run();} app.Shutdown(0); }
+                try { var suite=new DesktopFlowVerify(); if(args[0].StartsWith("BATTO-Auto-",StringComparison.Ordinal)) await suite.AutoLoops(); else if(args[0].StartsWith("BATTO-Hints-",StringComparison.Ordinal)) await suite.ConfirmationHints(); else {await suite.ConfirmationHints();await new DesktopFlowVerify().Run();} app.Shutdown(0); }
                 catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
             }));
             int result=app.Run();

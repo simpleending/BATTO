@@ -343,3 +343,19 @@ sealed partial class Private : IVoiceHost {
         } finally {voice.Stop();}
     }
 }
+
+namespace Batto {
+    // Fixture-only adapter: production owns the target, recognizer continuation, expiry,
+    // dispatcher/UI, one-shot action and fake host's captured execution. No resource is shared.
+    sealed partial class Voice {
+        internal async Task TestFinishRecognition(Transcript final,bool reply){
+            if(!handsFree || !hud.Visible || !app.SessionEvents)throw new InvalidOperationException();
+            if(reply!=(pending!=null))throw new InvalidOperationException("fixture reply state");
+            if(turn==null)turn=new Target(app.Foreground());
+            var current=turn;approvalCapture=reply;endpoint=SoundGate.FullSilenceMs;
+            speech=new SpeechTurn(new string[0],current.Cancellation,current.Pin,reply ? Task.FromResult(true) : null,"",null,RecoveryScope.None,null,input=>{var b=new byte[4096];while(input.Read(b,0,b.Length)>0){}return final;});
+            var synthetic=new byte[6400];speech.Audio.Write(synthetic,0,synthetic.Length);
+            await Recognize(current);
+        }
+    }
+}

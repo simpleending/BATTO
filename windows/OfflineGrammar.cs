@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 
 namespace Batto {
-    enum RecoveryScope { None, Wake, Command, ReplyChrome, ReplyNotepad, ReplyNewTab, ReplyCloseTab }
+    enum RecoveryScope { None, Wake, Command, ReplyChrome, ReplyNotepad, ReplyNewTab, ReplyCloseTab, ReplyLocalApp, ReplyBoundCloseTab }
     // The decoder only suggests words. This narrow vocabulary is deliberately not the general
     // control resolver. No dictation, shell, URL, send, payments, filenames or arbitrary apps.
     static class OfflineGrammar {
@@ -36,30 +36,60 @@ namespace Batto {
             if(item.Kind!=Kind.App)return RecoveryScope.None;
             var n=Clean(item.Name);
             return n=="google chrome" || n=="chrome" ? RecoveryScope.ReplyChrome :
-                 n=="notepad" ? RecoveryScope.ReplyNotepad : RecoveryScope.None;
+                 n=="notepad" ? RecoveryScope.ReplyNotepad : RecoveryScope.ReplyLocalApp;
+        }
+        // Command words are not interchangeable: only explicit verbs for the same
+        // installed catalog row can corroborate one another between recognizers.
+        sealed class RoutineSet : HashSet<string> {
+            internal readonly Dictionary<string,string> Apps=new Dictionary<string,string>(StringComparer.Ordinal);
+            internal readonly Dictionary<string,string> Sites=new Dictionary<string,string>(StringComparer.Ordinal);
+            internal RoutineSet():base(StringComparer.Ordinal){}
+        }
+        static string LocalApp(HashSet<string> vocabulary,string text) {
+            var set=vocabulary as RoutineSet;
+            if(set==null || text=="" || Blocks(text))return "";
+            string name, key=Catalog.CommandText(text);
+            return set.Apps.TryGetValue(key,out name)?name:"";
         }
         internal static HashSet<string> RoutineVocabulary(Catalog catalog) {
-            var words=new HashSet<string>(StringComparer.Ordinal);
+            var words=new RoutineSet();
             foreach(var pair in catalog.Commands){
                 var k=pair.Value.Kind;var s=pair.Key;
                 if(!s.Contains(" ") || Blocks(s))continue;
                 if(k==Kind.App && (s.StartsWith("open ",StringComparison.Ordinal) || s.StartsWith("launch ",StringComparison.Ordinal) || s.StartsWith("start ",StringComparison.Ordinal)) ||
                     k==Kind.Focus || k==Kind.SearchField || k==Kind.Left || k==Kind.Right || k==Kind.Restore || k==Kind.NewTab || k==Kind.Launcher || k==Kind.Sites)words.Add(s);
             }
-            foreach(var i in catalog.Items){if(i.Kind!=Kind.App)continue;foreach(string verb in new[]{"open ","start ","launch "})words.Add(verb+Catalog.Clean(i.Name));}
+            foreach(var i in catalog.Items){if(i.Kind!=Kind.App)continue;foreach(string verb in new[]{"open ","start ","launch "}){words.Add(verb+Catalog.Clean(i.Name));if(i.Alias!="")words.Add(verb+i.Alias);}}
+            foreach(string phrase in words){
+                if(!(phrase.StartsWith("open ",StringComparison.Ordinal)||phrase.StartsWith("start ",StringComparison.Ordinal)||phrase.StartsWith("launch ",StringComparison.Ordinal)))continue;
+                var item=catalog.Exact(phrase);
+                if(item!=null && item.Kind==Kind.App && catalog.CanOpen(item))words.Apps[phrase]="open "+Catalog.Clean(item.Name);
+            }
             foreach(var q in catalog.Gestures.Keys)if(q.StartsWith("scroll ",StringComparison.Ordinal))words.Add(q);
             // Existing non-mutating navigation commands; the ordinary router still verifies the
             // target and honours the user's existing preview preference. No arbitrary UI clicks.
             foreach(var s in new[]{"zoom in","zoom out","reset zoom","next tab","previous tab","show numbers","show grid","show links","show tabs","next match","previous match"})words.Add(s);
+            foreach(var kv in catalog.NamedTabs) {
+                if(!catalog.CanOpen(kv.Value))continue;
+                words.Sites[kv.Key]="open a new "+Catalog.Clean(kv.Value.Name)+" tab"+
+                    (kv.Value.Browser==null ? "" : " in "+Catalog.Clean(Catalog.BrowserLabel(kv.Value.Browser)));
+            }
             return words;
         }
-        internal static bool CanTry(Transcript native,RecoveryScope scope) {
+        static string NamedSite(HashSet<string> vocab,string text) {
+            var set=vocab as RoutineSet;string canonical;
+            return set!=null && !Blocks(text) && set.Sites.TryGetValue(Catalog.CommandText(text),out canonical)?canonical:"";
+        }
+        internal static bool CanTry(Transcript native,RecoveryScope scope,HashSet<string> routines=null) {
             if(scope==RecoveryScope.None)return false;
             if(native==null)return true;
-            return !native.Clear && !native.Website && !native.Guided && !Blocks(Clean(native.Text));
+            if(native.Clear || native.Guided || Blocks(Clean(native.Text)))return false;
+            // Windows can label a perfectly ordinary weak local phrase as eligible
+            // for its web grammar. Only a catalogued installed app may cross here.
+            return !native.Website || (scope==RecoveryScope.Command && (LocalApp(routines,Clean(native.Text))!="" || NamedSite(routines,Clean(native.Text))!=""));
         }
         internal static Transcript Pick(Transcript native,string alternate,RecoveryScope scope,HashSet<string> routines=null,string wake="") {
-            if(!CanTry(native,scope))return native;
+            if(!CanTry(native,scope,routines))return native;
             string before=native==null?"":Clean(native.Text), heard=Clean(alternate);
             // A complete, literal fallback for the brand name; never accept approximate people/nouns
             // (e.g. "Beto", "battle", "bottle") or a wake-plus-command from free transcription.
@@ -70,6 +100,12 @@ namespace Batto {
                 if(Neg(heard))return new Transcript("no",false,offline:true);
                 // A bare guess cannot approve, even if the decoder printed "yes". A target echo
                 // may confirm a uniquely bound benign action; it cannot authorize closing a tab.
+                if(scope==RecoveryScope.ReplyBoundCloseTab) {
+                    // A single short alternate never authorizes a tab operation.
+                    bool natural=Voice.BoundCloseWord(heard) && Voice.BoundCloseWord(before);
+                    return natural || (Voice.GuardedAffirm(Kind.CloseTab,heard) && heard==before) ?
+                        new Transcript(heard,true,offline:true):native;
+                }
                 if(scope==RecoveryScope.ReplyCloseTab)return Voice.GuardedAffirm(Kind.CloseTab,heard) && before==heard ?
                     new Transcript(heard,true,offline:true):native;
                 bool same=Affirm(heard) && Affirm(before);
@@ -78,11 +114,23 @@ namespace Batto {
                     scope==RecoveryScope.ReplyNewTab?"yes open a new tab":"";
                 // The full product name can be hard to hear. "Confirm launch" names the already
                 // displayed app action; it is never valid for a tab, URL, or outside a pending ticket.
-                bool matchedEcho=(scope==RecoveryScope.ReplyChrome || scope==RecoveryScope.ReplyNotepad) &&
+                bool matchedEcho=(scope==RecoveryScope.ReplyChrome || scope==RecoveryScope.ReplyNotepad || scope==RecoveryScope.ReplyLocalApp) &&
                     (heard=="confirm launch" || heard=="yes open the app");
                 foreach(var y in Voice.YesWords)if(echo!="" && heard==y+echo.Substring(3))matchedEcho=true;
-                return same || (matchedEcho && (before=="" || (!Neg(before) && !Blocks(before) && Command(before)==""))) ?
+                return same || (matchedEcho && (before=="" || before==heard || Affirm(before))) ?
                     new Transcript("yes",true,offline:true):native;
+            }
+            string site=NamedSite(routines,before);
+            if(site!="") {
+                if(site==NamedSite(routines,heard))return new Transcript(site,true,offline:true);
+                if(heard!="")return null;
+            }
+            string app=LocalApp(routines,before);
+            if(app!=""){
+                if(app==LocalApp(routines,heard))return new Transcript(app,true,offline:true);
+                // A complete, incompatible free transcription cannot confirm a
+                // lossy constrained app word, including a negation or joined command.
+                if(heard!="")return null;
             }
             if(routines!=null && before!="" && before==heard && routines.Contains(heard))return new Transcript(heard,true,offline:true);
             var c=Command(heard);

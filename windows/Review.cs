@@ -17,7 +17,7 @@ namespace Batto {
             var rule=Personal.Rules(app.Prefs.Profile,owner).LastOrDefault(p=>p[1]=="scroll");
             if(rule==null && app.Prefs.ScrollBy==2) {
                 string q=phrase+" half a page";
-                return new Item(Kind.Control,q,"Scroll",""){Guide=Guided.Parse(q)};
+                return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=item.Step,Guide=Guided.Parse(q)};
             }
             if(rule==null && app.Prefs.ScrollBy==1)return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)};
             if(rule==null || rule[3]=="normal")return item;

@@ -50,7 +50,7 @@ namespace Batto {
                             lock(buffer)while(!sealedInput && !aborted && !cancel.IsCancellationRequested && wait.ElapsedMilliseconds<20000)
                                 Monitor.Wait(buffer,Math.Max(1,20000-(int)wait.ElapsedMilliseconds));
                         }
-                        if(local!=null && local.Enabled && !cancel.IsCancellationRequested && OfflineGrammar.CanTry(transcript,scope)){
+                        if(local!=null && local.Enabled && !cancel.IsCancellationRequested && OfflineGrammar.CanTry(transcript,scope,OfflineRoutines)){
                             var pcm=BoundedReplay();
                             if(pcm!=null)try{
                                 string text=local.Decode(pcm,pcm.Length,cancel);

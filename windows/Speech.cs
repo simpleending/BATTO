@@ -360,7 +360,8 @@ namespace Batto {
                         if(reply && !limitedReply)weakShortDictation=e.Result.Grammar is DictationGrammar &&
                             e.Result.Confidence<.68f && q.Length<=28 && q.Split(' ').Length<=2 &&
                             !q.Split(' ').Any(w=>w=="no" || w=="not" || w=="never" || w=="cancel" || w=="stop");
-                        bool isolatedYes=!reply || (!Affirms(q) && !(Object.ReferenceEquals(commands,Voice.GuardedWords) && !Voice.Negative(q))) || (e.Result.Confidence>=(limitedReply ? .89f : .86f) &&
+                        bool appEcho=Object.ReferenceEquals(commands,Voice.AppApprovalWords) && (q=="confirm launch" || q=="yes open the app");
+                        bool isolatedYes=!reply || (!Affirms(q) && !appEcho && !((Object.ReferenceEquals(commands,Voice.GuardedWords) || Object.ReferenceEquals(commands,Voice.CloseApprovalWords)) && !Voice.Negative(q))) || (e.Result.Confidence>=(limitedReply ? .89f : .86f) &&
                             !e.Result.Alternates.Any(z=>z.Grammar!=null && z.Grammar.Name=="other" &&
                                 z.Confidence>=e.Result.Confidence-.045f));
                         if(e.Result.Grammar.Name=="tabRequest" && e.Result.Confidence>=.58f)reviewTab=q;
@@ -462,6 +463,7 @@ namespace Batto {
                     list.Add("open "+site+" in a new "+browser+" tab");
                 }
             }
+            list.AddRange(catalog.NamedTabs.Select(kv=>kv.Key));
             var commands=list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if(!allowNotes)appNames.Add(commands,catalog.Items.Where(x=>x.Kind==Kind.App)
                 .Select(x=>Catalog.Clean(x.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());

@@ -1,4 +1,4 @@
-param([switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
+param([switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$PrivateGuide,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
@@ -40,6 +40,14 @@ if ($OfflineWakeModel) {
     if ($LASTEXITCODE) { throw "Offline wake test returned $LASTEXITCODE" }
     return
 }
+if ($AutoPolicy) {
+    $check=Join-Path $out 'Batto.AutoPolicy.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:AutoRouteVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\AutoRouteVerify.cs"
+    if ($LASTEXITCODE) { throw "Auto routing test build returned $LASTEXITCODE" }
+    & $check
+    if ($LASTEXITCODE) { throw "Auto routing test returned $LASTEXITCODE" }
+    return
+}
 if ($OfflinePolicy) {
     $check=Join-Path $out 'Batto.OfflinePolicy.exe'
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:RecoveryVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\RecoveryVerify.cs"
@@ -69,11 +77,11 @@ if ($IntentRunner -and ($Flow -or $Private)) {
     [IO.File]::WriteAllText("$out\intent.txt",$pin)
     $resources+="/resource:$out\intent.txt,IntentPin"
 }
-if ($Flow -or $ApprovalHud) {
+if ($Flow -or $ApprovalHud -or $AutoLoop) {
     $check=Join-Path $out 'Batto.DesktopFlow.exe'
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:DesktopFlowVerify /r:System.Management.dll "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\DesktopFlowVerify.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs"
     if ($LASTEXITCODE) { throw "Flow build returned $LASTEXITCODE" }
-    if($ApprovalHud){ & $check --approval-hints }else{ & $check }
+    if($AutoLoop){ & $check --auto-loop }elseif($ApprovalHud){ & $check --approval-hints }else{ & $check }
     if ($LASTEXITCODE) { throw "Flow test returned $LASTEXITCODE" }
     return
 }

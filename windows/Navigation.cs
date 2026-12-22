@@ -42,7 +42,8 @@ namespace Batto {
             hints.Source.Dispose();hints=null;
         }
         void CheckHints() {
-            if(hints!=null && (hints.Age.ElapsedMilliseconds>=10000 || !hints.Source.Valid || app.Down(27)))ClearHints();
+            bool keepReadGrid=hints!=null && pending!=null && pending.ReadGrid==hints && CurrentApproval(pending);
+            if(hints!=null && ((hints.Age.ElapsedMilliseconds>=10000 && !keepReadGrid) || !hints.Source.Valid || app.Down(27)))ClearHints();
             if(hints!=null && !Busy && !hints.Checking && hints.All!=null &&
                 hints.Age.ElapsedMilliseconds-hints.Checked>450)ValidateHints(hints);
         }
@@ -138,6 +139,8 @@ namespace Batto {
                     if(current!=turn)return;
                     if(!moved){End("Check the pane name or scroll position.");return;}
                     Forget();current.ReleaseGuard();lastScroll=current;turn=null;sinceScroll.Restart();
+                    if(a.Text.StartsWith("scroll down",StringComparison.Ordinal))direction=1;
+                    else if(a.Text.StartsWith("scroll up",StringComparison.Ordinal))direction=-1;
                     End("Scrolled · Say “scroll back”",true);return;
                 }
                 if(a.Verb=="monitor" || a.Verb=="grid" || a.Verb=="read" || a.Verb=="point" ||

@@ -42,7 +42,26 @@ namespace Batto {
             browser=BrowserId(m.Groups["browser"].Value);
             return m.Success ? q.Substring(0,m.Index) : q;
         }
+        readonly System.Collections.Generic.Dictionary<string,Item> namedTabs =
+            new System.Collections.Generic.Dictionary<string,Item>(StringComparer.Ordinal);
+        internal System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string,Item>> NamedTabs {get{return namedTabs;}}
+        void IndexNamedTabs() {
+            var browsers=Items.Where(x=>x.Kind==Kind.NewTab && x.Path!="").ToArray();
+            foreach(var site in Items.Where(x=>x.Kind==Kind.Website)){
+                string name=Clean(site.Name);
+                string[] names=name=="youtube" ? new[]{"youtube","you tube"} : new[]{name};
+                foreach(var spoken in names){
+                    foreach(var prefix in new[]{"open new ","open a new "}){
+                        var phrase=prefix+spoken+" tab";
+                        namedTabs[phrase]=site;
+                        foreach(var tab in browsers)
+                            namedTabs[phrase+" in "+Clean(BrowserLabel(tab.Path))]=site.InBrowser(tab.Path);
+                    }
+                }
+            }
+        }
         Item BrowserRequest(string q) {
+            Item named;if(namedTabs.TryGetValue(q,out named))return named;
             if(q.Contains("tab")) {
                 var m=Regex.Match(q,@"\A(?:"+InBrowser+@",? )?(?:(?:open|create|start|give me|can i get) (?:(?:a )?(?:new|fresh)|another|a)|(?:a )?new) (?:"+BrowserWord+@" |browser )?tab(?: "+InBrowser+@")?(?: for me)?\z");
                 if(m.Success && m.Groups["browser"].Captures.Count<=1) {
