@@ -102,6 +102,8 @@ Try **make the pill bigger**, **make the voice bar smaller**, **make the launche
 
 ## Voice bar and model
 
+Double-click the voice bar to open the launcher. The bar expands into one panel; use the collapse button to return to the bar. Transitions follow Windows animation settings. Frame pacing varies with the display and other work Windows is doing.
+
 Under Voice, scroll down to **Appearance** and choose **System**, **Light** or **Dark**. Save to apply it to the launcher, settings, dialogs, bar and text notes. Their rims refract a local light pattern. Per-pixel transparency keeps the rounded corners clear. BATTO leaves system backdrop blur off to avoid a rectangular halo. The center tint is about 90% opaque. The app never samples the desktop for this effect. High contrast uses system surfaces. The stop square ends listening. Both thumbs appear only when BATTO asks for confirmation. Thumbs up approves the named proposal. Thumbs down declines it and stops listening. The × on a finished result dismisses it.
 
 Try “get me the weekly report” on a page with a **Weekly reports** button. You can also open the launcher over that window, type the request and press Enter when there are no results. An inferred match needs approval. Auto can focus an explicitly named unique control. To activate a focused button, press it yourself.

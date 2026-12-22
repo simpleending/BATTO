@@ -4,6 +4,8 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 [Download the Windows ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) · [Visit the website](https://trybatto.vercel.app/) · [Windows guide](docs/windows.md) · [License](LICENSE)
 
+[New in v0.3.8](https://github.com/simpleending/batto/releases/tag/v0.3.8): the voice bar opens into a single glass panel, and repeated missed frames no longer leave the launcher stuck mid-transition. Actual frame pacing varies with hardware and system load.
+
 ![BATTO launcher with app, site and browser actions](docs/launcher.png)
 
 ## Start in a minute

@@ -7,6 +7,11 @@ import { preview } from "./preview.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
+const version = /^version = "(\d+\.\d+\.\d+)"\r?$/m.exec(readFileSync(new URL("../Cargo.toml", import.meta.url), "utf8"))?.[1];
+if (!version) throw Error("no BATTO version in Cargo.toml");
+const releaseBase = "https://github.com/simpleending/batto/releases";
+const releaseNotes = releaseBase + "/tag/v" + version;
+const releaseAssets = releaseBase + "/download/v" + version + "/BATTO-Windows-x64";
 const tag=process.argv[2] || "v5";
 if(!/^v[1-9][0-9]?$/.test(tag)) throw Error("bad tag");
 const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
@@ -114,11 +119,11 @@ try {
   check("single keyboard-accessible GitHub header link",await el("header a").count()===1 &&
     await el("header a").evaluate(a=>a===document.activeElement && a.href==="https://github.com/simpleending/batto" &&
       a.textContent.trim()==="GitHub" && !!a.querySelector('svg[aria-hidden="true"] path')));
-  const version=readFileSync(new URL("../Cargo.toml",import.meta.url),"utf8").match(/^version = "([^"]+)"/m)[1];
   await page.keyboard.press("Tab");
-  check("latest release above wordmark",await el(".release").evaluate((a,v)=>
-    a===document.activeElement && a.href==="https://github.com/simpleending/batto/releases/latest" &&
-    a.textContent.startsWith("v"+v+" ") && a.getBoundingClientRect().bottom<=document.querySelector("#name").getBoundingClientRect().top,version));
+  check("matching release badge above wordmark",await el(".release").evaluate((a,{url,version})=>
+    a===document.activeElement && a.href===url &&
+    a.textContent.trim().startsWith("v"+version+" ") && a.getBoundingClientRect().bottom<=document.querySelector("#name").getBoundingClientRect().top,
+    {url:releaseNotes,version}));
   await page.evaluate(()=>document.querySelector("#example").scrollIntoView());
   await frame();
   check("motion preference holds poster", await film.evaluate(v=>v.paused && v.currentTime===0));
@@ -168,7 +173,7 @@ try {
   await page.waitForFunction(()=>document.querySelector("video").paused);
   check("motion preference stops active playback",await film.evaluate(v=>v.paused&&!v.ended));
   check("public guide",await el(".readme").getAttribute("href")==="/docs");
-  check("release archive",await el(".actions a.primary").getAttribute("href")==="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip");
+  check("release archive",await el(".actions a.primary").getAttribute("href")===releaseAssets+".zip");
   check("download requirements",await el(".actions a.primary").getAttribute("aria-describedby")==="requirements" &&
     await el(".actions #requirements").textContent()==="Windows x64 · US English speech");
   const sitemap=await (await fetch(HOST+"/sitemap.xml")).text();
@@ -205,8 +210,13 @@ try {
       await reader.evaluate(()=>scrollTo(0,0));
     }
     if(path==="/docs")check("first command and outcome",await reader.locator("#start").evaluate(s=>/open launcher/i.test(s.innerText)&&/panel appears/i.test(s.innerText)));
-    if(path==="/docs")check("docs latest Windows release",
-      await reader.locator(".opening .primary").getAttribute("href")===await el(".actions .primary").getAttribute("href"));
+    if(path==="/docs") {
+      check("docs latest Windows release",await reader.locator(".opening .primary").getAttribute("href")===releaseAssets+".zip");
+      check("docs release links match Windows package",
+        await reader.locator(".release-notes").getAttribute("href")===releaseNotes &&
+        await reader.locator(".release-checksum").getAttribute("href")===releaseAssets+".zip.sha256" &&
+        await reader.locator(".release-manifest").getAttribute("href")===releaseAssets+".manifest.json");
+    }
     for(const width of [1440,1024,768,390,320]) {
       await reader.setViewportSize({width,height:width<600?844:900});
       const ok=await reader.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
