@@ -22,11 +22,11 @@
   </Window.Resources>
   <Grid>
   <Border Name="Glass" CornerRadius="32">
-  <Grid>
   <Thumb Name="MovePill" Cursor="SizeAll" Focusable="False" AutomationProperties.Name="Move pill or double-click to open BATTO">
     <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" CornerRadius="32"/></ControlTemplate></Thumb.Template>
   </Thumb>
-  <Grid Name="Mini" Visibility="Collapsed" IsHitTestVisible="False" Width="42" Height="42">
+  </Border>
+  <Grid Name="Mini" Visibility="Collapsed" IsHitTestVisible="False" Width="42" Height="42" HorizontalAlignment="Left" Margin="6,0,0,0">
     <Border Background="#F6F5EF" CornerRadius="21" Padding="1">
       <Image Source="{Binding Source, ElementName=Crest}" RenderOptions.BitmapScalingMode="HighQuality"/>
     </Border>
@@ -54,7 +54,7 @@
       </ScrollViewer>
       <TextBlock Name="Detail" IsHitTestVisible="False" Margin="0,4,0,0" Foreground="#D1D3CD" TextTrimming="CharacterEllipsis" FontSize="13"/>
     </StackPanel>
-  </DockPanel></Grid></Border>
+  </DockPanel>
     <Thumb Name="ScaleGrip" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Center"
            Margin="0" Cursor="SizeWE" Focusable="False" AutomationProperties.Name="Resize pill"
            ToolTip="Drag to resize the pill · Double-click to reset">

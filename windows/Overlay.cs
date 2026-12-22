@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Markup;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 namespace Batto {
@@ -17,6 +18,7 @@ namespace Batto {
                 (expanded!=null && expanded.IsVisible && expanded.WindowState!=WindowState.Minimized);
         } }
         internal void Dock(Window panel) {
+            FinishResize();
             expanded=panel;
             View.Hide();
         }
@@ -29,7 +31,7 @@ namespace Batto {
         internal Action Approve { get; set; }
         internal Action OpenPanel { get; set; }
         readonly Thumb move;
-        bool compact, pinnedOpen, positioned, idle;
+        bool compact, pinnedOpen, positioned, idle, shrinking;
         readonly Button confirm, stop;
         readonly TextBlock state, detail;
         readonly ScrollViewer destination;
@@ -55,13 +57,14 @@ namespace Batto {
             SizeControl=new WindowScale(View,true);
             detail = (TextBlock)View.FindName("Detail");
             confirm = (Button)View.FindName("Confirm");
-            confirm.Click += (s, e) => { if (Approve != null) Approve(); };
+            confirm.Click += (s, e) => { if (confirm.IsEnabled && Approve != null) Approve(); };
             stop = (Button)View.FindName("Stop");
             move=(Thumb)View.FindName("MovePill");
             var emblem=(Border)View.FindName("Emblem");
             bool dragged=false, onLogo=false, wasCompact=false;
             move.PreviewMouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==1)wasCompact=compact;};
             move.DragStarted+=(s,e)=>{
+                FinishResize();
                 dragged=false;
                 var p=move.TranslatePoint(new Point(e.HorizontalOffset,e.VerticalOffset),emblem);
                 onLogo=compact || new Rect(emblem.RenderSize).Contains(p);
@@ -85,6 +88,7 @@ namespace Batto {
                     onLogo=false;
                     compact=wasCompact;
                     LayoutPill();
+                    FinishResize();
                     OpenPanel();
                 }
             };
@@ -105,14 +109,63 @@ namespace Batto {
             if (msg == 0x21) { handled = true; return new IntPtr(3); } // WM_MOUSEACTIVATE: MA_NOACTIVATE
             return IntPtr.Zero;
         }
+        Action finishResize;
+        void FinishResize() { if(finishResize!=null)finishResize(); }
+
         void LayoutPill() {
             bool small=compact && !pinnedOpen;
-            ((UIElement)View.FindName("Bar")).Visibility=small ? Visibility.Collapsed : Visibility.Visible;
-            ((UIElement)View.FindName("Mini")).Visibility=small ? Visibility.Visible : Visibility.Collapsed;
-            ((UIElement)View.FindName("ScaleGrip")).Visibility=small ? Visibility.Collapsed : Visibility.Visible;
             move.ToolTip=small ? state.Text+" · Click to expand · Double-click to open BATTO · Right-click to "+(idle ? "dismiss" : "stop") :
                 pinnedOpen ? "Drag to move" : "Drag to move · Click logo to shrink · Double-click to open BATTO";
-            SizeControl.Compact(small);
+            var mini=(FrameworkElement)View.FindName("Mini");
+            if(small==shrinking)return;
+            FinishResize();
+            shrinking=small;
+            var bar=(FrameworkElement)View.FindName("Bar");
+            var glass=(Border)View.FindName("Glass");
+            var grip=(UIElement)View.FindName("ScaleGrip");
+            if(!small)SizeControl.Compact(false);
+            mini.Visibility=bar.Visibility=Visibility.Visible;
+            bar.IsHitTestVisible=!small;
+            grip.Visibility=Visibility.Collapsed;
+            Action settle=()=>{
+                finishResize=null;
+                glass.Margin=new Thickness();
+                mini.Visibility=small ? Visibility.Visible : Visibility.Collapsed;
+                bar.Visibility=small ? Visibility.Collapsed : Visibility.Visible;
+                mini.Opacity=bar.Opacity=1;
+                if(small)SizeControl.Compact(true);
+                else grip.Visibility=Visibility.Visible;
+            };
+            if(!Motion.Enabled || !View.IsVisible || pinnedOpen) { settle();return; }
+            double scale=((FrameworkElement)View.Content).LayoutTransform.Value.M11;
+            double dx=View.Width/scale-54,dy=(View.Height/scale-54)/2;
+            finishResize=Motion.Run(210,t=>{
+                double p=small ? t : 1-t;
+                glass.Margin=new Thickness(0,dy*p,dx*p,dy*p);
+                mini.Opacity=Math.Min(1,p*3);
+                bar.Opacity=Math.Max(0,1-p*5);
+            },settle);
+        }
+
+        static void Fade(UIElement part,bool show) {
+            double target=show ? 1 : 0;
+            if(part.Visibility==Visibility.Collapsed && !show)return;
+            double from=part.Visibility==Visibility.Collapsed ? 0 : part.Opacity;
+            if(part.Visibility==Visibility.Visible && (double)part.GetAnimationBaseValue(UIElement.OpacityProperty)==target)return;
+            part.Opacity=target;
+            part.Visibility=Visibility.Visible;
+            if(!Motion.Enabled || from==target) {
+                part.BeginAnimation(UIElement.OpacityProperty,null);
+                if(!show)part.Visibility=Visibility.Collapsed;
+                return;
+            }
+            var fade=new DoubleAnimation(from,target,TimeSpan.FromMilliseconds(155)) {
+                EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop
+            };
+            if(!show)fade.Completed+=(s,e)=>{
+                if((double)part.GetAnimationBaseValue(UIElement.OpacityProperty)==0)part.Visibility=Visibility.Collapsed;
+            };
+            part.BeginAnimation(UIElement.OpacityProperty,fade);
         }
         internal void Show(string headline, string hint, bool prompt = false, bool receipt = false, bool address = false, bool notice=false, bool resting=false) {
             idle=resting;
@@ -120,6 +173,7 @@ namespace Batto {
             state.Text = headline;
             detail.Text = hint;
             pinnedOpen=prompt || receipt || address || notice;
+            if(pinnedOpen)FinishResize();
             LayoutPill();
             destination.IsHitTestVisible=address;
             // A reviewed URL must stay readable all the way to the fragment.
@@ -139,10 +193,11 @@ namespace Batto {
             string label = receipt || idle ? "Dismiss" : prompt ? "Decline and stop" : "Stop listening";
             stop.ToolTip = label + (idle ? "" : " (Esc)");
             System.Windows.Automation.AutomationProperties.SetName(stop, label);
-            ((UIElement)View.FindName("Dismiss")).Visibility = receipt || idle ? Visibility.Visible : Visibility.Collapsed;
-            ((UIElement)View.FindName("StopMark")).Visibility = prompt || receipt || idle ? Visibility.Collapsed : Visibility.Visible;
-            confirm.Visibility = prompt ? Visibility.Visible : Visibility.Collapsed;
-            ((UIElement)View.FindName("Reject")).Visibility = confirm.Visibility;
+            Fade((UIElement)View.FindName("Dismiss"),receipt || idle);
+            confirm.IsEnabled=prompt;
+            Fade((UIElement)View.FindName("StopMark"),!prompt && !receipt && !idle);
+            Fade(confirm,prompt);
+            Fade((UIElement)View.FindName("Reject"),prompt);
             if(expanded!=null && !prompt && !address && !receipt) {
                 if(notice) ((TextBlock)expanded.FindName("Status")).Text=hint;
                 return;
@@ -151,6 +206,7 @@ namespace Batto {
             Reveal();
         }
         internal void Position() {
+            FinishResize();
             if(!positioned) {
                 var area = SystemParameters.WorkArea;
                 View.Left = area.Left + (area.Width - View.Width) / 2;
@@ -166,6 +222,6 @@ namespace Batto {
         internal void Receipt(string message) {
             Show(message, "Microphone off", receipt: true);
         }
-        internal void Hide() { expanded=null; View.Hide(); state.Text = detail.Text = ""; }
+        internal void Hide() { FinishResize(); expanded=null; View.Hide(); state.Text = detail.Text = ""; }
     }
 }

@@ -1,12 +1,38 @@
 using System;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Threading;
+using System.Windows.Media;
 using Forms = System.Windows.Forms;
 
 namespace Batto {
+    static class Motion {
+        internal static bool Enabled { get { return SystemParameters.ClientAreaAnimation && SystemParameters.UIEffects; } }
+
+        // One update per WPF render frame, including on high-refresh displays.
+        internal static Action Run(int milliseconds,Action<double> draw,Action settle,Action finished=null) {
+            TimeSpan? start=null,last=null;
+            EventHandler render=null;
+            Action cancel=()=>{
+                CompositionTarget.Rendering-=render;
+                settle();
+            };
+            render=(sender,args)=>{
+                var now=((RenderingEventArgs)args).RenderingTime;
+                if(last==now)return;
+                last=now;
+                if(!start.HasValue)start=now;
+                double t=(now-start.Value).TotalMilliseconds/milliseconds;
+                if(t<1) {draw(t*t*(3-2*t));return;}
+                cancel();
+                if(finished!=null)finished();
+            };
+            draw(0);
+            CompositionTarget.Rendering+=render;
+            return cancel;
+        }
+    }
+
     sealed partial class Launcher {
         Action cancelMorph;
 
@@ -21,7 +47,7 @@ namespace Batto {
             var from=new Rect(pill.Left,pill.Top,pill.Width,pill.Height);
             var to=new Rect(view.Left,view.Top,view.Width,view.Height);
             // Never stretch a transparent window across two monitors or different DPI scales.
-            if(!SystemParameters.ClientAreaAnimation || !SystemParameters.UIEffects ||
+            if(!Motion.Enabled ||
                 Forms.Screen.FromHandle(handle).DeviceName!=Forms.Screen.FromHandle(new WindowInteropHelper(pill).Handle).DeviceName) {
                 if(!opening)ReturnToPill();
                 return;
@@ -35,9 +61,7 @@ namespace Batto {
                 (area.Right-r.Right)/scale,(area.Bottom-r.Bottom)/scale);
             Action<Rect> bounds=r=>{view.Left=r.Left; view.Top=r.Top; view.Width=r.Width; view.Height=r.Height;};
             // Only resize the native window at the endpoints. Keep text at its final size throughout.
-            var timer=new DispatcherTimer(DispatcherPriority.Render);
-            cancelMorph=()=>{
-                timer.Stop();
+            Action settle=()=>{
                 cancelMorph=null;
                 glass.Visibility=Visibility.Collapsed;
                 panel.Margin=new Thickness();
@@ -47,8 +71,8 @@ namespace Batto {
                 bounds(to);
             };
             Action<double> draw=t=>{
-                double p=t*t*(3-2*t);
-                double fade=Math.Max(0,(p-.77)/.23);
+                double p=opening ? t : 1-t;
+                double fade=Math.Max(0,(p-.64)/.36);
                 panel.Opacity=fade;
                 glass.Opacity=1-fade;
                 glass.CornerRadius=new CornerRadius(23+(1-p)*9);
@@ -61,16 +85,7 @@ namespace Batto {
             glass.Visibility=Visibility.Visible;
             panel.Margin=inset(to);
             bounds(area);
-            draw(opening ? 0 : 1);
-            var clock=Stopwatch.StartNew();
-            timer.Interval=TimeSpan.FromMilliseconds(12);
-            timer.Tick+=(s,e)=>{
-                double t=clock.Elapsed.TotalMilliseconds/(opening ? 255 : 220);
-                if(t<1) {draw(opening ? t : 1-t);return;}
-                cancelMorph();
-                if(!opening)ReturnToPill();
-            };
-            timer.Start();
+            cancelMorph=Motion.Run(opening ? 300 : 265,draw,settle,()=>{if(!opening)ReturnToPill();});
         }
     }
 }

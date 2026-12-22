@@ -15,6 +15,31 @@ using System.Windows.Input;
 using Batto;
 using NativeUI;
 
+sealed class FrameSample {
+    readonly List<double> times=new List<double>();
+    readonly Stopwatch clock=new Stopwatch();
+    Func<double> read;
+    double last;
+    void Sample(object sender,EventArgs args) {
+        double now=read();
+        if(now!=last)times.Add(clock.Elapsed.TotalMilliseconds);
+        last=now;
+    }
+    internal void Start(Func<double> value) {
+        read=value;
+        last=read();
+        times.Clear();
+        clock.Restart();
+        System.Windows.Media.CompositionTarget.Rendering+=Sample;
+    }
+    internal void Report(string name) {
+        System.Windows.Media.CompositionTarget.Rendering-=Sample;
+        if(Motion.Enabled && times.Count<2)throw new Exception("No intermediate frames for "+name);
+        if(times.Count>1)Console.WriteLine("{0} {1} moving samples, {2:F1}/s, worst gap {3:F1} ms",name,times.Count,
+            1000*(times.Count-1)/(times.Last()-times.First()),times.Skip(1).Zip(times,(b,a)=>b-a).Max());
+    }
+}
+
 sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
     [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     static extern IntPtr CreateDesktop(string name,IntPtr device,IntPtr mode,uint flags,uint rights,IntPtr attrs);
@@ -308,19 +333,47 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
     }
     async Task Run() {
         var pill=new Overlay();
+        var frames=new FrameSample();
         Func<string,bool> shown=name=>((UIElement)pill.View.FindName(name)).IsVisible;
         foreach(int theme in new[]{1,2}) {
             pill.Theme(theme);
             pill.Show("Always listening","Mic on");
+            await Task.Delay(220);
             pill.View.UpdateLayout();
             var square=(System.Windows.Shapes.Rectangle)pill.View.FindName("StopMark");
             Check(!shown("Reject") && !shown("Confirm") && shown("StopMark") && square.Fill!=null,"no thumbs during listening");
+            var yes=(Button)pill.View.FindName("Confirm");
+            var no=(UIElement)pill.View.FindName("Reject");
+            frames.Start(()=>yes.Opacity);
             pill.Show("Open Notepad?","Say yes or no",prompt:true);
             pill.View.UpdateLayout();
+            if(SystemParameters.ClientAreaAnimation && SystemParameters.UIEffects) {
+                await Task.Delay(70);
+                Check(yes.Opacity>0 && yes.Opacity<1 && yes.Opacity==no.Opacity,"both thumbs fade in");
+                await Task.Delay(240);
+            }
+            frames.Report("Fade in");
+            Check(yes.Opacity==1 && no.Opacity==1 && yes.IsEnabled,"approval settles");
             Check(shown("Reject") && shown("Accept") && !shown("Dismiss") && !shown("StopMark"),"paired thumbs for approval");
+            frames.Start(()=>yes.Opacity);
             pill.Show("Checking confirmation.","Mic on");
+            Check(!yes.IsEnabled,"outgoing approval disabled immediately");
+            if(SystemParameters.ClientAreaAnimation && SystemParameters.UIEffects) {
+                await Task.Delay(70);
+                Check(yes.Opacity>0 && yes.Opacity<1 && yes.Opacity==no.Opacity,"both thumbs fade out");
+                await Task.Delay(240);
+            }
             Check(!shown("Reject") && !shown("Confirm") && shown("StopMark"),"approval icons clear during processing");
+            frames.Report("Fade out");
+            pill.Show("Open Notepad?","Say yes or no",prompt:true);
+            await Task.Delay(80);
+            pill.Show("Processing","Mic on");
+            await Task.Delay(35);
+            pill.Show("Open Notepad?","Say yes or no",prompt:true);
+            await Task.Delay(235);
+            Check(yes.IsVisible && no.IsVisible && yes.Opacity==1 && no.Opacity==1,"interrupted fade keeps latest prompt");
             pill.Receipt("Done");
+            await Task.Delay(220);
             Check(shown("Dismiss") && !shown("Reject") && !shown("Confirm") && !shown("StopMark"),"receipt uses dismiss");
             pill.Show("Mic off","",resting:true);
             Check(shown("Dismiss") && !shown("Reject") && !shown("Confirm") && !shown("StopMark"),"resting pill uses dismiss");
@@ -622,15 +675,22 @@ namespace Batto {
                 move.RaiseEvent(new DragDeltaEventArgs(-48,-52){RoutedEvent=Thumb.DragDeltaEvent});
                 move.RaiseEvent(new DragCompletedEventArgs(-48,-52,false){RoutedEvent=Thumb.DragCompletedEvent});
                 Require(bar.Left<left && bar.Top<top && bar.Width>400 && !bar.IsActive,"dragging from crest moves pill without click or activation");
+                var frames=new FrameSample();
                 for(int n=0;n<2;n++) {
                     bar.UpdateLayout();
+                    var glass=(Border)bar.FindName("Glass");
+                    frames.Start(()=>glass.Margin.Right);
                     move.RaiseEvent(new DragStartedEventArgs(34,37){RoutedEvent=Thumb.DragStartedEvent});
                     move.RaiseEvent(new DragCompletedEventArgs(0,0,false){RoutedEvent=Thumb.DragCompletedEvent});
+                    await Task.Delay(300);
+                    frames.Report(n==0 ? "Shrink" : "Expand");
                     Require(n==0 ? bar.Width==bar.Height && bar.Width<60 : bar.Width>400,"crest toggles compact size");
                     Require(launcher.voice.ListeningNow && !bar.IsActive,"changing pill size preserves capture");
                 }
                 host.Palette=launcher;
                 double savedLeft=bar.Left,savedTop=bar.Top,savedWidth=bar.Width;
+                var transition=launcher.Get<Border>("Transition");
+                frames.Start(()=>transition.Margin.Left+transition.Margin.Right);
                 move.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Control.MouseDoubleClickEvent});
                 if(launcher.cancelMorph!=null) {
                     Require(!bar.IsVisible && launcher.Get<Border>("Transition").IsVisible &&
@@ -640,11 +700,14 @@ namespace Batto {
                     Require(launcher.cancelMorph==null || launcher.Get<Border>("Transition").Margin!=origin,"transition advances toward the launcher");
                 }
                 await Task.Delay(420);
+                frames.Report("Panel opening");
                 Require(launcher.view.IsVisible && !bar.IsVisible && launcher.voice.ListeningNow,"double click leaves a single live launcher");
                 Require(launcher.Get<TextBlock>("Mode").Text=="Mic on · Auto","live Auto state shown in the panel");
                 Require(launcher.Get<Button>("CollapsePill").IsVisible,"return to pill is available while listening");
+                frames.Start(()=>transition.Margin.Left+transition.Margin.Right);
                 launcher.Tap("CollapsePill");
                 await Task.Delay(420);
+                frames.Report("Panel closing");
                 Require(!launcher.view.IsVisible && bar.IsVisible && !bar.IsActive && launcher.voice.ListeningNow,
                     "collapse returns to one nonactivating live pill");
                 Require(Math.Abs(savedLeft-bar.Left)<1 && Math.Abs(savedTop-bar.Top)<1 && savedWidth==bar.Width,"collapse preserves pill placement");
