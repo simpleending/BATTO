@@ -38,7 +38,8 @@
     </Border>
     <Button Name="Stop" DockPanel.Dock="Right" AutomationProperties.Name="Stop listening" ToolTip="Stop listening (Esc)">
       <Grid Width="27" Height="27">
-        <Rectangle Name="Reject" RenderTransformOrigin=".5,.5">
+        <Rectangle Name="StopMark" Width="13" Height="13" RadiusX="3" RadiusY="3" Fill="{Binding Foreground, ElementName=State}"/>
+        <Rectangle Name="Reject" Visibility="Collapsed" RenderTransformOrigin=".5,.5">
           <Rectangle.RenderTransform><RotateTransform Angle="180"/></Rectangle.RenderTransform>
         </Rectangle>
         <Path Name="Dismiss" Visibility="Collapsed" Data="M7 7L20 20 M7 20L20 7" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>

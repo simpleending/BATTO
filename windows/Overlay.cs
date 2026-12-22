@@ -140,8 +140,9 @@ namespace Batto {
             stop.ToolTip = label + (idle ? "" : " (Esc)");
             System.Windows.Automation.AutomationProperties.SetName(stop, label);
             ((UIElement)View.FindName("Dismiss")).Visibility = receipt || idle ? Visibility.Visible : Visibility.Collapsed;
-            ((UIElement)View.FindName("Reject")).Visibility = receipt || idle ? Visibility.Collapsed : Visibility.Visible;
+            ((UIElement)View.FindName("StopMark")).Visibility = prompt || receipt || idle ? Visibility.Collapsed : Visibility.Visible;
             confirm.Visibility = prompt ? Visibility.Visible : Visibility.Collapsed;
+            ((UIElement)View.FindName("Reject")).Visibility = confirm.Visibility;
             if(expanded!=null && !prompt && !address && !receipt) {
                 if(notice) ((TextBlock)expanded.FindName("Status")).Text=hint;
                 return;

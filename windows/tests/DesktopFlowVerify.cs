@@ -307,6 +307,25 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
               "Auto accepted synthetic command once while "+state);
     }
     async Task Run() {
+        var pill=new Overlay();
+        Func<string,bool> shown=name=>((UIElement)pill.View.FindName(name)).IsVisible;
+        foreach(int theme in new[]{1,2}) {
+            pill.Theme(theme);
+            pill.Show("Always listening","Mic on");
+            pill.View.UpdateLayout();
+            var square=(System.Windows.Shapes.Rectangle)pill.View.FindName("StopMark");
+            Check(!shown("Reject") && !shown("Confirm") && shown("StopMark") && square.Fill!=null,"no thumbs during listening");
+            pill.Show("Open Notepad?","Say yes or no",prompt:true);
+            pill.View.UpdateLayout();
+            Check(shown("Reject") && shown("Accept") && !shown("Dismiss") && !shown("StopMark"),"paired thumbs for approval");
+            pill.Show("Checking confirmation.","Mic on");
+            Check(!shown("Reject") && !shown("Confirm") && shown("StopMark"),"approval icons clear during processing");
+            pill.Receipt("Done");
+            Check(shown("Dismiss") && !shown("Reject") && !shown("Confirm") && !shown("StopMark"),"receipt uses dismiss");
+            pill.Show("Mic off","",resting:true);
+            Check(shown("Dismiss") && !shown("Reject") && !shown("Confirm") && !shown("StopMark"),"resting pill uses dismiss");
+        }
+        pill.View.Close();
         var background=new DesktopFlowVerify {
             Prefs=new Preferences(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"background-"+Guid.NewGuid().ToString("N")+".dat")){Voice=true,Mode=ListenMode.Always,Auto=true},
             Active=true

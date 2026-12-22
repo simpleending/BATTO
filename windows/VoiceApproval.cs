@@ -103,7 +103,7 @@ namespace Batto {
             if(audio==null) return;
             mic=app.Recorder((block,size)=>audio.Write(block,0,size));
             if(!mic.Start()) { Stop("Check microphone access in Windows."); return; }
-            hud.Show(pending.Item.Name + "?", "Mic on · Say yes or no, then release.");
+            hud.Show(pending.Item.Name + "?", "Mic on · Say yes or no, then release.",prompt:true);
         }
 
         void ApprovalResult(Approval offered, Transcript result) {

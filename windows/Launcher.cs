@@ -252,7 +252,7 @@ namespace Batto {
             Text("ListenHint", !ambient ? "Hold your shortcut and speak. Release to finish. The mic stays off between holds." :
                 (wake ? "Say your phrase with a command, or wait for Ready. " :
                 "Keeps listening in the tray. Nearby voices can trigger actions. ") +
-                "Thumbs down or Esc stops listening.");
+                "Click the stop square or press Esc to stop listening.");
             Text("AutoHint","Skip approval for clear scrolling, focus and known apps or sites. Always listening asks before moving windows.");
             RefreshVoiceSetup();
         }
