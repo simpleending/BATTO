@@ -172,7 +172,8 @@ try {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.waitForFunction(()=>document.querySelector("video").paused);
   check("motion preference stops active playback",await film.evaluate(v=>v.paused&&!v.ended));
-  check("public guide",await el(".readme").getAttribute("href")==="/docs");
+  check("public guide remains in the footer",await el("footer nav a[href='/docs']").isVisible());
+  check("no repeat onboarding block on the landing",await el("#repository").count()===0 && !/Extract the ZIP|Nearby voices can trigger actions/i.test(await el("main").innerText()));
   check("release archive",await el(".actions a.primary").getAttribute("href")===releaseAssets+".zip");
   check("download requirements",await el(".actions a.primary").getAttribute("aria-describedby")==="requirements" &&
     await el(".actions #requirements").textContent()==="Windows x64 · US English speech");
