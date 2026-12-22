@@ -282,6 +282,10 @@ namespace Batto {
                 }
                 if(TryGuide(current,spoken,false,result.Clear || result.Guided))return;
             }
+            if(!dictation && !approvalCapture && pending==null && result!=null && result.Clear) {
+                string utterance=Listening.Match(result,handsFree && !afterWake ? Wake : "");
+                if(!String.IsNullOrWhiteSpace(utterance) && await TryNamedVoiceIntent(current,utterance))return;
+            }
             if (!dictation && result!=null && !String.IsNullOrWhiteSpace(result.Text)) {
                 var words=Catalog.Clean(result.Text);
                 if(handsFree && !afterWake && Wake!="") {
@@ -295,9 +299,17 @@ namespace Batto {
                 if(Catalog.WebRequest(words) && !words.StartsWith("write on screen ",StringComparison.Ordinal)) {
                     var known=app.Prefs.Catalog.Exact(words);
                     if(known==null) {
-                        var site=result.Website ? Catalog.Address(words,true) : null;
-                        if(site!=null)OfferApproval(current,site);
-                        else End("Try “open the Python subreddit” or paste the address.");
+                        var site=Catalog.Address(words,true);
+                        if(site!=null && result.Website)OfferApproval(current,site);
+                        else if(site!=null && result.Clear && !approvalCapture && pending==null &&
+                            site.Kind==Kind.Address && site.Path!=null && site.Path.StartsWith("https://www.reddit.com/r/",StringComparison.Ordinal) &&
+                            current==turn && current.Valid && current.Claim()) {
+                            // A clear community request without the dedicated address
+                            // recognition signal can open only BATTO's local preview.
+                            // Keep every letter. Never browse, guess a correction or send
+                            // the query. The user can edit/choose the disclosed destination.
+                            End("");app.ShowResults(site.Path,true,true);
+                        } else End("Name the community or paste its exact address.");
                         return;
                     }
                 }
@@ -406,6 +418,7 @@ namespace Batto {
             }
             if (item.Kind == Kind.Scroll && (item.Step == 0 || item.Step == 3)) {
                 item.Step = Catalog.FollowUp(item.Step, direction, current.SameDocument(lastScroll), sinceScroll.ElapsedMilliseconds);
+                item.ScrollSource=lastScroll;
                 if (item.Step == 0) {
                     End("Which way? Say “up” or “down”."); return;
                 }
@@ -424,6 +437,14 @@ namespace Batto {
             }
             Phase(3000);
             hud.Show("Checking " + item.Name + "…", handsFree ? "Microphone on" : "Microphone off");
+            if(item.Kind==Kind.CloseNamedWindow) {
+                bool eligible=approved && !app.Prefs.ReadOnly && item.NamedAppForClose!=null &&
+                    app.Prefs.Catalog.Items.Contains(item.NamedAppForClose) && app.Prefs.Catalog.CanOpen(item.NamedAppForClose) &&
+                    (lockedApp=="" || String.Equals(lockedApp,current.AppName,StringComparison.OrdinalIgnoreCase));
+                bool requested=eligible && await Task.Run(()=>current.RequestWindowClose(item.NamedAppForClose));
+                if(current==turn)End(requested ? "Close requested. Review any save prompt." : "The window changed or refused the request.");
+                return;
+            }
             if(item.Kind==Kind.CloseTab) {
                 bool closed=approved && await Task.Run(()=>current.CloseTab(item.Path));
                 if(current==turn)End(closed ? "Close requested." : "Keep another tab open and check the active tab.");
@@ -446,7 +467,7 @@ namespace Batto {
                 return;
             }
             if (item.Kind == Kind.Scroll) {
-                bool moved = await Task.Run(() => current.Scroll(item.Step));
+                bool moved = await Task.Run(() => current.Scroll(item.Step,item.ScrollSource));
                 if (current != turn) return;
                 if (!moved) { End("Scroll unverified. Check the page."); return; }
                 Forget(); current.ReleaseGuard(); lastScroll = current; turn = null;

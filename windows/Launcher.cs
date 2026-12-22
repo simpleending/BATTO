@@ -490,7 +490,23 @@ namespace Batto {
             var plan=BrowserLaunchPlan.Resolve(Prefs.Catalog,item,Preferred(originalApp));
             if (plan==null) { voice.Stop("That app or browser is unavailable."); return; }
             try {
-                plan.Dispatch(request=>{using(Process.Start(request.StartInfo)){}});
+                var known=plan.StartInfo.FileName;
+                NamedWindow window;
+                var state=NamedWindowPresentation.Inspect(known,out window);
+                var action=NamedWindowPresentation.Decide(state,item.Kind==Kind.App);
+                if(action==PresentationAction.Refuse){
+                    Status("Choose the window first. Nothing was opened.");return;
+                }
+                if(action==PresentationAction.BringForwardOnly) {
+                    if(!NamedWindowPresentation.Present(window,known)){Status("Windows did not bring that app forward. Select its window.");return;}
+                } else {
+                    if(action==PresentationAction.RestoreAndOpenOnce && !NamedWindowPresentation.Present(window,known)){
+                        Status("The browser window changed. Nothing was opened.");return;
+                    }
+                    // Absent browser: one ordinary launch with the already-validated URI.
+                    // Running browser: one handoff. A process receipt is not tab verification.
+                    plan.Dispatch(request=>{using(Process.Start(request.StartInfo)){}});
+                }
                 if (view.IsVisible) Hide();
             } catch (Exception) { voice.Stop("App unavailable. Check its installation."); }
         }

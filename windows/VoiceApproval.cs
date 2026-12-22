@@ -40,7 +40,7 @@ namespace Batto {
         static string[] CombineReplies(bool guarded){
             var list=new System.Collections.Generic.List<string>(NoWords);
             if(guarded){
-                foreach(var k in new[]{Kind.CloseTab,Kind.Address,Kind.ReviewClose}){
+                foreach(var k in new[]{Kind.CloseTab,Kind.Address,Kind.ReviewClose,Kind.CloseNamedWindow}){
                     list.Add(ConfirmPhrase(k));
                     foreach(var y in YesWords)list.Add(y+" "+EchoPhrase(k));
                 }
@@ -60,9 +60,9 @@ namespace Batto {
             // These can only cancel a displayed request; never treat a near miss as consent.
             return Array.IndexOf(NoWords,s)>=0 || s=="not" || s=="not now" || s=="hold on" || s=="never mind";
         }
-        static string EchoPhrase(Kind kind){return kind==Kind.CloseTab?"close this tab":kind==Kind.Address?"open this link":kind==Kind.ReviewClose?"focus close button":"";}
+        static string EchoPhrase(Kind kind){return kind==Kind.CloseNamedWindow?"close this app":kind==Kind.CloseTab?"close this tab":kind==Kind.Address?"open this link":kind==Kind.ReviewClose?"focus close button":"";}
         internal static string ConfirmPhrase(Kind kind){
-            return kind==Kind.CloseTab?"confirm close tab":kind==Kind.Address?"confirm open link":kind==Kind.ReviewClose?"confirm focus close button":"";
+            return kind==Kind.CloseNamedWindow?"confirm close app":kind==Kind.CloseTab?"confirm close tab":kind==Kind.Address?"confirm open link":kind==Kind.ReviewClose?"confirm focus close button":"";
         }
         internal static bool GuardedAffirm(Kind kind,string words){
             var basePhrase=ConfirmPhrase(kind);if(basePhrase=="")return false;
@@ -103,8 +103,12 @@ namespace Batto {
             }
             if(item.Kind==Kind.CloseTab && (!current.HasTab ||
                 (item.Path!=null && item.Path!=current.AppName))) { End("Choose the tab in the requested browser first.");return; }
+            if(item.Kind==Kind.CloseNamedWindow && (app.Prefs.ReadOnly || !app.Prefs.Catalog.Items.Contains(item.NamedAppForClose) ||
+                !app.Prefs.Catalog.CanOpen(item.NamedAppForClose) || !current.MatchesNamedWindow(item.NamedAppForClose))) {
+                End("The requested app is not the current window. Nothing was closed.");return;
+            }
             if(item.Kind==Kind.ReviewClose && !current.IsBrowser) { End("Open a pull request on GitHub first."); return; }
-            if(item.Guide==null && !item.Launchable && !item.MovesWindow && item.Kind!=Kind.CloseTab && !current.HasPage) { End("No matching controls in this window."); return; }
+            if(item.Guide==null && !item.Launchable && !item.MovesWindow && item.Kind!=Kind.CloseTab && item.Kind!=Kind.CloseNamedWindow && !current.HasPage) { End("No matching controls in this window."); return; }
             approvalKey = approvalKey==LastApprovalKey ? FirstApprovalKey : approvalKey+1;
             var offered=new Approval(current,item,approvalKey,app.Register(approvalKey,0x4001,'Y'));
             if(item.Guide!=null && item.Guide.Verb=="read") {
@@ -134,6 +138,7 @@ namespace Batto {
             string answer=item.Kind==Kind.CloseTab ? "Say yes or 'close it'; 'confirm close tab' also works. Say cancel to stop." : needed!="" ? "Say “"+needed+"” or cancel."
                 : echo!="" ? "Say “"+echo+"” or cancel."
                 : auto || repeat ? "Say confirm or cancel." : "Say yes or no.";
+            if(item.Kind==Kind.CloseNamedWindow)answer+=" Save your work first. BATTO will not answer the app’s save prompt.";
             return mic+" · "+answer;
         }
         void ShowApproval(Approval offered, bool repeat=false) {

@@ -289,23 +289,30 @@ namespace Batto {
             } catch (Exception) { return false; }
         }
 
-        internal bool Scroll(int step) {
+        internal bool Scroll(int step) {return Scroll(step,null);}
+        internal bool Scroll(int step,Target follow) {
             try {
+                if(follow!=null && !SameDocument(follow))return false;
                 if (step == 0 || Math.Abs(step) > 2 || !Valid) return false;
                 if (direct != null) return Claim() && direct.Run("scroll" + step, () => Valid) && Valid;
                 if (page == null) return false;
                 const int ScrollPattern = 10004;
-                var scroll = page.Document.GetCurrentPattern(ScrollPattern) as IUIAutomationScrollPattern;
+                var pane=Page.ActiveScrollPane(page.Document,Math.Sign(step));
+                if(pane==null || (follow!=null && (follow.movedPane==null || Page.Client.CompareElements(pane,follow.movedPane)==0)))return false;
+                var scroll=pane.GetCurrentPattern(ScrollPattern) as IUIAutomationScrollPattern;
                 if (scroll == null || scroll.CurrentVerticallyScrollable == 0) return false;
                 double before = scroll.CurrentVerticalScrollPercent;
+                if(follow!=null && Math.Abs(follow.afterMove-before)>0.1)return false;
                 var amount = step == -2 ? ScrollAmount.ScrollAmount_LargeDecrement : step == -1 ? ScrollAmount.ScrollAmount_SmallDecrement :
                     step == 1 ? ScrollAmount.ScrollAmount_SmallIncrement : ScrollAmount.ScrollAmount_LargeIncrement;
-                if (!page.SameDocument(Page.Read(owner, false)) || !Claim()) return false;
+                if(!page.SameDocument(Page.Read(owner,false)))return false;
+                var check=Page.ActiveScrollPane(page.Document,Math.Sign(step));
+                if(check==null || Page.Client.CompareElements(pane,check)==0 || !Claim())return false;
                 scroll.Scroll(ScrollAmount.ScrollAmount_NoAmount, amount);
                 for (int i = 0; i < 12 && Valid; i++) {
                     if (i > 0) Thread.Sleep(i < 5 ? 3 : 16);
                     if ((scroll.CurrentVerticalScrollPercent - before) * step > 0) {
-                        movedPane=page.Document;beforeMove=before;afterMove=scroll.CurrentVerticalScrollPercent;
+                        movedPane=pane;beforeMove=before;afterMove=scroll.CurrentVerticalScrollPercent;
                         return page.SameDocument(Page.Read(owner, false)) && Valid;
                     }
                 }

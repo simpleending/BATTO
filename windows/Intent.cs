@@ -53,7 +53,7 @@ namespace Batto {
                 !Protected.IsMatch(text) && !Regex.IsMatch(text,@"\b(no|yes|not|never|dont|don|cannot|without|stop|cancel|or|and|then|instead|actually|undo|type|paste|write on screen|i mean)\b");
         }
 
-        static string Describe(Item item) {
+        internal static string Describe(Item item) {
             if(item.Kind==Kind.Control) return item.Hint;
             switch(item.Name) {
                 case "Calculator": return "calculator arithmetic math";
@@ -124,6 +124,16 @@ namespace Batto {
                     });
                 }
             } catch(Exception) {return null;}
+        }
+        // The same hash-verified offline model, with a read-only ordinal as output.
+        // These placeholder rows are never catalog entries and can never be dispatched.
+        internal static int RankLabels(string subject,string[] labels,CancellationToken cancel) {
+            if(cancel.IsCancellationRequested || !Available || labels==null || labels.Length<2 || labels.Length>100 ||
+               subject==null || !Regex.IsMatch(subject,@"\A[a-z0-9 ]{2,126}\z") ||
+               labels.Any(x=>x==null || !Regex.IsMatch(x,@"\A[a-zA-Z0-9 '&_.()-]{1,96}\z")))return -1;
+            var choices=labels.Select(x=>new Item(Kind.Control,"Candidate",x,"")).ToList();
+            var found=Score(subject,choices,cancel);
+            return found==null || cancel.IsCancellationRequested ? -1 : choices.IndexOf(found);
         }
         static Item Score(string request,List<Item> choices,CancellationToken token) {
             try {
