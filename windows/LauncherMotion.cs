@@ -38,10 +38,19 @@ namespace Batto {
             return Math.Max(1000.0/120,previous);
         }
 
+        internal static double AdvanceFrame(double gap,double previous,double duration,ref double held) {
+            // One missed callback may be softened. Recurring hitches must not add unbounded
+            // time while the launcher is noninteractive. Spend at most a quarter-duration
+            // after the first render timestamp, then follow the real rendering clock.
+            double late=gap-FrameStep(gap,previous);
+            double defer=Math.Min(late,Math.Max(0,duration*.25-held));
+            held+=defer;
+            return gap-defer;
+        }
         // One update per WPF render frame, including on high-refresh displays.
         internal static Action Run(int milliseconds,Action<double> draw,Action settle,Action finished=null) {
             TimeSpan? last=null;
-            double elapsed=0,previous=0;
+            double elapsed=0,previous=0,held=0;
             bool active=true;
             EventHandler render=null;
             Action cancel=()=>{
@@ -58,7 +67,7 @@ namespace Batto {
                 double gap=(now-last.Value).TotalMilliseconds;
                 if(gap<=0)return;
                 last=now;
-                elapsed+=FrameStep(gap,previous);
+                elapsed+=AdvanceFrame(gap,previous,milliseconds,ref held);
                 previous=gap;
                 if(gap<milliseconds && elapsed<milliseconds) {draw(elapsed/milliseconds);return;}
                 cancel();

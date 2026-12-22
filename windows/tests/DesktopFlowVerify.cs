@@ -35,8 +35,13 @@ sealed class FrameSample {
     internal void Report(string name) {
         System.Windows.Media.CompositionTarget.Rendering-=Sample;
         if(Motion.Enabled && times.Count<2)throw new Exception("No intermediate frames for "+name);
-        if(times.Count>1)Console.WriteLine("{0} {1} moving samples, {2:F1}/s, worst gap {3:F1} ms",name,times.Count,
-            1000*(times.Count-1)/(times.Last()-times.First()),times.Skip(1).Zip(times,(b,a)=>b-a).Max());
+        if(times.Count>1) {
+            var gaps=times.Skip(1).Zip(times,(b,a)=>b-a).OrderBy(g=>g).ToArray();
+            int p95=(int)Math.Ceiling(.95*gaps.Length)-1;
+            Console.WriteLine("{0} {1} moving samples, {2:F1}/s, worst gap {3:F1} ms; p95 {4:F1} ms, {5}/{6} gaps >16.7 ms",
+                name,times.Count,1000*gaps.Length/(times.Last()-times.First()),gaps.Last(),gaps[p95],
+                gaps.Count(g=>g>1000.0/60),gaps.Length);
+        }
     }
 }
 
@@ -337,6 +342,22 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
               Motion.FrameStep(48,6)<=1000.0/120 && Motion.FrameStep(12,6)==12 &&
               Motion.FrameStep(50,50)==50 && Motion.FrameStep(48,0)<=1000.0/60,
               "a late frame cannot skip a chunk of the morph or throttle subsequent frames");
+        double oneStall=0;
+        Check(Math.Abs(Motion.AdvanceFrame(48,1000.0/120,300,ref oneStall)-1000.0/120)<.0001 &&
+              oneStall>39 && oneStall<40 &&
+              Motion.AdvanceFrame(1000.0/120,48,300,ref oneStall)==1000.0/120,
+              "the new deadline still softens one isolated missed callback");
+        // A busy render loop can alternate good frames and hitches without a single pause lasting the entire transition.
+        foreach(int duration in new[]{210,265,300}) {
+            double advance=0,wall=0,previous=0,held=0;
+            for(int frame=0;advance<duration && frame<200;frame++) {
+                double gap=(frame%2==0) ? 1000.0/120 : 48;
+                advance+=Motion.AdvanceFrame(gap,previous,duration,ref held);
+                wall+=gap;
+                previous=gap;
+            }
+            Check(advance>=duration && wall<=duration*1.25+48,"repeated hitches cannot keep the launcher noninteractive past its motion budget: "+duration);
+        }
         // A retained cancel handle can outlive its animation (e.g. rapid dismiss/reopen).
         int firstSettles=0, secondSettles=0;
         var cancelFirst=Motion.Run(250,t=>{},()=>firstSettles++);
