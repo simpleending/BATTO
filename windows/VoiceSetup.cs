@@ -19,30 +19,42 @@ namespace Batto {
         const string InspectHint="Optional file inspection. GGUF files cannot run in BATTO.";
 
         int speechSetupGeneration; bool speechSetupClosed;
-        // Verify distribution files off the UI thread. Microphone permission and listening
-        // remain separate; the small local helper starts only if a command needs a retry.
-        async void ApplyBundledSpeech(){
+        // The launcher constructor executes before Application.Run installs a WPF
+        // SynchronizationContext. Always marshal completion to this window's own dispatcher.
+        // Verifying or warming the packaged model never opens a microphone.
+        void SpeechSetupResult(Task<bool> job,int generation,Action<bool> complete){
+            var ui=view.Dispatcher;
+            job.ContinueWith(t=>{
+                if(t.IsFaulted){var observed=t.Exception;}
+                bool good=t.Status==TaskStatus.RanToCompletion && t.Result;
+                if(ui.HasShutdownStarted || ui.HasShutdownFinished)return;
+                try{ui.BeginInvoke(DispatcherPriority.Normal,new Action(()=>{
+                    if(!speechSetupClosed && generation==speechSetupGeneration)complete(good);
+                }));}catch(InvalidOperationException){}
+            },CancellationToken.None,TaskContinuationOptions.None,TaskScheduler.Default);
+        }
+        void ApplyBundledSpeech(){
             int generation=++speechSetupGeneration;
             var helper=voice.Offline;
             if(!Prefs.UseLocalSpeech || Prefs.ReadOnly || speechSetupClosed){
                 helper.Disable();Text("OfflineVoiceStatus","Offline fallback is off.");return;
             }
-            if(helper.Enabled){if(Prefs.Voice)await WarmBundledSpeech(generation);return;}
+            if(helper.Enabled){if(Prefs.Voice)WarmBundledSpeech(generation);return;}
             Text("OfflineVoiceStatus","Checking the local English model included with BATTO.");
             long ticket=helper.BeginConfigure();
-            bool ok=await Task.Run(()=>helper.Configure(OfflineSpeech.PackagedModel,ticket));
-            if(speechSetupClosed || generation!=speechSetupGeneration)return;
-            Text("OfflineVoiceStatus",ok ?
-                "Ready. Uses local CPU for unclear commands, unloads after one minute idle and never uploads audio." :
-                "Windows Speech is still available if installed. For offline fallback, extract the complete BATTO package including its Speech folder.");
-            if(ok && Prefs.Voice)await WarmBundledSpeech(generation);
+            SpeechSetupResult(Task.Run(()=>helper.Configure(OfflineSpeech.PackagedModel,ticket)),generation,ok=>{
+                Text("OfflineVoiceStatus",ok ?
+                    "Ready. Uses local CPU for unclear commands, unloads after one minute idle and never uploads audio." :
+                    "Windows Speech is still available if installed. For offline fallback, extract the complete BATTO package including its Speech folder.");
+                if(ok && Prefs.Voice)WarmBundledSpeech(generation);
+            });
         }
 
-        async Task WarmBundledSpeech(int generation){
+        void WarmBundledSpeech(int generation){
             if(!voice.Offline.Ready)Text("OfflineVoiceStatus","Preparing local speech on this PC. The microphone stays off until you start talking.");
-            bool good=await voice.Offline.Prepare();if(generation!=speechSetupGeneration || speechSetupClosed)return;
-            Text("OfflineVoiceStatus",good?"Ready to talk offline. No microphone was opened by model setup.":
-                "Local speech could not start. Windows Speech can still be used if installed.");
+            SpeechSetupResult(voice.Offline.Prepare(),generation,good=>
+                Text("OfflineVoiceStatus",good?"Ready to talk offline. No microphone was opened by model setup.":
+                    "Local speech could not start. Windows Speech can still be used if installed."));
         }
 
         void ConnectVoiceSetup() {
