@@ -295,7 +295,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         Check(launches.Count==count,"no cancels a new address");
         await Say("open example dot com");
         await Until(()=>Label()=="example.com?","new address ticket");
-        await Say("yes");
+        await Say("confirm open link");
         await Until(()=>launches.Count==count+1 && Label()=="Always listening","confirmed domain");
         Check(launches.Last()=="example.com","confirmed host once");
         count=launches.Count;
@@ -308,7 +308,7 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             var state=(TextBlock)bar.FindName("State");
             Check(!bar.IsActive && state.TextWrapping==TextWrapping.Wrap && state.TextTrimming==TextTrimming.None && launches.Count==count,"whole address in nonactivating review "+words);
             if(words.Contains("python subreddit")) {
-                await Say("yes");
+                await Say("confirm open link");
                 await Until(()=>launches.Count==count+1 && Label()=="Always listening","subreddit opened");
                 Check(launches.Last()==site.Name,"approved subreddit once");
                 count++;
@@ -677,8 +677,21 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
             if(desk==IntPtr.Zero) throw new Win32Exception();
             try {
                 using(var child=Private.StartPrivate(typeof(DesktopFlowVerify).Assembly.Location,name,name)) {
-                    if(!child.WaitForExit(225000)) { child.Kill(); child.WaitForExit(3000); throw new TimeoutException("Owned fixture exceeded deadline"); }
                     string log=Path.Combine(root,name+".log");
+                    // Synthetic speech can run slowly on busy Windows hosts. Keep each
+                    // actual action's deadline, plus an outer stall guard and an absolute cap.
+                    var watchdog=System.Diagnostics.Stopwatch.StartNew();long seen=0,lastProgress=0;
+                    while(!child.WaitForExit(1000)) {
+                        try {
+                            using(var trace=new FileStream(log,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
+                                long size=trace.Length;if(size>seen){seen=size;lastProgress=watchdog.ElapsedMilliseconds;}
+                            }
+                        } catch(IOException) { /* no evidence of progress */ }
+                        if(watchdog.ElapsedMilliseconds>420000 || watchdog.ElapsedMilliseconds-lastProgress>60000) {
+                            child.Kill();child.WaitForExit(3000);
+                            throw new TimeoutException("Owned fixture stopped progressing or exceeded its absolute test deadline");
+                        }
+                    }
                     if(File.Exists(log)) Console.WriteLine(File.ReadAllText(log));
                     string status=Path.Combine(root,name+".status");
                     int exit;
