@@ -31,21 +31,36 @@ namespace Batto {
 
         internal static double Ease(double t) {return t*t*(3-2*t);}
 
+        // Keep normal cadence, even on a slow display. Smooth an isolated late frame in proportion to the preceding cadence, not a fixed 60 Hz step.
+        internal static double FrameStep(double gap,double previous) {
+            if(previous<=0)return Math.Min(gap,1000.0/60);
+            if(gap<=Math.Max(1000.0/60,previous*1.5))return gap;
+            return Math.Max(1000.0/120,previous);
+        }
+
         // One update per WPF render frame, including on high-refresh displays.
         internal static Action Run(int milliseconds,Action<double> draw,Action settle,Action finished=null) {
-            TimeSpan? start=null,last=null;
+            TimeSpan? last=null;
+            double elapsed=0,previous=0;
+            bool active=true;
             EventHandler render=null;
             Action cancel=()=>{
+                if(!active)return;
+                active=false;
                 CompositionTarget.Rendering-=render;
                 settle();
             };
             render=(sender,args)=>{
+                // Unsubscription cannot remove a callback from an event already in flight.
+                if(!active)return;
                 var now=((RenderingEventArgs)args).RenderingTime;
-                if(last==now)return;
+                if(!last.HasValue) {last=now;return;}
+                double gap=(now-last.Value).TotalMilliseconds;
+                if(gap<=0)return;
                 last=now;
-                if(!start.HasValue)start=now;
-                double t=(now-start.Value).TotalMilliseconds/milliseconds;
-                if(t<1) {draw(t);return;}
+                elapsed+=FrameStep(gap,previous);
+                previous=gap;
+                if(gap<milliseconds && elapsed<milliseconds) {draw(elapsed/milliseconds);return;}
                 cancel();
                 if(finished!=null)finished();
             };
@@ -100,12 +115,18 @@ namespace Batto {
                 Visible("ScaleGrip",true);
                 bounds(to);
             };
+            double lastPosition=-1;
             Action<double> draw=t=>{
                 // Move one pane. Reveal its text only after the pane is in place.
                 double phase=opening ? t : 1-t;
                 double p=Motion.Ease(Math.Min(1,phase/.72)),q=1-p;
-                body.Opacity=Motion.Ease(Math.Max(0,(phase-.72)/.28));
-                badge.Opacity=1-body.Opacity;
+                double opacity=Motion.Ease(Math.Max(0,(phase-.72)/.28));
+                if(body.Opacity!=opacity || lastPosition<0) {
+                    body.Opacity=opacity;
+                    badge.Opacity=1-opacity;
+                }
+                if(p==lastPosition)return;
+                lastPosition=p;
                 paint(new Rect((from.Left-to.Left)*q/scale,(from.Top-to.Top)*q/scale,
                     (from.Width*q+to.Width*p)/scale,(from.Height*q+to.Height*p)/scale),
                     cap*q+corner.TopLeft*p);

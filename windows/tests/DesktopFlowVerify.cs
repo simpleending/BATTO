@@ -332,6 +332,19 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
               "Auto accepted synthetic command once while "+state);
     }
     async Task Run() {
+        Check(Motion.FrameStep(6,6)==6 && Motion.FrameStep(48,6)<=1000.0/60 &&
+              Motion.FrameStep(33,33)==33 && Motion.FrameStep(6,48)==6 &&
+              Motion.FrameStep(48,6)<=1000.0/120 && Motion.FrameStep(12,6)==12 &&
+              Motion.FrameStep(50,50)==50 && Motion.FrameStep(48,0)<=1000.0/60,
+              "a late frame cannot skip a chunk of the morph or throttle subsequent frames");
+        // A retained cancel handle can outlive its animation (e.g. rapid dismiss/reopen).
+        int firstSettles=0, secondSettles=0;
+        var cancelFirst=Motion.Run(250,t=>{},()=>firstSettles++);
+        cancelFirst();
+        var cancelSecond=Motion.Run(250,t=>{},()=>secondSettles++);
+        cancelFirst();
+        cancelSecond();
+        Check(firstSettles==1 && secondSettles==1,"a stale cancel cannot settle the old surface a second time");
         var pill=new Overlay();
         var frames=new FrameSample();
         Func<string,bool> shown=name=>((UIElement)pill.View.FindName(name)).IsVisible;
