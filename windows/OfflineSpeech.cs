@@ -7,6 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 
 namespace Batto {
+    enum PackageStatus { Unavailable, UnsupportedLocation, Ready }
+
     // Pinned, standalone local CPU-only helper; no network, shell, microphone or model downloads.
     sealed class OfflineSpeech:IDisposable {
         internal const string ModelSha="a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
@@ -28,12 +30,15 @@ namespace Batto {
         internal OfflineSpeech(){idle=new Timer(_=>Idle(),null,Timeout.Infinite,Timeout.Infinite);}
         void Idle(){lock(gate){if(busy==0)DropLocked();}}
         internal static string PackagedModel {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Speech","ggml-base.en.bin");}}
+        // Location refusal is separate from a missing or damaged package. Never
+        // relax the trusted-path or content checks in order to supply the diagnostic.
+        sealed class UnsupportedLocation : IOException {}
         static FileStream Verified(string path,long bytes,string hash){
             if(String.IsNullOrEmpty(path)||!Path.IsPathRooted(path))return null;
             path=Path.GetFullPath(path);
-            if(path.StartsWith(@"\\",StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed)return null;
+            if(path.StartsWith(@"\\",StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed)throw new UnsupportedLocation();
             for(string x=path;x!=null;x=Path.GetDirectoryName(x))
-                if((File.GetAttributes(x)&FileAttributes.ReparsePoint)!=0)return null;
+                if((File.GetAttributes(x)&FileAttributes.ReparsePoint)!=0)throw new UnsupportedLocation();
             var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
             try{if(f.Length!=bytes)return null;
                 using(var sha=SHA256.Create()) if(!String.Equals(BitConverter.ToString(sha.ComputeHash(f)).Replace("-",""),hash,StringComparison.OrdinalIgnoreCase))return null;
@@ -58,14 +63,15 @@ namespace Batto {
         }
         internal long BeginConfigure(){lock(gate){DisableLocked();return settings;}}
         internal bool Configure(string path){return Configure(path,BeginConfigure());}
-        internal bool Configure(string path,long ticket) {
-            lock(gate)if(ticket!=settings)return false;
+        internal bool Configure(string path,long ticket){return ConfigurePackage(path,ticket)==PackageStatus.Ready;}
+        internal PackageStatus ConfigurePackage(string path,long ticket) {
+            lock(gate)if(ticket!=settings)return PackageStatus.Unavailable;
             FileStream m=null,b=null;
             try{
-                if(String.IsNullOrEmpty(path) || !String.Equals(Path.GetFileName(path),"ggml-base.en.bin",StringComparison.OrdinalIgnoreCase))return false;
+                if(String.IsNullOrEmpty(path) || !String.Equals(Path.GetFileName(path),"ggml-base.en.bin",StringComparison.OrdinalIgnoreCase))return PackageStatus.Unavailable;
                 string full=Path.GetFullPath(path);string runtime=Path.Combine(Path.GetDirectoryName(full),"batto-stt-worker.exe");
-                m=Verified(full,147964211,ModelSha);if(m==null)return false;
-                b=Verified(runtime,RuntimeBytes,RuntimeSha);if(b==null)return false;
+                m=Verified(full,147964211,ModelSha);if(m==null)return PackageStatus.Unavailable;
+                b=Verified(runtime,RuntimeBytes,RuntimeSha);if(b==null)return PackageStatus.Unavailable;
                 bool fast=false;
                 if(HasFastKernel(runtime)){
                     string candidate=Path.Combine(Path.GetDirectoryName(full),"batto-stt-worker-avx2.exe");
@@ -73,8 +79,9 @@ namespace Batto {
                     try{accel=Verified(candidate,FastRuntimeBytes,FastRuntimeSha);}catch(IOException){}catch(UnauthorizedAccessException){}
                     if(accel!=null){b.Dispose();b=accel;runtime=candidate;fast=true;}
                 }
-                lock(gate){if(ticket!=settings)return false;model=full;bin=runtime;accelerated=fast;modelLock=m;binLock=b;m=b=null;return true;}
-            } catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}catch(ArgumentException){return false;}catch(NotSupportedException){return false;}catch(System.Security.SecurityException){return false;}
+                lock(gate){if(ticket!=settings)return PackageStatus.Unavailable;model=full;bin=runtime;accelerated=fast;modelLock=m;binLock=b;m=b=null;return PackageStatus.Ready;}
+            } catch(UnsupportedLocation){return PackageStatus.UnsupportedLocation;}
+            catch(IOException){return PackageStatus.Unavailable;}catch(UnauthorizedAccessException){return PackageStatus.Unavailable;}catch(ArgumentException){return PackageStatus.Unavailable;}catch(NotSupportedException){return PackageStatus.Unavailable;}catch(System.Security.SecurityException){return PackageStatus.Unavailable;}
             finally{if(b!=null)b.Dispose();if(m!=null)m.Dispose();}
         }
         void DropLocked(){

@@ -22,31 +22,32 @@ namespace Batto {
         // The launcher constructor executes before Application.Run installs a WPF
         // SynchronizationContext. Always marshal completion to this window's own dispatcher.
         // Verifying or warming the packaged model never opens a microphone.
-        void SpeechSetupResult(Task<bool> job,int generation,Action<bool> complete){
+        void SpeechSetupResult<T>(Task<T> job,int generation,Action<T> complete){
             var ui=view.Dispatcher;
             job.ContinueWith(t=>{
                 if(t.IsFaulted){var observed=t.Exception;}
-                bool good=t.Status==TaskStatus.RanToCompletion && t.Result;
+                T value=t.Status==TaskStatus.RanToCompletion ? t.Result : default(T);
                 if(ui.HasShutdownStarted || ui.HasShutdownFinished)return;
                 try{ui.BeginInvoke(DispatcherPriority.Normal,new Action(()=>{
-                    if(!speechSetupClosed && generation==speechSetupGeneration)complete(good);
+                    if(!speechSetupClosed && generation==speechSetupGeneration)complete(value);
                 }));}catch(InvalidOperationException){}
             },CancellationToken.None,TaskContinuationOptions.None,TaskScheduler.Default);
         }
         void ApplyBundledSpeech(){
             int generation=++speechSetupGeneration;
             var helper=voice.Offline;
-            if(!Prefs.UseLocalSpeech || Prefs.ReadOnly || speechSetupClosed){
-                helper.Disable();Text("OfflineVoiceStatus","Offline fallback is off.");return;
+            if(!Prefs.Voice || !Prefs.UseLocalSpeech || Prefs.ReadOnly || speechSetupClosed){
+                helper.Disable();Text("OfflineVoiceStatus",Prefs.Voice ? "Offline fallback is off." :
+                    "Voice is off. The local speech model is not loaded.");return;
             }
-            if(helper.Enabled){if(Prefs.Voice)WarmBundledSpeech(generation);return;}
+            if(helper.Enabled){WarmBundledSpeech(generation);return;}
             Text("OfflineVoiceStatus","Checking the local English model included with BATTO.");
             long ticket=helper.BeginConfigure();
-            SpeechSetupResult(Task.Run(()=>helper.Configure(OfflineSpeech.PackagedModel,ticket)),generation,ok=>{
-                Text("OfflineVoiceStatus",ok ?
-                    "Ready. Uses local CPU for unclear commands, unloads after one minute idle and never uploads audio." :
-                    "Windows Speech is still available if installed. For offline fallback, extract the complete BATTO package including its Speech folder.");
-                if(ok && Prefs.Voice)WarmBundledSpeech(generation);
+            SpeechSetupResult(Task.Run(()=>helper.ConfigurePackage(OfflineSpeech.PackagedModel,ticket)),generation,result=>{
+                if(result==PackageStatus.Ready){WarmBundledSpeech(generation);return;}
+                Text("OfflineVoiceStatus",result==PackageStatus.UnsupportedLocation ?
+                    "For offline speech, move BATTO to a normal folder on this PC's internal drive, not a linked folder. Windows Speech can still be used if installed." :
+                    "For offline speech, extract the complete BATTO package including its original Speech folder. Windows Speech can still be used if installed.");
             });
         }
 

@@ -21,7 +21,11 @@ namespace Batto {
         internal readonly System.Collections.Generic.HashSet<string> OfflineRoutines;
         byte[] BoundedReplay() {
             lock(buffer){
-                if(aborted || !sealedInput || written<4800 || written>OfflineSpeech.WindowBytes)return null;
+                // Wake recovery only accepts a standalone phrase: allow 2.5s of speech
+                // plus the existing capture ring and normal endpoint. Do not truncate,
+                // discard the native result, or apply a second energy/silence gate.
+                int max=OfflineScope==RecoveryScope.Wake ? 80000+SoundGate.MaxCapturePaddingBytes : OfflineSpeech.WindowBytes;
+                if(aborted || !sealedInput || written<4800 || written>max)return null;
                 var snapshot=new byte[written];Buffer.BlockCopy(buffer,0,snapshot,0,written);return snapshot;
             }
         }

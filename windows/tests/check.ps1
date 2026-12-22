@@ -1,4 +1,4 @@
-param([switch]$ApprovalHud,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
+param([switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$PrivateGuide,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
@@ -31,6 +31,14 @@ foreach($surface in 'Panel','Dialog','Pill','Note'){
         $resource="$surface$theme"
         $resources+="/resource:$out\$resource.deflate,$resource"
     }
+}
+if ($OfflineWakeModel) {
+    $check=Join-Path $out 'Batto.OfflineWake.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:OfflineWakeVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\OfflineWakeVerify.cs"
+    if ($LASTEXITCODE) { throw "Offline wake test build returned $LASTEXITCODE" }
+    & $check $OfflineWakeModel
+    if ($LASTEXITCODE) { throw "Offline wake test returned $LASTEXITCODE" }
+    return
 }
 if ($OfflinePolicy) {
     $check=Join-Path $out 'Batto.OfflinePolicy.exe'

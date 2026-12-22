@@ -118,6 +118,7 @@ namespace Batto {
     sealed class SoundGate {
         const int Block = 640, Prefix = 14, Quiet = 25, ShortQuiet = 12, Maximum = 400;
         internal const int FullSilenceMs = Quiet * 20;
+        internal const int MaxCapturePaddingBytes = (Prefix + Quiet) * Block;
         readonly byte[] ring = new byte[Block * Prefix];
         int index, count, frames, quiet, voiced;
         double floor = 35, peak, low, high;
