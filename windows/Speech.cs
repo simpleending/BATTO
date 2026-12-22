@@ -108,9 +108,9 @@ namespace Batto {
 
     sealed class Transcript {
         internal readonly string Text;
-        internal readonly bool Clear, Website, Guided, ReviewApp;
-        internal Transcript(string text,bool clear,bool website=false,bool guided=false,bool reviewApp=false) {
-            Text=text;Clear=clear;Website=website;Guided=guided;ReviewApp=reviewApp;
+        internal readonly bool Clear, Website, Guided, ReviewApp, ReviewTab;
+        internal Transcript(string text,bool clear,bool website=false,bool guided=false,bool reviewApp=false,bool reviewTab=false) {
+            Text=text;Clear=clear;Website=website;Guided=guided;ReviewApp=reviewApp;ReviewTab=reviewTab;
         }
     }
 
@@ -248,14 +248,24 @@ namespace Batto {
             return next==null ? CreateEngine(commands,wake) : next.Result;
         }
 
-        static SpeechRecognitionEngine CreateEngine(string[] commands,string wake) {
+        internal static bool Affirms(string words) { return words=="yes" || words=="yes please" || words=="confirm" || words=="go ahead"; }
+        static SpeechRecognitionEngine CreateEngine(string[] commands,string wake,bool limitedReply=false) {
             SpeechRecognitionEngine engine=null;
             try {
                 var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(
                     r => r.Id.Equals("MS-1033-80-DESK", StringComparison.OrdinalIgnoreCase));
                 if(info==null)return null;
                 engine=new SpeechRecognitionEngine(info);
-                engine.LoadGrammar(new DictationGrammar());
+                bool reply=Object.ReferenceEquals(commands,Voice.ApprovalWords) && wake=="";
+                if(!limitedReply)engine.LoadGrammar(new DictationGrammar());
+                if(reply) {
+                    // Common acoustic neighbours compete as non-actionable words in both
+                    // passes. General dictation is the primary rejection path.
+                    engine.MaxAlternates=5;
+                    var other=new GrammarBuilder {Culture=info.Culture};
+                    other.Append(new Choices("yesterday","guess","best","chess","less","mess","west","test","dress","yet","maybe","next","now","note","notice","Jess","yes no","no yes","do not confirm","not now","a mess","I guess","did you say yes"));
+                    engine.LoadGrammar(new Grammar(other){Name="other"});
+                }
                 if (commands.Length > 0) {
                     string[] apps;
                     if(wake=="" && appNames.TryGetValue(commands,out apps) && apps.Length!=0) {
@@ -270,7 +280,17 @@ namespace Batto {
                     if(requests) grammar.Append(new Choices(Catalog.Courtesy),0,1);
                     grammar.Append(new Choices(commands));
                     if(requests) grammar.Append("please",0,1);
-                    engine.LoadGrammar(new Grammar(grammar) { Name = "local" });
+                    engine.LoadGrammar(new Grammar(grammar) { Name = "local", Priority=reply ? 1 : 0 });
+                    if(requests && wake=="") {
+                        // Match entire multiword requests, not text embedded in conversation.
+                        var tabs=commands.Where(q=>q=="close this tab" || q=="close the tab" ||
+                            q=="close the current tab" || q=="close my current tab" ||
+                            q.StartsWith("close this tab in ",StringComparison.Ordinal)).ToArray();
+                        if(tabs.Length!=0) {
+                            var tab=new GrammarBuilder {Culture=info.Culture};
+                            tab.Append(new Choices(tabs)); engine.LoadGrammar(new Grammar(tab){Name="tabRequest",Priority=1});
+                        }
+                    }
                     if(requests || wake!="") {
                         LoadWebGrammar(engine,info.Culture,wake);
                         var slot=new GrammarBuilder{Culture=info.Culture};
@@ -308,11 +328,16 @@ namespace Batto {
         }
 
         internal static Transcript DecodeStream(Stream stream, string[] commands, CancellationToken cancel, int timeout, string wake="") {
+            return DecodeStreamInner(stream,commands,cancel,timeout,wake,false);
+        }
+
+        static Transcript DecodeStreamInner(Stream stream,string[] commands,CancellationToken cancel,int timeout,string wake,bool limitedReply) {
+            bool reply=Object.ReferenceEquals(commands,Voice.ApprovalWords);
             if (!Monitor.TryEnter(gate)) return null;
             try {
                 if(cancel.IsCancellationRequested)return null;
                 using (var done = new ManualResetEvent(false))
-                using (var engine = TakeEngine(commands,wake)) {
+                using (var engine = limitedReply ? CreateEngine(commands,wake,true) : TakeEngine(commands,wake)) {
                     if(engine==null || cancel.IsCancellationRequested)return null;
                     engine.SetInputToAudioStream(stream, Pcm);
                     var live=stream as LiveSpeech;
@@ -321,9 +346,9 @@ namespace Batto {
                     }
                     var parts = new List<string>();
                     int rejected=0;
-                    bool reviewNewTab=false;
+                    bool reviewNewTab=false, weakShortDictation=false;
                     string[] apps;appNames.TryGetValue(commands,out apps);
-                    string reviewApp=null;
+                    string reviewApp=null, reviewTab=null;
                     bool clear = true, website = true, error = false;
                     bool guided=true;
                     engine.SpeechRecognized += (s, e) => {
@@ -331,6 +356,13 @@ namespace Batto {
                         guided &= e.Result.Grammar.Name=="guided" && e.Result.Confidence>=.82f;
                         parts.Add(e.Result.Text);
                         var q = Catalog.Clean(e.Result.Text);
+                        if(reply && !limitedReply)weakShortDictation=e.Result.Grammar is DictationGrammar &&
+                            e.Result.Confidence<.68f && q.Length<=28 && q.Split(' ').Length<=2 &&
+                            !q.Split(' ').Any(w=>w=="no" || w=="not" || w=="never" || w=="cancel" || w=="stop");
+                        bool isolatedYes=!reply || !Affirms(q) || (e.Result.Confidence>=(limitedReply ? .89f : .86f) &&
+                            !e.Result.Alternates.Any(z=>z.Grammar!=null && z.Grammar.Name=="other" &&
+                                z.Confidence>=e.Result.Confidence-.045f));
+                        if(e.Result.Grammar.Name=="tabRequest" && e.Result.Confidence>=.58f)reviewTab=q;
                         if((e.Result.Grammar.Name=="local" || e.Result.Grammar.Name=="appLaunch") &&
                             ReviewableApp(q,e.Result.Confidence,apps))reviewApp=q;
                         // Calibrate only explicit multiword navigation from the local grammar.
@@ -341,13 +373,14 @@ namespace Batto {
                             q.StartsWith("launch ",StringComparison.Ordinal) ? .73f :
                             q.StartsWith("go to ",StringComparison.Ordinal) ? .77f : .80f;
                         website &= e.Result.Confidence>=.65f && (e.Result.Grammar.Name=="address" || e.Result.Grammar.Name=="local");
-                        clear &= e.Result.Confidence >= threshold && (e.Result.Grammar.Name == "local" ||
+                        clear &= isolatedYes && e.Result.Confidence >= threshold && (e.Result.Grammar.Name == "local" || e.Result.Grammar.Name=="tabRequest" ||
                             (e.Result.Grammar.Name=="appLaunch" && ReviewableApp(q,e.Result.Confidence,apps)));
                     };
                     engine.SpeechRecognitionRejected += (s,e)=>{
                         clear=website=guided=false;
                         rejected++;
                         var r=e.Result;
+                        if(r!=null && r.Grammar!=null && r.Grammar.Name=="tabRequest" && r.Confidence>=.58f)reviewTab=Catalog.Clean(r.Text);
                         if(r!=null && r.Grammar!=null && (r.Grammar.Name=="local" || r.Grammar.Name=="appLaunch") &&
                             ReviewableApp(r.Text,r.Confidence,apps))reviewApp=r.Text;
                         // A lone weak “new tab” can ask for confirmation, never authorize Auto.
@@ -365,6 +398,20 @@ namespace Batto {
                         return null;
                     }
                     if (error || cancel.IsCancellationRequested) return null;
+                    if(limitedReply) return clear && parts.Count==1 && rejected==0 && Affirms(Catalog.Clean(parts[0])) ?
+                        new Transcript(parts[0],true) : null;
+                    if(reply && !clear && weakShortDictation && parts.Count==1 && rejected==0 && live!=null) {
+                        using(var replay=live.ReplyReplay()) {
+                            if(replay!=null) {
+                                // A single weak free-dictation guess is not an instruction. Require a
+                                // separate high-confidence exact reply, plus complete-input and ambiguity checks.
+                                var checkedReply=DecodeStreamInner(replay,commands,cancel,1100,"",true);
+                                if(checkedReply!=null && !cancel.IsCancellationRequested)return checkedReply;
+                            }
+                        }
+                    }
+                    if(!reply && reviewTab!=null && parts.Count+rejected==1 && (!clear || rejected!=0))
+                        return new Transcript(reviewTab,false,reviewTab:true);
                     if(reviewApp!=null && parts.Count+rejected==1 && (!clear || rejected!=0))
                         return new Transcript(reviewApp,false,false,false,true);
                     if (parts.Count==0) return rejected==1 && reviewNewTab ? new Transcript("new tab",false,true) : null;

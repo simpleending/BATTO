@@ -323,9 +323,46 @@ sealed partial class Private : IWindowScope {
             Console.WriteLine("PASS keyboard parity while listening "+keyProof);
         }finally{voice.Stop();}
     }
+    async Task NativeTabs(bool dirty) {
+        await Task.Run((Action)Page.Prepare);
+        var u=Page.Client;
+        Func<int> count=()=>{
+            if(!Active)throw new Exception("Fixture changed");
+            var tabs=u.ElementFromHandle(Hwnd).FindAll(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30003,50019));
+            int n=0; for(int i=0;i<tabs.Length;i++)if(tabs.GetElement(i).CurrentClassName=="Tab" && tabs.GetElement(i).CurrentProcessId==Pid)n++;
+            return n;
+        };
+        if(await Task.Run(count)!=2 || await Task.Run(()=>Proof())!="proof-clean")throw new Exception("Two owned native tabs required");
+        if(dirty) {
+            await Task.Run(()=>{
+                if(!Active)throw new Exception("Fixture changed");
+                var b=u.ElementFromHandle(Hwnd).FindFirst(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30005,"Make fixture edit"));
+                ((IUIAutomationInvokePattern)b.GetCurrentPattern(10000)).Invoke();
+            });
+            await Task.Delay(250);
+            if(await Task.Run(()=>Proof())!="proof-dirty-true")throw new Exception("No trusted edit; cannot verify browser protection");
+        }
+        using(var t=new Target(this)){
+            if(!await Task.Run(()=>t.Pin() && t.HasTab))throw new Exception("Cannot pin actual selected tab beside web content with its own selected tab");
+            if(!await Task.Run(()=>t.CloseTab("chrome")))throw new Exception("Native close was not requested");
+        }
+        await Task.Delay(600);
+        if(!dirty){
+            if(await Task.Run(count)!=1 || await Task.Run(()=>Proof())!="proof-clean")throw new Exception("Native close changed the wrong control");
+            using(var last=new Target(this)) if(!await Task.Run(()=>last.Pin() && !last.CloseTab("chrome")))throw new Exception("Last tab guard failed");
+            Console.WriteLine("PASS selected native tab closed, other tab and in-page tab controls untouched; last tab retained");
+        }else{
+            if(await Task.Run(count)!=2)throw new Exception("Browser bypassed its unsaved-edit warning");
+            var buttons=u.ElementFromHandle(Hwnd).FindAll(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30003,50000));
+            bool leave=false,cancel=false;
+            for(int i=0;i<buttons.Length;i++){var b=buttons.GetElement(i);if(b.CurrentIsOffscreen!=0)continue;leave|=b.CurrentName=="Leave";cancel|=b.CurrentName=="Cancel";}
+            if(!leave || !cancel)throw new Exception("Cannot verify native unsaved-edit warning");
+            Console.WriteLine("PASS normal browser Leave/Cancel warning preserved both tabs; neither dialog option was selected");
+        }
+    }
     async Task Run(string name) {
         desktop=name;
-        var path=Path.Combine(Root,mode=="guide"?"guide.html":"page.html");
+        var path=Path.Combine(Root,mode=="guide"?"guide.html":mode=="tabchrome" || mode=="dirtytab"?"tabchrome.html":"page.html");
         var chrome=App=="msedge" ? @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" : @"C:\Program Files\Google\Chrome\Application\chrome.exe";
         if(browser=="chromium") {
             chrome=Environment.GetEnvironmentVariable("BATTO_TEST_CHROMIUM");
@@ -354,7 +391,7 @@ sealed partial class Private : IWindowScope {
             });
             flags="-no-remote -new-instance -profile \""+profile+"\" ";
         }
-        using(var process=StartPrivate(chrome,flags+url+(mode=="tabs"?" "+url+"?peer":""),name)) {
+        using(var process=StartPrivate(chrome,flags+url+((mode=="tabs" || mode=="tabchrome" || mode=="dirtytab")?" "+url+"?peer":""),name)) {
             Pid=process.Id;
             // Retain the original process handle for an accurate exit code.
             var handle=process.Handle;
@@ -397,7 +434,7 @@ sealed partial class Private : IWindowScope {
                 if(!Active)throw new Exception("Missing verified private test window, first process "+
                     (process.HasExited ? "exited "+process.ExitCode : "running"));
                 await Task.Delay(600);
-                if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
+                if(mode=="tabchrome" || mode=="dirtytab")await NativeTabs(mode=="dirtytab");else if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
             } finally {
                 Intent.KeepReady(false);
                 int pid;
@@ -410,7 +447,7 @@ sealed partial class Private : IWindowScope {
     }
 
     [STAThread] static int Main(string[] args) {
-        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys","guide"}.Contains(args[1]) || !new[]{"chrome","edge","chromium","firefox","brave"}.Contains(args[0]))return 2;
+        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys","guide","tabchrome","dirtytab"}.Contains(args[1]) || !new[]{"chrome","edge","chromium","firefox","brave"}.Contains(args[0]))return 2;
         browser=args[0];
         mode=args[1];
         if(args.Length==2) {

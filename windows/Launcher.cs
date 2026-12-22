@@ -253,7 +253,7 @@ namespace Batto {
                 (wake ? "Say your phrase with a command, or wait for Ready. " :
                 "Keeps listening in the tray. Nearby voices can trigger actions. ") +
                 "Click the stop square or press Esc to stop listening.");
-            Text("AutoHint","Skip approval for clear scrolling, focus and known apps or sites. Always listening asks before moving windows.");
+            Text("AutoHint","Clear requests to open an app or a new tab run directly. Closing a tab or an unclear request still asks.");
             RefreshVoiceSetup();
         }
 
@@ -517,7 +517,7 @@ namespace Batto {
             Get<RadioButton>(Prefs.Mode == ListenMode.Wake ? "WakeMode" : Prefs.Mode == ListenMode.Always ? "AlwaysMode" : "HoldMode").IsChecked = true;
             Get<TextBox>("WakePhrase").Text = Prefs.Wake;
             Get<CheckBox>("EnableVoice").IsChecked = Prefs.Voice;
-            Get<CheckBox>("EnableAuto").IsChecked = Prefs.Auto;
+            Get<CheckBox>("EnableAuto").IsChecked = Prefs.WantsAuto;
             Get<ComboBox>("BarTheme").SelectedIndex = Prefs.Theme;
             Get<ComboBox>("PreferredBrowser").SelectedIndex=Prefs.PreferredBrowser;
             Get<CheckBox>("UsePotion").IsChecked=Prefs.CanMatch;
@@ -550,9 +550,9 @@ namespace Batto {
             }
             Prefs.Mode = mode;
             Prefs.Wake = word;
-            bool wasVoice = Prefs.Voice, auto = Prefs.Auto, clips = Prefs.History;
+            bool wasVoice = Prefs.Voice, auto = Prefs.WantsAuto, clips = Prefs.History;
             Prefs.Voice = enable;
-            Prefs.Auto = Prefs.Voice && Get<CheckBox>("EnableAuto").IsChecked == true;
+            Prefs.Auto = Get<CheckBox>("EnableAuto").IsChecked == true;
             Prefs.History = Get<CheckBox>("EnableClips").IsChecked == true;
             byte oldTheme = Prefs.Theme;
             byte oldBrowser=Prefs.PreferredBrowser,oldScroll=Prefs.ScrollBy;

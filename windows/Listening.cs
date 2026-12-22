@@ -32,6 +32,7 @@ namespace Batto {
         }
 
         internal static bool MayAuto(Item item, string phrase, bool always) {
+            if (item.Kind==Kind.Address) return false; // Arbitrary URLs always need their own review.
             if (item.Launchable) return true;
             if (item.MovesWindow) return !always;
             if (item.Kind != Kind.Focus && item.Kind != Kind.SearchField && item.Kind != Kind.Scroll) return false;
@@ -119,6 +120,7 @@ namespace Batto {
         int steady, loudBlocks;
         bool hiss;
         internal bool NoiseOnly { get; private set; }
+        internal bool AwaitingReply;
         internal void Reset() { Clear(false); floor=35; }
         internal void UseRoom(SoundGate source) { floor=source.floor; }
         bool muted;
@@ -159,7 +161,9 @@ namespace Batto {
                 if(i>0 && ((data[i+1]^data[i-1])&128)!=0)crossings++;
             }
             double level = Math.Sqrt(power / (Block / 2));
-            bool loud = level > Math.Max(115, floor * 3);
+            // Only an existing, time-limited proposal uses the quieter short-reply gate.
+            // The ambient command and wake thresholds are unchanged.
+            bool loud = level > (AwaitingReply ? Math.Max(70, floor * 2.1) : Math.Max(115, floor * 3));
             quiet = loud ? 0 : Math.Min(Quiet, quiet + 1);
             shortCommand = !loud && stream!=null && stream.ShortCommand && frames<97;
             if (!loud && !Speaking) floor = floor * .96 + level * .04;

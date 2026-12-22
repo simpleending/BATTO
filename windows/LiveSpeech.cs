@@ -37,6 +37,11 @@ namespace Batto {
             });
         }
 
+        // Borrow only this completed short reply, until this worker clears its existing buffer.
+        internal MemoryStream ReplyReplay() {
+            lock(buffer) return !aborted && sealedInput && written<=72000 ?
+                new MemoryStream(buffer,0,written,false,false) : null;
+        }
         internal Task<Transcript> Finish() {
             lock (buffer) {
                 if (sealedInput || aborted || written < 4800) {

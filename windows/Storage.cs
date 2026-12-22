@@ -10,7 +10,10 @@ namespace Batto {
     sealed class Preferences {
         internal readonly Catalog Catalog = new Catalog();
         internal readonly SortedDictionary<string, string> Snippets = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        internal bool Voice, Auto, History, ReadOnly;
+        internal bool Voice, History, ReadOnly;
+        bool autoPreference=true;
+        internal bool WantsAuto { get { return autoPreference; } }
+        internal bool Auto { get { return Voice && !ReadOnly && autoPreference; } set { autoPreference=value; } }
         internal byte Theme;
         internal ListenMode Mode;
         internal Shortcuts Keys = new Shortcuts();
@@ -36,7 +39,7 @@ namespace Batto {
                 using (var reader = new BinaryReader(new MemoryStream(raw), Encoding.UTF8)) {
                     if (reader.ReadString() != Format) throw new InvalidDataException();
                     data.Voice = reader.ReadBoolean();
-                    data.Auto = reader.ReadBoolean() && data.Voice;
+                    data.Auto = reader.ReadBoolean();
                     data.History = reader.ReadBoolean();
                     int count = reader.ReadInt32();
                     for (int i = 0; i < count; ++i) {
@@ -82,7 +85,7 @@ namespace Batto {
                     if (reader.BaseStream.Position != raw.Length) throw new InvalidDataException();
                 }
                 return data;
-            } catch (Exception) { return new Preferences(file) { ReadOnly = true }; }
+            } catch (Exception) { return new Preferences(file) { Auto=false, ReadOnly = true }; }
         }
 
         internal bool Save() {
@@ -93,7 +96,7 @@ namespace Batto {
                 using (var buffer = new MemoryStream())
                 using (var writer = new BinaryWriter(buffer, Encoding.UTF8)) {
                     writer.Write(Format);
-                    writer.Write(Voice); writer.Write(Auto && Voice); writer.Write(History);
+                    writer.Write(Voice); writer.Write(autoPreference); writer.Write(History);
                     var rows = Catalog.Items.Where(x => x.Alias != "").ToList();
                     writer.Write(rows.Count);
                     foreach (var item in rows) { writer.Write(item.Name); writer.Write(item.Alias); }

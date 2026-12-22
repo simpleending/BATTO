@@ -368,6 +368,11 @@ class Verify {
             var p = Preferences.Load(path);
             Check(!p.Voice && !p.Auto && !p.History && p.Theme==0, "defaults");
             Check(p.Mode==ListenMode.Hold,"legacy default");
+            p.Voice=true;
+            Check(p.Auto,"new opt-in to voice uses Auto for clear routine commands");
+            p.Auto=false; Check(p.Save() && !Preferences.Load(path).Auto,"explicit Ask persists");
+            p.Voice=false;
+
             foreach(var word in new[]{"","x","a b","hey1","scroll down","a very long phrase","hey stop","a little more","open notepad"})
                 Check(!Listening.ValidWake(word,c),"reject wake "+word);
             Check(Listening.ValidWake("hello atlas",c),"wake ok");
@@ -377,6 +382,12 @@ class Verify {
             Check(Listening.Match(new Transcript("scroll down",true),"hello atlas")==null,"asleep");
             Check(Listening.Match(new Transcript("hello atlas focus search",false),"hello atlas")==null,"uncertain wake");
             Check(Listening.MayAuto(c.Exact("open notepad"),"open notepad",true),"clear named request eligible for Auto");
+            Check(Listening.MayAuto(c.Exact("open a new tab"),"open a new tab",true),"clear blank-tab request needs no extra thumbs-up");
+            Check(!Listening.MayAuto(Catalog.Address("https://example.com/"),"visit example.com",true),"new URL never inherits Auto");
+            foreach(var reply in new[]{"yes","yes please","confirm","go ahead"}) {
+                var stray=SpokenIntents.Resolve(c,new Transcript(reply,true));
+                Check(stray.Item==null && !stray.AllowAuto && stray.Decision==SpokenDecision.ConfirmationWord,"scoped affirmative only "+reply);
+            }
             Check(!Listening.MayAuto(c.Exact("down"),"down",true),"ambient single word asks");
             Check(Listening.MayAuto(c.Exact("scroll down"),"scroll down",true),"ambient exact command");
             var silent=new SoundGate();
@@ -719,7 +730,47 @@ class Verify {
         Console.WriteLine("Passed {0} synthetic app voice cases ({1} voices).",cases,voices);
         return 0;
     }
+    static Transcript ConfirmSample(SpeechSynthesizer synth,string phrase,double gain) {
+        byte[] pcm;
+        using(var m=new MemoryStream()){
+            synth.SetOutputToAudioStream(m,Speech.Pcm); if(phrase!="silence" && phrase!="noise")synth.Speak(phrase); pcm=m.ToArray();
+        }
+        var gate=new SoundGate{AwaitingReply=true};var hum=new RoomTone();
+        var random=new Random(13); LiveSpeech live=null;
+        try {
+            for(int f=-10;f*640<pcm.Length+48000;f++){
+                var b=new byte[640];
+                for(int j=0;j<640;j+=2) {
+                    int off=f*640+j;int signal=off>=0 && off+1<pcm.Length ? BitConverter.ToInt16(pcm,off):0;
+                    int noise=phrase=="silence" ? 0 : phrase=="noise" ? random.Next(-900,901) : random.Next(-65,66);
+                    short v=(short)Math.Max(-32768,Math.Min(32767,signal*gain+noise));
+                    b[j]=(byte)v;b[j+1]=(byte)(v>>8);
+                }
+                hum.Filter(b);gate.Feed(b,()=>live=new LiveSpeech(Voice.ApprovalWords,CancellationToken.None),live);
+                if(gate.Finished || gate.NoiseOnly || gate.TooLong)break;
+            }
+            return live!=null && gate.Finished ? live.Finish().Result : null;
+        } finally { if(live!=null) {live.Abort();live.Completed.Wait();} Array.Clear(pcm,0,pcm.Length); }
+    }
+    static void ApprovalSpeech(){
+        using(var synth=new SpeechSynthesizer())foreach(var v in synth.GetInstalledVoices().Where(v=>v.Enabled && v.VoiceInfo.Culture.TwoLetterISOLanguageName=="en")){
+            synth.SelectVoice(v.VoiceInfo.Name);
+            foreach(double gain in new[]{1.0,.17}){
+                var yes=ConfirmSample(synth,"yes",gain);
+                Check(yes!=null && yes.Clear && yes.Text=="yes","clear synthetic yes "+v.VoiceInfo.Name+" "+gain);
+                foreach(string other in new[]{"no","guess","yesterday","I guess","yes no","do not confirm","Jess","silence","noise"}){
+                    var t=ConfirmSample(synth,other,gain);
+                    Check(t==null || !t.Clear || !Speech.Affirms(Catalog.Clean(t.Text)),"no false confirmation "+other);
+                }
+            }
+        }
+        Console.WriteLine("Passed "+total+" local confirmation checks");
+    }
     [STAThread] static int Main(string[] args) {
+        if(args.SequenceEqual(new[]{"confirmation-speech"})){
+            try{ApprovalSpeech();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+        }
+
         if(args.SequenceEqual(new[]{"app-speech"}))return AppSpeech();
         if(args.SequenceEqual(new[]{"vad"}))return ReplayNoise();
         if(args.SequenceEqual(new[]{"samples"})) {

@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>BATTO isolated navigation: native tab fixture</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<h1>BATTO isolated navigation</h1><div role="tablist"><button role="tab" aria-selected="true" id="fake">Project tab</button></div>
+<button id="close">Close</button><button id="edit">Make fixture edit</button><div role="status" id="status">proof-clean</div>
+<script>
+let dirty=false;
+document.getElementById('edit').addEventListener('click',()=>{dirty=true;document.getElementById('status').textContent='proof-dirty-'+navigator.userActivation.hasBeenActive;});
+for(const id of ['fake','close'])document.getElementById(id).onclick=()=>{document.getElementById('status').textContent='proof-wrong-control';};
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+</script></html>

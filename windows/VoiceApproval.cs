@@ -19,7 +19,7 @@ namespace Batto {
         int approvalKey=FirstApprovalKey-1;
         Approval pending;
         bool approvalCapture, checkingApproval;
-        static readonly string[] ApprovalWords = { "yes", "confirm", "no", "cancel", "stop" };
+        internal static readonly string[] ApprovalWords = { "yes", "yes please", "confirm", "go ahead", "no", "no thanks", "cancel", "stop" };
 
         bool CurrentApproval(Approval expected) {
             return expected!=null && pending==expected && turn==expected.Target &&
@@ -28,7 +28,7 @@ namespace Batto {
 
         void ClearApproval() {
             var expired=pending;
-            pending=null; approvalCapture=checkingApproval=false;
+            pending=null; approvalCapture=checkingApproval=false; gate.AwaitingReply=false;
             hud.Approve=null;
             if(expired!=null && expired.Registered) app.Unregister(expired.Hotkey);
         }
@@ -47,15 +47,16 @@ namespace Batto {
             if(item.Guide==null && !item.Launchable && !item.MovesWindow && item.Kind!=Kind.CloseTab && !current.HasPage) { End("No matching controls in this window."); return; }
             approvalKey = approvalKey==LastApprovalKey ? FirstApprovalKey : approvalKey+1;
             var offered=new Approval(current,item,approvalKey,app.Register(approvalKey,0x4001,'Y'));
-            pending=offered;
+            pending=offered; gate.AwaitingReply=true;
             hud.Approve=()=>AcceptApproval(offered);
             Phase(ApprovalMs);
             ShowApproval(offered);
         }
 
-        void ShowApproval(Approval offered) {
+        void ShowApproval(Approval offered, bool repeat=false) {
             var item=offered.Item;
             string answer=(handsFree ? "Mic on · Say yes or no" : "Hold " + app.Prefs.Keys[2] + " · Say yes or no");
+            if(repeat) answer="Try saying confirm or cancel. "+answer;
             if (!item.Launchable) answer=offered.Target.BrowserName+" · "+answer;
             if (item.Browser!=null) answer=Catalog.BrowserLabel(item.Browser)+" · "+answer;
             if (offered.Registered) answer+=" · Alt + Y";
@@ -111,7 +112,8 @@ namespace Batto {
             checkingApproval=false;
             string words=result==null ? "" : Catalog.Clean(result.Text);
             if(words=="stop") { Stop("Listening stopped."); return; }
-            if(result!=null && result.Clear && (words=="yes" || words=="confirm")) { AcceptApproval(offered); return; }
+            if(result!=null && result.Clear && Speech.Affirms(words)) { AcceptApproval(offered); return; }
+            if(words=="no" || words=="no thanks" || words=="cancel") { End("Canceled."); return; }
             const string reddit="https://www.reddit.com/r/";
             if(offered.Item.Kind==Kind.Address && offered.Item.Path.StartsWith(reddit,StringComparison.Ordinal) &&
                 System.Text.RegularExpressions.Regex.IsMatch(words,@"^(no|actually)[, ]+[a-z0-9_ ]{2,24}[.!]?$")) {
@@ -121,8 +123,9 @@ namespace Batto {
                     OfferApproval(offered.Target,corrected);return;
                 }
             }
-            // A short “no” can yield an empty transcript. Any non-affirmative reply retires the prompt.
-            End("Canceled.");
+            // Noise or unrelated words cannot approve or silently dismiss the action.
+            // The original deadline and target never change.
+            ShowApproval(offered,true);
         }
     }
 }

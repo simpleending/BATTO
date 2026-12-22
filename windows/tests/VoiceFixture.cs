@@ -190,6 +190,9 @@ sealed partial class Private : IVoiceHost {
                 if(!Active)throw new Exception("Declining close moved the browser");
                 await Say("close this tab");
                 await Until(()=>Label()=="Close this tab?","retry close");
+                await Say("yesterday");
+                await Until(()=>Label()=="Close this tab?","unclear reply preserves proposal");
+                if(!Active)throw new Exception("Unclear reply acted");
                 await Say("yes");
                 await Task.Delay(600);
                 verifiedNewTab=false;

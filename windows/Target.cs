@@ -17,8 +17,8 @@ namespace Batto {
         int used;
         volatile bool focusing;
         Page page;
-        IUIAutomationElement blankTab;
-        IUIAutomationElement SelectedTab {get{return page==null ? blankTab : page.SelectedTab;}}
+        IUIAutomationElement chromeTab;
+        IUIAutomationElement SelectedTab {get{return page==null ? chromeTab : page.SelectedTab;}}
         internal bool HasTab {get{return IsBrowser && SelectedTab!=null;}}
         internal CancellationToken Cancellation { get { return stop.Token; } }
         internal bool Valid { get { return !stop.IsCancellationRequested && age.ElapsedMilliseconds < 35000 && owner.Active && !TakenOver; } }
@@ -93,33 +93,40 @@ namespace Batto {
             if (direct != null) return direct.Pin(() => Valid) && Valid;
             page = Page.Read(owner);
             if(page!=null)return Valid;
-            // Chromium's New Tab sometimes exposes no single accessible document.
-            // Keep this identity out of all page, focus and text operations.
+            // A page can contain its own selected ARIA tab, multiple documents, or no
+            // document at all. Bind only browser chrome in that case; never grant page access.
             try {
-                blankTab=ReadBlankTab();
-                return blankTab!=null && TabContainer()!=null && Valid;
+                chromeTab=ReadChromeTab();
+                return chromeTab!=null && Valid;
             } catch(Exception){return false;}
         }
 
-        IUIAutomationElement ReadBlankTab() {
+        IUIAutomationElement ReadChromeTab() {
+            if(!Valid || !owner.Browser)return null;
             var u=Page.Client;
             var tabs=u.ElementFromHandle(owner.Hwnd).FindAll(TreeScope.TreeScope_Descendants,
                 u.CreateAndCondition(u.CreatePropertyCondition(30003,50019),u.CreatePropertyCondition(30079,true)));
-            if(tabs.Length!=1)return null;
-            var tab=tabs.GetElement(0);
-            // Chrome appends live memory usage to the accessible label.
-            return tab.CurrentIsOffscreen==0 && System.Text.RegularExpressions.Regex.IsMatch(tab.CurrentName??"",
-                @"(?i)\ANew tab(?: - Memory usage - [\d.,]+ [KMG]B)?\z") ? tab : null;
+            IUIAutomationElement selected=null;
+            if(tabs.Length>64)return null;
+            for(int i=0;i<tabs.Length;i++) {
+                var tab=tabs.GetElement(i);
+                if(owner.App!="chrome" && (tabs.Length!=1 || !System.Text.RegularExpressions.Regex.IsMatch(tab.CurrentName??"",
+                    @"(?i)\ANew tab(?: - Memory usage - [\d.,]+ [KMG]B)?\z")))continue;
+                if(tab.CurrentProcessId!=owner.Pid || tab.CurrentIsOffscreen!=0 || TabContainer(tab)==null)continue;
+                if(selected!=null)return null;
+                selected=tab;
+            }
+            return selected;
         }
 
         internal bool Recheck() {
             if (!Valid) return false;
             if (!owner.Browser) return page==null || (page.Same(Page.Read(owner)) && Valid);
             if (direct != null) return direct.Run("check", () => Valid) && Valid;
-            if(blankTab!=null) {
+            if(chromeTab!=null) {
                 try {
-                    var now=ReadBlankTab();
-                    return now!=null && Page.Client.CompareElements(now,blankTab)!=0 && Valid;
+                    var now=ReadChromeTab();
+                    return now!=null && Page.Client.CompareElements(now,chromeTab)!=0 && Valid;
                 } catch(Exception){return false;}
             }
             return page != null && page.Same(Page.Read(owner)) && Valid;
@@ -132,9 +139,12 @@ namespace Batto {
         // A web page can expose tab roles and "Close" buttons too. Only use the native
         // tab strip that owns the selected tab pinned at the beginning of this utterance.
         IUIAutomationElement TabContainer() {
-            if(!HasTab || !Valid)return null;
+            return HasTab ? TabContainer(SelectedTab) : null;
+        }
+
+        IUIAutomationElement TabContainer(IUIAutomationElement node) {
+            if(node==null || !Valid || !owner.Browser)return null;
             var u=Page.Client;
-            var node=SelectedTab;
             if(((IUIAutomationSelectionItemPattern)node.GetCurrentPattern(10010)).CurrentIsSelected==0)return null;
             if(owner.App=="firefox") {
                 if(node.CurrentClassName!="tabbrowser-tab" || node.CurrentProcessId!=owner.Pid)return null;
@@ -157,6 +167,15 @@ namespace Batto {
                 } else if(node.CurrentClassName!=cls)return null;
                 if(node.CurrentControlType==50018 && container==null)container=node;
                 node=u.RawViewWalker.GetParentElement(node);
+            }
+            if(owner.App=="chrome") {
+                // Web content can look like a tab strip. Require the native frame chain
+                // to end at the exact HWND captured for this turn, not merely its process.
+                foreach(string cls in new[]{"BrowserFrameViewWin","NonClientView","BrowserRootView"}) {
+                    if(node==null || node.CurrentClassName!=cls || node.CurrentProcessId!=owner.Pid)return null;
+                    node=u.RawViewWalker.GetParentElement(node);
+                }
+                if(node==null || u.CompareElements(node,u.ElementFromHandle(owner.Hwnd))==0)return null;
             }
             return container;
         }

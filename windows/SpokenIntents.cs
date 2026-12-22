@@ -30,9 +30,9 @@ namespace Batto {
                 return new SpokenIntent(SpokenDecision.NoSpeech);
             if (transcript.Text.Length > 160) return new SpokenIntent(SpokenDecision.NoMatch);
             string phrase = Catalog.Clean(transcript.Text);
-            if (phrase == "no" || phrase == "cancel" || phrase == "stop")
+            if (phrase == "no" || phrase=="no thanks" || phrase == "cancel" || phrase == "stop")
                 return new SpokenIntent(SpokenDecision.Cancelled);
-            if (phrase == "yes" || phrase == "confirm")
+            if (Speech.Affirms(phrase))
                 return new SpokenIntent(transcript.Clear ? SpokenDecision.ConfirmationWord : SpokenDecision.NoMatch);
             if (Refusal.IsMatch(phrase)) return new SpokenIntent(SpokenDecision.NoMatch);
             var parts = Correction.Split(phrase);
@@ -48,7 +48,7 @@ namespace Batto {
             }
             var item = catalog.Exact(phrase);
             if (item != null) {
-                bool lowRisk = item.Launchable || item.MovesWindow || item.Kind == Kind.Scroll || item.Kind == Kind.Focus || item.Kind == Kind.SearchField;
+                bool lowRisk = (item.Launchable && item.Kind!=Kind.Address) || item.MovesWindow || item.Kind == Kind.Scroll || item.Kind == Kind.Focus || item.Kind == Kind.SearchField;
                 return new SpokenIntent(SpokenDecision.Candidate,item,allowAuto:transcript.Clear && lowRisk);
             }
             return catalog.CanShow(phrase) && catalog.Search(phrase).Count != 0 ?

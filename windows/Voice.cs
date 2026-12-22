@@ -32,7 +32,7 @@ namespace Batto {
             if (launcher!=null) launcherSize=new WindowScale(launcher,false);
             app = parent;
             RefreshTheme();
-            hud.Cancel = () => Stop();
+            hud.Cancel = () => { if(pending!=null) End("Canceled."); else Stop(); };
             tick.Tick += (s, e) => Tick();
         }
 
@@ -122,11 +122,12 @@ namespace Batto {
             bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null ||
                 (action!=null && (action.Kind==Kind.NewTab || action.Kind==Kind.CloseTab)));
             if (keepListening && Busy) return;
-            if (handsFree && !keepListening) Stop("",true);
             if (pending!=null) {
-                if (!draft && keyboardAction==null) HoldApproval(heldKey);
+                // A second activation never retires the proposal or the ambient capture.
+                if (!handsFree && !draft && keyboardAction==null) HoldApproval(heldKey);
                 return;
             }
+            if (handsFree && !keepListening) Stop("",true);
             if (Active && !keepListening) return;
             bool keyboardOnly = keyboardAction != null;
             if(!keepListening)Stop("", true);
@@ -199,6 +200,10 @@ namespace Batto {
                 return;
             }
             if (!current.Valid) { End("The target changed. Try again."); return; }
+            if(!dictation && result!=null) {
+                var isolated=Catalog.Clean(result.Text);
+                if(Speech.Affirms(isolated) || isolated=="no thanks") {End("Nothing is waiting for confirmation.");return;}
+            }
             if(!await capturedTurn.Binding) { End("Couldn't verify this window. Try BATTO's launcher."); return; }
             if(handsFree && endpoint>0 && endpoint<SoundGate.FullSilenceMs && result!=null) {
                 string fast=Listening.Match(result,afterWake ? "" : Wake);
@@ -208,6 +213,13 @@ namespace Batto {
             if(current.IsLauncher && editor!=null && editor.Reviewing && !dictation) {
                 End("");
                 if(result!=null)editor.ReviewCommand(result.Text);
+                return;
+            }
+            if(result!=null && result.ReviewTab) {
+                var tab=app.Prefs.Catalog.Exact(result.Text);
+                if(!dictation && (!handsFree || afterWake || Wake=="") && current.IsBrowser &&
+                    tab!=null && (tab.Kind==Kind.CloseTab || tab.Kind==Kind.NewTab))OfferApproval(current,tab);
+                else End("Choose the browser tab and repeat the command.");
                 return;
             }
             if(result!=null && result.ReviewApp) {
@@ -328,7 +340,7 @@ namespace Batto {
                     End("Which way? Say “up” or “down”."); return;
                 }
             }
-            if (app.Prefs.Auto && clear && item.Kind!=Kind.CloseTab) { Execute(current,item,true); return; }
+            if (app.Prefs.Auto && clear && item.Kind!=Kind.CloseTab && item.Kind!=Kind.Address && item.Kind!=Kind.ReviewClose) { Execute(current,item,true); return; }
             current.ReleaseGuard();
             OfferApproval(current,item);
         }

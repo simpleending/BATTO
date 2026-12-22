@@ -1,5 +1,5 @@
 param([switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [switch]$PrivateGuide,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
+    [switch]$PrivateGuide,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
 $fx=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -61,7 +61,7 @@ if ($Flow) {
     if ($LASTEXITCODE) { throw "Flow test returned $LASTEXITCODE" }
     return
 }
-if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGuide) {
+if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGuide -or $PrivateTabChrome -or $PrivateDirtyTab) {
     if ($Browser) {throw 'Choose one browser test mode.'}
     $resources+="/define:FIELD_FIXTURE"
     $testExe=Join-Path $out 'Batto.Private.exe'
@@ -79,6 +79,10 @@ if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGui
     if ($LASTEXITCODE) { throw "Private build returned $LASTEXITCODE" }
     $mode=if ($PrivateKeys) {'keys'} elseif ($PrivateVoice) {'voice'} elseif ($PrivateTabs) {'tabs'} else {'speed'}
     if($PrivateGuide){$mode='guide'}
+    if($PrivateTabChrome -or $PrivateDirtyTab){
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tabchrome.html') -Destination (Join-Path $out 'tabchrome.html')
+        $mode=if($PrivateDirtyTab){'dirtytab'}else{'tabchrome'}
+    }
     & $testExe $PrivateBrowser $mode
     if ($LASTEXITCODE) { throw "Private test returned $LASTEXITCODE" }
     return
@@ -95,7 +99,7 @@ if ($Speed -or $BuildSpeed) {
 }
 & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Verify "/out:$exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs"
 if ($LASTEXITCODE) { throw "Build returned $LASTEXITCODE" }
-if ($Samples) { & $exe samples } elseif ($Vad) { & $exe vad } elseif ($AppSpeech) { & $exe app-speech } elseif ($Speech) { & $exe speech } else { & $exe }
+if ($Samples) { & $exe samples } elseif ($Vad) { & $exe vad } elseif ($ApprovalSpeech) { & $exe confirmation-speech } elseif ($AppSpeech) { & $exe app-speech } elseif ($Speech) { & $exe speech } else { & $exe }
 if ($LASTEXITCODE) { throw "Tests returned $LASTEXITCODE" }
 if ($Browser) {
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Fixture "/out:$out\Batto.Fixture.exe" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\Fixture.cs"

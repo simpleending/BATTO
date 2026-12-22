@@ -119,7 +119,13 @@ namespace Batto {
             if (!turn.Valid || elapsed.ElapsedMilliseconds > limit) { End(""); return; }
             if (speech == null) return;
             if (speech.Binding.IsCompleted && !speech.Binding.Result) { End("Can’t verify this window. Try another."); return; }
-            if (gate.NoiseOnly || gate.TooLong) { End(""); return; }
+            if (gate.NoiseOnly || gate.TooLong) {
+                if(approvalCapture && pending!=null && CurrentApproval(pending)) {
+                    speech.Audio.Abort(); speech=null; approvalCapture=false;
+                    gate.Clear(gate.TooLong); ShowApproval(pending,true);
+                } else End("");
+                return;
+            }
             if (speech.Audio.Failed) { Stop("Speech unavailable. Try again."); return; }
             if (gate.Finished) FinishSegment();
         }
