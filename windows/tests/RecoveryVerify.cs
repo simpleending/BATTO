@@ -131,6 +131,20 @@ class RecoveryVerify {
   }
   Check(!Voice.AutoCanRun((Kind)999,true),"future action class defaults to review");
   Check(Voice.SafeZoom("zoom in") && Voice.SafeZoom("zoom out") && Voice.SafeZoom("reset zoom") && !Voice.SafeZoom("go back") && !Voice.SafeZoom("go forward"),"exact document zoom only; history navigation remains guarded");
+  var custom=new BindingKey(119); // F8
+  foreach(var mode in new[]{0,1,2})foreach(var auto in new[]{false,true})foreach(var retry in new[]{false,true}) {
+   foreach(var kind in new[]{Kind.CloseTab,Kind.Address,Kind.ReviewClose,Kind.NewTab,Kind.App}) {
+    var item=new Item(kind,kind==Kind.App?"Notepad":"test","","");
+    var cue=Voice.ApprovalCue(item,true,mode==2,mode==1,custom,true,auto,retry);
+    string phrase=kind==Kind.App?"confirm launch":kind==Kind.NewTab?"yes, open a new tab":Voice.ConfirmPhrase(kind);
+    Check(cue.Contains(phrase) && cue.Contains("cancel"),"presentation keeps this exact action's answer: "+kind);
+    Check(mode==0?cue.StartsWith("Hold F8")&&!cue.Contains("Mic on"):mode==1?cue.Contains("Mic on")&&cue.Contains("release"):cue.StartsWith("Mic on")&&!cue.Contains("release"),"shown state matches capture mode "+mode);
+   }
+  }
+  var plain=new Item(Kind.Scroll,"scroll","","");
+  Check(Voice.ApprovalCue(plain,true,false,false,custom,false,false,false).Contains("yes or no"),"usual manual voice reply kept");
+  Check(Voice.ApprovalCue(plain,true,false,false,custom,false,true,false).Contains("confirm or cancel"),"usual automatic review reply kept");
+  Check(Voice.ApprovalCue(plain,false,false,false,custom,true,true,false).StartsWith("Mic off")&&!Voice.ApprovalCue(plain,false,false,false,custom,true,true,false).Contains("Say"),"keyboard-only user not told to speak into a disabled microphone");
   var pill=new Overlay(false);pill.Theme(1);
   Func<string,System.Windows.UIElement> part=name=>(System.Windows.UIElement)pill.View.FindName(name);
   pill.Show("Listening","On-device",resting:true);

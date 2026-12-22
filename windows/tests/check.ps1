@@ -1,4 +1,4 @@
-param([switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
+param([switch]$ApprovalHud,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$PrivateGuide,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
@@ -61,11 +61,11 @@ if ($IntentRunner -and ($Flow -or $Private)) {
     [IO.File]::WriteAllText("$out\intent.txt",$pin)
     $resources+="/resource:$out\intent.txt,IntentPin"
 }
-if ($Flow) {
+if ($Flow -or $ApprovalHud) {
     $check=Join-Path $out 'Batto.DesktopFlow.exe'
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:DesktopFlowVerify /r:System.Management.dll "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\Verify.cs" "$PSScriptRoot\DesktopFlowVerify.cs" "$PSScriptRoot\Private.cs" "$PSScriptRoot\Speed.cs" "$PSScriptRoot\VoiceFixture.cs" "$PSScriptRoot\KeyFixture.cs"
     if ($LASTEXITCODE) { throw "Flow build returned $LASTEXITCODE" }
-    & $check
+    if($ApprovalHud){ & $check --approval-hints }else{ & $check }
     if ($LASTEXITCODE) { throw "Flow test returned $LASTEXITCODE" }
     return
 }

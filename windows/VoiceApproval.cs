@@ -91,18 +91,25 @@ namespace Batto {
         static string voiceEcho(RecoveryScope s) {
             return (s==RecoveryScope.ReplyChrome || s==RecoveryScope.ReplyNotepad)?"confirm launch":s==RecoveryScope.ReplyNewTab?"yes, open a new tab":"";
         }
+        // Rendering only: the pending action and its permitted answers still come from
+        // the normal target/grammar checks. A more specific answer cannot erase mic state.
+        internal static string ApprovalCue(Item item, bool voiceEnabled, bool handsFree, bool holding,
+                                          BindingKey talkKey, bool offline, bool auto, bool repeat) {
+            if(!voiceEnabled)return "Mic off · Use Confirm or cancel.";
+            string mic=handsFree ? "Mic on" : holding ? "Mic on, then release" : "Hold "+talkKey;
+            var needed=ConfirmPhrase(item.Kind);
+            var echo=offline ? voiceEcho(OfflineGrammar.ForProposal(item)) : "";
+            string answer=needed!="" ? "Say “"+needed+"” or cancel."
+                : echo!="" ? "Say “"+echo+"” or cancel."
+                : auto || repeat ? "Say confirm or cancel." : "Say yes or no.";
+            return mic+" · "+answer;
+        }
         void ShowApproval(Approval offered, bool repeat=false) {
             var item=offered.Item;
-            string answer=(handsFree ? "Mic on · Say yes or no" : "Hold " + app.Prefs.Keys[2] + " · Say yes or no");
-            if(app.Prefs.Auto) {
-                var scope=OfflineGrammar.ForProposal(item);
-                var echo=voiceEcho(scope);
-                answer=Offline.Enabled && echo!="" ? "Say "+echo+" or cancel." : "Say confirm or cancel.";
-            } else if(repeat) answer="Try saying confirm or cancel. "+answer;
-            var needed=ConfirmPhrase(item.Kind);
-            if(needed!="")answer="Say “"+needed+"” or cancel.";
-            if (!item.Launchable) answer=offered.Target.BrowserName+" · "+answer;
-            if (item.Browser!=null) answer=Catalog.BrowserLabel(item.Browser)+" · "+answer;
+            string answer=ApprovalCue(item,app.Prefs.Voice,handsFree,approvalCapture && mic!=null,
+                app.Prefs.Keys[2],Offline.Enabled,app.Prefs.Auto,repeat);
+            if (!item.Launchable) answer+=" · "+offered.Target.BrowserName;
+            if (item.Browser!=null) answer+=" · "+Catalog.BrowserLabel(item.Browser);
             if (offered.Registered) answer+=" · Alt + Y";
             hud.Show(item.Kind==Kind.Address ? (item.Name.Contains("/") ? item.Name : item.Name+"?") : item.Launchable ? "Open " + item.Name + "?" :
                 item.Kind==Kind.ReviewClose ? "Focus the Close pull request button?" :

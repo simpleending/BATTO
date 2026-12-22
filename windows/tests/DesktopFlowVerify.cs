@@ -336,6 +336,49 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
         Check(launches.Count==count+1 && launches.Last()=="Calculator" && recording.Live,
               "Auto accepted synthetic command once while "+state);
     }
+    // Exercise the real keyboard -> pending approval -> held/released HUD route. Only
+    // the isolated test desktop, mock key state, mock app sink and synthetic PCM are used.
+    async Task ConfirmationHints() {
+        if (Win.GetForegroundWindow()!=IntPtr.Zero) throw new Exception("Private desktop required");
+        Prefs=new Preferences("unused-hud-fixture"){Voice=true, Auto=true};
+        Active=true; string error;
+        Check(Prefs.Keys.Set(2,new BindingKey(119),out error),"custom F8 hold shortcut accepted");
+        voice=new Voice(this);
+        var detail=(TextBlock)voice.hud.View.FindName("Detail");
+        const string url="https://www.example.org/Draft/LongArticle?scope=review#fixture";
+        try {
+            foreach(bool auto in new[]{true,false}) {
+                Prefs.Auto=auto;
+                voice.Start(0,false,url);
+                await Until(()=>Label().Contains("LongArticle"),"real pending link approval");
+                Check(recording==null || !recording.Live,"pending push-to-talk keeps microphone off");
+                Check(detail.Text.Contains("Hold F8") && detail.Text.Contains("confirm open link"),"real link prompt names remapped hold key and exact action: "+detail.Text);
+                Check(detail.Text.Contains("Alt + Y"),"registered manual confirmation remains visible");
+                voice.hud.View.UpdateLayout();
+                var text=new TextBlock {Text=detail.Text,FontFamily=detail.FontFamily,FontSize=detail.FontSize,TextWrapping=TextWrapping.Wrap};
+                text.Measure(new Size(detail.ActualWidth,Double.PositiveInfinity));
+                Check(detail.TextTrimming==TextTrimming.None && detail.ActualHeight+1>=text.DesiredSize.Height,"full approved link hint fits the real HUD, without ellipsis");
+                held=true;
+                voice.Start(119,false);
+                await Until(()=>recording!=null && recording.Live,"synthetic reply capture");
+                Check(detail.Text.Contains("Mic on") && detail.Text.Contains("release") && detail.Text.Contains("confirm open link"),"held confirmation shows mic, release and exact phrase: "+detail.Text);
+                Check(!detail.Text.Contains("Hold F8"),"live mic is not described as closed");
+                held=false;
+                await Until(()=>!recording.Live,"release closes synthetic confirmation microphone");
+                await Until(()=>Label().Contains("LongArticle") || !voice.Active,"retry after silent synthetic input");
+                if(voice.Active)Check(detail.Text.Contains("Hold F8") && detail.Text.Contains("confirm open link"),"retry restores hold cue on original approval");
+                voice.Stop();
+            }
+            Prefs.Mode=ListenMode.Always;voice.Listen();
+            await Until(()=>voice.ListeningNow && recording!=null && recording.Live,"synthetic hands-free starts");
+            voice.Start(0,false,url);
+            await Until(()=>Label().Contains("LongArticle"),"hands-free link prompt");
+            Check(detail.Text.Contains("Mic on") && detail.Text.Contains("confirm open link") && !detail.Text.Contains("Hold F8") && !detail.Text.Contains("release"),"continuous mic uses no push-to-talk instruction: "+detail.Text);
+            Check(launches.Count==0,"nothing was authorized, navigated or launched");
+        } finally {held=false;voice.Stop();voice.hud.View.Close();}
+        Console.WriteLine(checks+" actual WPF confirmation HUD checks passed");
+    }
+
     async Task Run() {
         Check(Motion.FrameStep(6,6)==6 && Motion.FrameStep(48,6)<=1000.0/60 &&
               Motion.FrameStep(33,33)==33 && Motion.FrameStep(6,48)==6 &&
@@ -628,8 +671,8 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
 
     [STAThread] static int Main(string[] args) {
         var root=AppDomain.CurrentDomain.BaseDirectory;
-        if(args.Length==0) {
-            var name="BATTO-Flow-"+Guid.NewGuid().ToString("N");
+        if(args.Length==0 || (args.Length==1 && args[0]=="--approval-hints")) {
+            var name=(args.Length==0?"BATTO-Flow-":"BATTO-Hints-")+Guid.NewGuid().ToString("N");
             var desk=CreateDesktop(name,IntPtr.Zero,IntPtr.Zero,0,0xc7,IntPtr.Zero);
             if(desk==IntPtr.Zero) throw new Win32Exception();
             try {
@@ -644,13 +687,13 @@ sealed class DesktopFlowVerify : IVoiceHost, IWindowScope {
                 }
             } finally { CloseDesktop(desk); }
         }
-        if(args.Length!=1 || !Regex.IsMatch(args[0],@"\ABATTO-Flow-[a-f0-9]{32}\z") ||
+        if(args.Length!=1 || !Regex.IsMatch(args[0],@"\ABATTO-(?:Flow|Hints)-[a-f0-9]{32}\z") ||
            args[0]!=Private.Desk(GetCurrentThreadId())) return 2;
         using(var log=new StreamWriter(Path.Combine(root,args[0]+".log")){AutoFlush=true}) {
             Console.SetOut(log); Console.SetError(log);
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             app.Dispatcher.BeginInvoke(new Action(async () => {
-                try { await new DesktopFlowVerify().Run(); app.Shutdown(0); }
+                try { var suite=new DesktopFlowVerify(); if(args[0].StartsWith("BATTO-Hints-",StringComparison.Ordinal)) await suite.ConfirmationHints(); else {await suite.ConfirmationHints();await new DesktopFlowVerify().Run();} app.Shutdown(0); }
                 catch(Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(1); }
             }));
             int result=app.Run();

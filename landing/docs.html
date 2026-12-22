@@ -56,12 +56,14 @@
       <div class="chapters">
         <section id="start">
           <h2>Your first command</h2>
-          <p>You’ll need Windows x64. For voice, install the US English desktop speech recognizer and allow desktop apps to use the microphone in Windows settings.</p>
+          <p>You'll need Windows x64. Keyboard control needs no microphone. For voice, allow desktop apps to use the microphone in Windows settings, then enable voice in BATTO. Windows Speech provides the broadest command support and dictation.</p>
           <ol>
           <li><strong>Open BATTO.</strong> <a href="https://github.com/simpleending/batto/releases/download/v0.3.8/BATTO-Windows-x64.zip">Download the ZIP</a> and compare its SHA-256 with the <a href="https://github.com/simpleending/batto/releases/download/v0.3.8/BATTO-Windows-x64.zip.sha256">release checksum</a>. Extract the whole folder and run <code>Batto.Windows.exe</code>. Potion comes with the app and checks itself in the background. You can start typing immediately.</li>
           <li><strong>Set up voice.</strong> In <strong>Settings → Voice</strong>, select <strong>Test microphone</strong> and speak for three seconds. Turn on <strong>Enable voice</strong>, choose <strong>Push to talk</strong> and select <strong>Save settings</strong>.</li>
           <li><strong>Try it.</strong> Hide the empty panel with <kbd>Esc</kbd>. Hold <kbd>Alt</kbd> + <kbd>B</kbd>, say <q>open launcher</q> and release. The panel appears over your window.</li>
           </ol>
+          <p>Check the ZIP you downloaded. If it contains <code>Speech/ggml-base.en.bin</code>, it includes Whisper base.en, an English fallback that runs on your CPU without a download or API key. Without Windows Speech, try <q>open Notepad</q> if installed. Read the proposed action; for an app launch, say <q>confirm launch</q> only if that is the prompt. The fallback cannot dictate free-form text or control arbitrary apps. For a ZIP without the Speech folder, install the US English desktop speech recognizer to use voice.</p>
+          <p>Turn off <strong>Use the included offline English speech model</strong> in Voice settings and save to disable the fallback. On older CPUs without AVX2 the fallback can be slower than the ten-second confirmation window. Use the confirm button or the displayed keyboard shortcut instead.</p>
           <p>Nothing happened? <a href="#help">Check your mic and shortcut</a>. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open the launcher with the keyboard at any time.</p>
           <p>To skip the shortcut, <a href="#hands-free">set up Always listening and Auto</a>.</p>
           <p>Under <strong>Settings → Voice → Models</strong>, choose Potion for matching controls and apps or Needle for browser navigation. Both come enabled. <strong>Test models</strong> uses fixed examples with the microphone off.</p>
@@ -109,8 +111,8 @@
         <section id="approval">
           <h2>Auto and approval</h2>
           <p>Auto also handles clear scroll and focus requests without a prompt. New web addresses still need your approval. Read the full destination before answering.</p>
-          <p>Say <q>yes</q> or use thumbs up to proceed. Say <q>no</q> to dismiss and stay in hands-free mode. In push to talk, hold the shortcut again to answer. Prompts expire after ten seconds. Changing tabs cancels a pending request.</p>
-          <p>The thumbs appear only when BATTO asks for approval. Thumbs down declines and stops listening. At other times, use the stop square on the bar, <kbd>Esc</kbd> or <strong>Stop</strong> in the tray.</p>
+          <p>Read the action and the phrase shown on the bar. In push to talk, hold the displayed shortcut while you speak and release it to finish. In hands-free mode, speak while the microphone is on. Closing a tab, opening a link or focusing the close button needs its own spoken phrase, not a bare <q>yes</q>. To approve without speaking, choose Confirm or use <kbd>Alt</kbd> + <kbd>Y</kbd> if shown. Say <q>cancel</q> to decline. Prompts expire after ten seconds; changing tabs cancels the pending request.</p>
+          <p>Manual review shows thumbs; Auto review shows a Confirm button. The decline control dismisses the action and stops listening. At other times, use the stop square on the bar, <kbd>Esc</kbd> or <strong>Stop</strong> in the tray.</p>
         </section>
         <section id="keyboard">
           <h2>Keyboard and dictation</h2>

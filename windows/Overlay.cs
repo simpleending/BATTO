@@ -52,8 +52,10 @@ namespace Batto {
             }
         }
         readonly bool displayWindow;
+        readonly double naturalWidth,baseHeight;
         internal Overlay(bool displayWindow=true) {
             this.displayWindow=displayWindow;
+            naturalWidth=View.Width;baseHeight=View.Height;
             state = (TextBlock)View.FindName("State");
             destination=(ScrollViewer)View.FindName("Destination");
             SizeControl=new WindowScale(View,true);
@@ -186,6 +188,8 @@ namespace Batto {
             ((UIElement)View.FindName("LiveDot")).Visibility=idle ? Visibility.Collapsed : Visibility.Visible;
             state.Text = headline;
             detail.Text = hint;
+            detail.TextWrapping=prompt ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            detail.TextTrimming=prompt ? TextTrimming.None : TextTrimming.CharacterEllipsis;
             pinnedOpen=prompt || receipt || address || notice;
             if(pinnedOpen)FinishResize();
             LayoutPill();
@@ -196,13 +200,7 @@ namespace Batto {
                 state.TextTrimming=address ? TextTrimming.None : TextTrimming.CharacterEllipsis;
                 destination.VerticalScrollBarVisibility=address ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
                 destination.MaxHeight=address ? Math.Max(48,Math.Min(260,SystemParameters.WorkArea.Height/2-90)) : Double.PositiveInfinity;
-                double extra=0;
-                if(address) {
-                    state.Measure(new Size(252,Double.PositiveInfinity));
-                    extra=Math.Max(0,Math.Min(destination.MaxHeight,Math.Ceiling(state.DesiredSize.Height))-20);
-                    destination.ScrollToTop();
-                }
-                SizeControl.Expand(extra);
+                if(address)destination.ScrollToTop();
             }
             string label = receipt || idle ? "Dismiss" : prompt ? "Decline and stop" : "Stop listening";
             stop.ToolTip = label + (idle ? "" : " (Esc)");
@@ -218,6 +216,13 @@ namespace Batto {
             var reject=(UIElement)View.FindName("Reject");
             if(focused || (wasAutoReview && !prompt))HideApprovalPart(reject);else Fade(reject,prompt);
             wasAutoReview=focused;
+            // Measure the actual heading, buttons, destination and localized shortcut
+            // together. A fixed single line cuts off long spoken phrases at normal size.
+            if(prompt || address) {
+                var bar=(FrameworkElement)View.FindName("Bar");
+                bar.Measure(new Size(naturalWidth,Double.PositiveInfinity));
+                SizeControl.Expand(Math.Max(0,Math.Ceiling(bar.DesiredSize.Height+18)-baseHeight));
+            }else SizeControl.Expand(0);
             if(expanded!=null && !prompt && !address && !receipt) {
                 if(notice) ((TextBlock)expanded.FindName("Status")).Text=hint;
                 return;
