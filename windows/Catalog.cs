@@ -172,6 +172,7 @@ namespace Batto {
             AddTab("");
             foreach(string browser in new[]{"Chrome","Edge","Brave","Firefox"})
                 if(Items.Any(x=>x.Kind==Kind.App && x.Name==browser)) AddTab(browser);
+            IndexNamedTabs();
             foreach(var phrase in new[]{"close tab","close this tab","close the tab","close the current tab","close current tab","close the active tab"})
                 Commands[phrase]=new Item(Kind.CloseTab,"Close this tab","Ask before closing","\uE711");
         }
@@ -226,12 +227,16 @@ namespace Batto {
             return q;
         }
 
+        internal static bool AliasShape(string value) {
+            return value!=null && System.Text.RegularExpressions.Regex.IsMatch(value,@"\A[a-z][a-z0-9]{0,17}\z");
+        }
+        internal int AliasRevision {get;private set;}
         internal bool SetAlias(Item item, string value) {
             string alias = Clean(value);
-            if (alias.Length != 0 && (!Regex.IsMatch(alias, "^[a-z][a-z0-9]{0,17}$") ||
+            if (alias.Length != 0 && (!AliasShape(alias) ||
                 Regex.IsMatch(alias, "^(no|not|or|and|stop|cancel|never|send|submit|pay|buy|password|delete|remove|open|launch|start|search|find|focus|write|dictate|reply|run|undo|launcher|batto|website|websites)$") ||
                 Gestures.ContainsKey(alias) || Commands.ContainsKey(alias) || Items.Any(x => Clean(x.Name) == alias || (x != item && x.Alias == alias)))) return false;
-            item.Alias = alias;
+            if(item.Alias!=alias) { item.Alias=alias; AliasRevision++; }
             return true;
         }
 

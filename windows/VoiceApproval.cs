@@ -10,6 +10,8 @@ namespace Batto {
             internal readonly Item Item;
             internal readonly int Hotkey;
             internal readonly bool Registered;
+            internal string LastCue;
+            internal Hints ReadGrid;
             internal readonly Stopwatch Age = Stopwatch.StartNew();
             internal Approval(Target target, Item item, int hotkey, bool registered) {
                 Target=target; Item=item; Hotkey=hotkey; Registered=registered;
@@ -22,6 +24,19 @@ namespace Batto {
         internal static readonly string[] YesWords={"yes","yea","yeah","yep","yup"};
         internal static readonly string[] NoWords={"no","no thanks","nah","nope","cancel","stop"};
         internal static readonly string[] ApprovalWords=CombineReplies(false),GuardedWords=CombineReplies(true);
+        internal static readonly string[] AppApprovalWords=AppReplies(), CloseApprovalWords=CloseReplies();
+        static string[] CloseReplies(){
+            var words=new System.Collections.Generic.List<string>(GuardedWords);
+            words.AddRange(YesWords);words.Add("close it");return words.ToArray();
+        }
+        internal static bool BoundCloseWord(string text) {
+            var w=NormalizeReply(text);
+            return w=="close it" || Array.IndexOf(YesWords,w)>=0;
+        }
+        static string[] AppReplies(){
+            var list=new System.Collections.Generic.List<string>(ApprovalWords);
+            list.Add("confirm launch");list.Add("yes open the app");return list.ToArray();
+        }
         static string[] CombineReplies(bool guarded){
             var list=new System.Collections.Generic.List<string>(NoWords);
             if(guarded){
@@ -40,7 +55,11 @@ namespace Batto {
             foreach(var y in YesWords)if(w.StartsWith(y+", ",StringComparison.Ordinal))return y+" "+w.Substring(y.Length+2);
             return w;
         }
-        internal static bool Negative(string w){return Array.IndexOf(NoWords,NormalizeReply(w))>=0;}
+        internal static bool Negative(string w){
+            var s=NormalizeReply(w);
+            // These can only cancel a displayed request; never treat a near miss as consent.
+            return Array.IndexOf(NoWords,s)>=0 || s=="not" || s=="not now" || s=="hold on" || s=="never mind";
+        }
         static string EchoPhrase(Kind kind){return kind==Kind.CloseTab?"close this tab":kind==Kind.Address?"open this link":kind==Kind.ReviewClose?"focus close button":"";}
         internal static string ConfirmPhrase(Kind kind){
             return kind==Kind.CloseTab?"confirm close tab":kind==Kind.Address?"confirm open link":kind==Kind.ReviewClose?"confirm focus close button":"";
@@ -52,15 +71,21 @@ namespace Batto {
         }
         internal static bool ApprovesSpeech(Kind kind, Transcript result){
             if(result==null || !result.Clear)return false;
-            var words=NormalizeReply(result.Text);return ConfirmPhrase(kind)!="" ? GuardedAffirm(kind,words) : AutoCanRun(kind,true) && Speech.Affirms(words);
+            var words=NormalizeReply(result.Text);
+            if(kind==Kind.App && (words=="confirm launch" || words=="yes open the app"))return true;
+            return ConfirmPhrase(kind)!="" ? GuardedAffirm(kind,words) : AutoCanRun(kind,true) && Speech.Affirms(words);
         }
-        internal static bool ReplyGrammar(string[] words){return Object.ReferenceEquals(words,ApprovalWords)||Object.ReferenceEquals(words,GuardedWords);}
+        internal static bool ReplyGrammar(string[] words){return Object.ReferenceEquals(words,ApprovalWords)||Object.ReferenceEquals(words,AppApprovalWords)||Object.ReferenceEquals(words,CloseApprovalWords)||Object.ReferenceEquals(words,GuardedWords);}
 
         bool CurrentApproval(Approval expected) {
             return expected!=null && pending==expected && turn==expected.Target &&
                 expected.Age.ElapsedMilliseconds<ApprovalMs && expected.Target.Valid;
         }
 
+        bool BoundClose(Approval offered) {
+            return CurrentApproval(offered) && hud.Visible && offered.Item.Kind==Kind.CloseTab &&
+                offered.Target.HasTab && (offered.Item.Path==null || offered.Item.Path==offered.Target.AppName);
+        }
         void ClearApproval() {
             var expired=pending;
             pending=null; approvalCapture=checkingApproval=false; gate.AwaitingReply=false;
@@ -82,6 +107,13 @@ namespace Batto {
             if(item.Guide==null && !item.Launchable && !item.MovesWindow && item.Kind!=Kind.CloseTab && !current.HasPage) { End("No matching controls in this window."); return; }
             approvalKey = approvalKey==LastApprovalKey ? FirstApprovalKey : approvalKey+1;
             var offered=new Approval(current,item,approvalKey,app.Register(approvalKey,0x4001,'Y'));
+            if(item.Guide!=null && item.Guide.Verb=="read") {
+                if(hints==null || hints.Grid.IsEmpty || hints.Age.ElapsedMilliseconds>=10000 || !current.SameDocument(hints.Source)){
+                    if(offered.Registered)app.Unregister(offered.Hotkey);
+                    End("Show a fresh grid on this page first.");return;
+                }
+                offered.ReadGrid=hints;
+            }
             pending=offered; gate.AwaitingReply=true;
             hud.Approve=()=>AcceptApproval(offered);
             Phase(ApprovalMs);
@@ -89,7 +121,7 @@ namespace Batto {
         }
 
         static string voiceEcho(RecoveryScope s) {
-            return (s==RecoveryScope.ReplyChrome || s==RecoveryScope.ReplyNotepad)?"confirm launch":s==RecoveryScope.ReplyNewTab?"yes, open a new tab":"";
+            return (s==RecoveryScope.ReplyChrome || s==RecoveryScope.ReplyNotepad || s==RecoveryScope.ReplyLocalApp)?"confirm launch":s==RecoveryScope.ReplyNewTab?"yes, open a new tab":"";
         }
         // Rendering only: the pending action and its permitted answers still come from
         // the normal target/grammar checks. A more specific answer cannot erase mic state.
@@ -99,7 +131,7 @@ namespace Batto {
             string mic=handsFree ? "Mic on" : holding ? "Mic on, then release" : "Hold "+talkKey;
             var needed=ConfirmPhrase(item.Kind);
             var echo=offline ? voiceEcho(OfflineGrammar.ForProposal(item)) : "";
-            string answer=needed!="" ? "Say “"+needed+"” or cancel."
+            string answer=item.Kind==Kind.CloseTab ? "Say yes or 'close it'; 'confirm close tab' also works. Say cancel to stop." : needed!="" ? "Say “"+needed+"” or cancel."
                 : echo!="" ? "Say “"+echo+"” or cancel."
                 : auto || repeat ? "Say confirm or cancel." : "Say yes or no.";
             return mic+" · "+answer;
@@ -111,6 +143,8 @@ namespace Batto {
             if (!item.Launchable) answer+=" · "+offered.Target.BrowserName;
             if (item.Browser!=null) answer+=" · "+Catalog.BrowserLabel(item.Browser);
             if (offered.Registered) answer+=" · Alt + Y";
+            if(offered.LastCue==answer && hud.Visible)return;
+            offered.LastCue=answer;
             hud.Show(item.Kind==Kind.Address ? (item.Name.Contains("/") ? item.Name : item.Name+"?") : item.Launchable ? "Open " + item.Name + "?" :
                 item.Kind==Kind.ReviewClose ? "Focus the Close pull request button?" :
                 item.Kind==Kind.Scroll ? ("Scroll " + (item.Step>0 ? "down" : "up") +
@@ -129,6 +163,9 @@ namespace Batto {
 
         void AcceptApproval(Approval expected) {
             if(!CurrentApproval(expected)) return;
+            if(expected.ReadGrid!=null && (expected.ReadGrid!=hints || !expected.Target.SameDocument(hints.Source))){
+                End("The selected area changed. Show the grid again.");return;
+            }
             if(!handsFree && mic!=null) {
                 try { mic.Dispose(); }
                 catch(System.IO.IOException) { mic=null; Stop(); System.Windows.Application.Current.Shutdown(1); return; }
@@ -142,8 +179,9 @@ namespace Batto {
 
         LiveSpeech BeginApprovalAudio(Approval offered) {
             if(!CurrentApproval(offered) || checkingApproval) return null;
-            var words=ConfirmPhrase(offered.Item.Kind)=="" ? ApprovalWords : GuardedWords;
-            speech=NewVoiceTurn(words,offered.Target, System.Threading.Tasks.Task.FromResult(true),"",OfflineGrammar.ForProposal(offered.Item));
+            bool close=BoundClose(offered);
+            var words=close ? CloseApprovalWords : offered.Item.Kind==Kind.App ? AppApprovalWords : ConfirmPhrase(offered.Item.Kind)=="" ? ApprovalWords : GuardedWords;
+            speech=NewVoiceTurn(words,offered.Target, System.Threading.Tasks.Task.FromResult(true),"",close ? RecoveryScope.ReplyBoundCloseTab : OfflineGrammar.ForProposal(offered.Item));
             speech.Audio.Diagnostics=Diagnostics.Begin();
             approvalCapture=true;
             return speech.Audio;
@@ -165,8 +203,11 @@ namespace Batto {
             checkingApproval=false;
             string words=result==null ? "" : Catalog.Clean(result.Text);
             if(words=="stop") { Stop("Listening stopped."); return; }
-            if(ApprovesSpeech(offered.Item.Kind,result)) { AcceptApproval(offered); return; }
             if(Negative(words)) { End("Canceled."); return; }
+            if(ApprovesSpeech(offered.Item.Kind,result) ||
+                (result!=null && result.Clear && BoundClose(offered) && BoundCloseWord(words))) {
+                AcceptApproval(offered); return;
+            }
             const string reddit="https://www.reddit.com/r/";
             if(offered.Item.Kind==Kind.Address && offered.Item.Path.StartsWith(reddit,StringComparison.Ordinal) &&
                 System.Text.RegularExpressions.Regex.IsMatch(words,@"^(no|actually)[, ]+[a-z0-9_ ]{2,24}[.!]?$")) {

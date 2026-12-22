@@ -350,10 +350,30 @@ sealed partial class Private : IWindowScope {
             await Task.Delay(250);
             if(await Task.Run(()=>Proof())!="proof-dirty-true")throw new Exception("No trusted edit; cannot verify browser protection");
         }
-        using(var t=new Target(this)){
-            if(!await Task.Run(()=>t.Pin() && t.HasTab))throw new Exception("Cannot pin actual selected tab beside web content with its own selected tab");
-            if(!await Task.Run(()=>t.CloseTab("chrome")))throw new Exception("Native close was not requested");
-        }
+        Prefs=new Preferences(Path.Combine(Root,desktop+".settings")){Voice=true,Auto=!dirty,Mode=ListenMode.Always};
+        voice=new Voice(this);
+        try {
+            voice.Listen();
+            await Until(()=>voice.ListeningNow && mic!=null && mic.Live,"private synthetic capture");
+            if(dirty) {
+                // A refusal cannot close a tab, and its old confirmation callback is spent.
+                await voice.TestFinishRecognition(new Transcript("close this tab",true),false);
+                await Until(()=>voice.hud.Approve!=null && Label().Contains("?"),"bound close proposal for cancellation");
+                var stale=voice.hud.Approve;
+                await voice.TestFinishRecognition(new Transcript("nah",true),true);
+                stale();
+                if(voice.Busy || await Task.Run(count)!=2)throw new Exception("late confirmation after cancel");
+                await voice.TestFinishRecognition(new Transcript("close this tab",true),false);
+                await Until(()=>voice.hud.Approve!=null && Label().Contains("?"),"new bound close proposal");
+                stale();
+                if(!voice.Busy || await Task.Run(count)!=2)throw new Exception("previous reply approved a newer ticket");
+                await voice.TestFinishRecognition(new Transcript("close it",true),true);
+            }else {
+                await voice.TestFinishRecognition(new Transcript("close this tab",true),false);
+                if(voice.hud.Approve!=null)throw new Exception("Clear auto request unnecessarily asked for approval");
+            }
+            await Until(()=>!voice.Busy,"one native close request finished");
+        } finally {voice.Stop();voice.Offline.Dispose();voice.hud.View.Close();}
         await Task.Delay(600);
         if(!dirty){
             if(await Task.Run(count)!=1 || await Task.Run(()=>Proof())!="proof-clean")throw new Exception("Native close changed the wrong control");
@@ -437,6 +457,13 @@ sealed partial class Private : IWindowScope {
                             }
                             return true;
                         },IntPtr.Zero);
+                    }
+                }
+                if(!Active && Hwnd!=IntPtr.Zero) {
+                    int pid;uint tid=Win.GetWindowThreadProcessId(Hwnd,out pid);
+                    if(pid==Pid && Desk(tid)==name) {
+                        var title=new StringBuilder(180);GetWindowText(Hwnd,title,title.Capacity);
+                        Console.WriteLine("Private fixture owner: "+(Win.GetForegroundWindow()==IntPtr.Zero)+", title: "+title);
                     }
                 }
                 if(!Active)throw new Exception("Missing verified private test window, first process "+

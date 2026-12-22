@@ -57,7 +57,13 @@ namespace Batto {
             return steps;
         }
         internal static string Draft(string input) {
-            string s=Regex.Replace(input,@"(?i)\b(\w+),? actually (\w+)\b","$2");
+            // "Actually" is usually prose. Only replace a like-for-like, explicit
+            // day or number correction; never consume an arbitrary surrounding word.
+            const string days="Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday";
+            const string numbers=@"\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten";
+            string s=input;
+            foreach(string set in new[]{days,numbers})
+                s=Regex.Replace(s,@"(?i)\b(?:"+set+@"),? actually ("+set+@")\b","$1");
             foreach(var pair in new[]{"comma|,","question mark|?","exclamation mark|!","full stop|.","period|.","new line|\r\n"}) {
                 var p=pair.Split('|');
                 s=Regex.Replace(s,@"(?i) *\b"+p[0]+@"\b",p[1]);

@@ -11,6 +11,7 @@ namespace Batto {
         internal readonly VoiceDiagnostics Diagnostics=new VoiceDiagnostics();
         internal readonly OfflineSpeech Offline=new OfflineSpeech();
         Catalog recoveryCatalog;
+        int recoveryRevision=-1;
         System.Collections.Generic.HashSet<string> recoveryRoutines;
         internal readonly Overlay hud = new Overlay();
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(12) };
@@ -124,7 +125,7 @@ namespace Batto {
             var address=keyboardAction==null ? null : Catalog.Address(keyboardAction);
             var action=keyboardAction==null || keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
             bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null ||
-                (action!=null && (action.Kind==Kind.NewTab || action.Kind==Kind.CloseTab)));
+                (action!=null && (action.Kind==Kind.NewTab || action.Kind==Kind.CloseTab || action.Kind==Kind.Scroll)));
             if (keepListening && Busy) return;
             if (pending!=null) {
                 // A second activation never retires the proposal or the ambient capture.
@@ -188,7 +189,9 @@ namespace Batto {
             mic = null;
             if (!captured) { Stop("Try holding a little longer."); return; }
             if (!approvalCapture) Phase(Offline.Enabled && !Offline.Ready ? 39000 : 9500);
-            hud.Show(approvalCapture ? "Checking confirmation." : Offline.Enabled && !Offline.Ready ? "Preparing local speech." : "Recognizing locally.", "Microphone off");
+            // Do not remove then re-create a pending prompt while checking the same reply.
+            if(!approvalCapture)hud.Show(Offline.Enabled && !Offline.Ready ? "Preparing local speech." : "Recognizing locally.", "Microphone off");
+            else if(pending!=null)ShowApproval(pending);
             await Recognize(current);
         }
 
@@ -196,8 +199,8 @@ namespace Batto {
         SpeechTurn NewVoiceTurn(string[] grammar,Target current,Task<bool> binding,string wake,RecoveryScope scope) {
             var editor=app as Launcher;
             if(dictation || (editor!=null && editor.Reviewing) || !Offline.Enabled)scope=RecoveryScope.None;
-            if(scope==RecoveryScope.Command && recoveryCatalog!=app.Prefs.Catalog) {
-                recoveryCatalog=app.Prefs.Catalog;recoveryRoutines=OfflineGrammar.RoutineVocabulary(recoveryCatalog);
+            if(scope==RecoveryScope.Command && (recoveryCatalog!=app.Prefs.Catalog || recoveryRevision!=app.Prefs.Catalog.AliasRevision)) {
+                recoveryCatalog=app.Prefs.Catalog;recoveryRevision=recoveryCatalog.AliasRevision;recoveryRoutines=OfflineGrammar.RoutineVocabulary(recoveryCatalog);
             }
             return new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,scope==RecoveryScope.None?null:Offline,scope,
                 scope==RecoveryScope.Command?recoveryRoutines:null);
@@ -237,6 +240,8 @@ namespace Batto {
                 if(fast==null || !SoundGate.Short(fast)){End("Try the full command again.");return;}
             }
             var editor=app as Launcher;
+            if(!dictation && (editor==null || !editor.Reviewing) && app.Prefs.Auto && result!=null && result.Clear && !result.Offline &&
+                current.IsBrowser && current.HasTab && TryExplicitClose(current,result)) return;
             if(current.IsLauncher && editor!=null && editor.Reviewing && !dictation) {
                 End("");
                 if(result!=null)editor.ReviewCommand(result.Text);
@@ -245,7 +250,10 @@ namespace Batto {
             if(result!=null && result.ReviewTab) {
                 var tab=app.Prefs.Catalog.Exact(result.Text);
                 if(!dictation && (!handsFree || afterWake || Wake=="") && current.IsBrowser &&
-                    tab!=null && (tab.Kind==Kind.CloseTab || tab.Kind==Kind.NewTab))OfferApproval(current,tab);
+                    tab!=null && (tab.Kind==Kind.CloseTab || tab.Kind==Kind.NewTab)) {
+                    if(app.Prefs.Auto) End("No tab changed. Say the full tab command again.");
+                    else OfferApproval(current,tab);
+                }
                 else End("Choose the browser tab and repeat the command.");
                 return;
             }
@@ -255,7 +263,7 @@ namespace Batto {
                 // Never offer this across a wake gate, during dictation, or for a URL/shell action.
                 if(!dictation && (!handsFree || afterWake || Wake=="") &&
                     candidate!=null && candidate.Kind==Kind.App && app.Prefs.Catalog.CanOpen(candidate))
-                    OfferApproval(current,candidate);
+                    UncertainLaunch(current,candidate);
                 else End("Couldn't verify that app. Try the launcher.");
                 return;
             }
@@ -275,7 +283,7 @@ namespace Batto {
                 }
                 if(!result.Clear && result.Website && words!="") {
                     var candidate=app.Prefs.Catalog.Exact(words);
-                    if(candidate!=null && candidate.Launchable) { OfferApproval(current,candidate); return; }
+                    if(candidate!=null && candidate.Launchable) { UncertainLaunch(current,candidate); return; }
                 }
                 if(Catalog.WebRequest(words) && !words.StartsWith("write on screen ",StringComparison.Ordinal)) {
                     var known=app.Prefs.Catalog.Exact(words);
@@ -364,6 +372,24 @@ namespace Batto {
             case Kind.Launcher:case Kind.Sites:return true;
             default:return false;
             }
+        }
+        bool TryExplicitClose(Target current,Transcript result) {
+            string words=Listening.Match(result,handsFree && !afterWake ? Wake : "");
+            if(words==null || !(words=="close this tab" || words=="close the current tab" || words=="close my current tab" ||
+                words.StartsWith("close this tab in ",StringComparison.Ordinal)))return false;
+            var tab=app.Prefs.Catalog.Exact(words);
+            if(tab==null || tab.Kind!=Kind.CloseTab || (tab.Path!=null && tab.Path!=current.AppName))return false;
+            // CloseTab posts only the verified native close request; unsaved-data prompts belong to the browser.
+            Execute(current,tab,true);return true;
+        }
+        void UncertainLaunch(Target current,Item item) {
+            // Auto must not turn single-engine guesses into clicks or yes/no loops.
+            // Leave listening armed for a fresh, complete request; don't queue an app.
+            if(app.Prefs.Auto && (item.Kind==Kind.App || item.Kind==Kind.Website || item.Kind==Kind.NewTab)){
+                string label=item.Kind==Kind.App ? "app" : "tab";
+                End("No "+label+" opened. Say 'open "+item.Name+"'.");return;
+            }
+            OfferApproval(current,item);
         }
         void Route(Target current, Item item, bool clear) {
             if(item.OpensPanel) {

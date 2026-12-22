@@ -24,6 +24,9 @@ namespace Batto {
         internal bool UsePotion=true, UseNeedle=true, UseLocalSpeech=true;
         internal bool CanMatch { get { return UsePotion && Intent.Available; } }
         internal bool CanNavigate { get { return UseNeedle && Needle.Available; } }
+        // Names from a temporarily uninstalled app survive a save; dormant entries
+        // are data only and never enter the active command or speech vocabulary.
+        readonly SortedDictionary<string,string> dormantAliases=new SortedDictionary<string,string>(StringComparer.Ordinal);
         readonly string path;
         const string Format = "batto.windows.1";
 
@@ -42,12 +45,19 @@ namespace Batto {
                     data.Auto = reader.ReadBoolean();
                     data.History = reader.ReadBoolean();
                     int count = reader.ReadInt32();
+                    if(count<0 || count>4096)throw new InvalidDataException();
+                    var savedNames=new HashSet<string>(StringComparer.Ordinal);
                     for (int i = 0; i < count; ++i) {
                         string name = reader.ReadString(), alias = reader.ReadString();
+                        if(name.Length==0 || name.Length>128 || !savedNames.Add(name) || !Catalog.AliasShape(alias))throw new InvalidDataException();
                         var row = data.Catalog.Items.FirstOrDefault(x => x.Name == name);
-                        if (row != null && !data.Catalog.SetAlias(row, alias)) throw new InvalidDataException();
+                        // Catalog entries can change between saves. A new command or app
+                        // wins a collision; the rejected nickname must not retire all settings.
+                        if (row != null) data.Catalog.SetAlias(row, alias);
+                        else data.dormantAliases[name]=alias;
                     }
                     count = reader.ReadInt32();
+                    if(count<0 || count>65536)throw new InvalidDataException();
                     for (int i = 0; i < count; ++i) data.Snippets.Add(reader.ReadString(), reader.ReadString());
                     // Existing profiles end after snippets. A saved preference is never a live session.
                     if (reader.BaseStream.Position < raw.Length) {
@@ -102,8 +112,9 @@ namespace Batto {
                     writer.Write(Format);
                     writer.Write(Voice); writer.Write(autoPreference); writer.Write(History);
                     var rows = Catalog.Items.Where(x => x.Alias != "").ToList();
-                    writer.Write(rows.Count);
+                    writer.Write(rows.Count+dormantAliases.Count);
                     foreach (var item in rows) { writer.Write(item.Name); writer.Write(item.Alias); }
+                    foreach(var pair in dormantAliases){writer.Write(pair.Key);writer.Write(pair.Value);}
                     writer.Write(Snippets.Count);
                     foreach (var pair in Snippets) { writer.Write(pair.Key); writer.Write(pair.Value); }
                     bool models=!UsePotion || !UseNeedle || !UseLocalSpeech;
