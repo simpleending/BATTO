@@ -28,6 +28,7 @@ namespace Batto {
         bool asking;
         Target browserTurn;
         int opening;
+        int presentationGeneration;
         readonly DispatcherTimer expiryMenu = new DispatcherTimer { Interval = TimeSpan.FromSeconds(18) };
         string active, category = "All";
         readonly string[] filters = { "All", "Apps", "Websites", "Actions" };
@@ -220,8 +221,8 @@ namespace Batto {
                 else if(Prefs.Mode!=ListenMode.Hold) ToggleListening();
                 else Status("Hold " + Prefs.Keys[2] + " to speak.");
             });
-            query.TextChanged += (s, e) => Refresh();
-            rows.SelectionChanged += (s, e) => Get<Button>("Alias").IsEnabled = Selected != null && Prefs.Catalog.Items.Contains(Selected);
+            query.TextChanged += (s, e) => { ++presentationGeneration;Refresh(); };
+            rows.SelectionChanged += (s, e) => { ++presentationGeneration;Get<Button>("Alias").IsEnabled = Selected != null && Prefs.Catalog.Items.Contains(Selected); };
             rows.MouseDoubleClick += (s, e) => {
                 if (ItemsControl.ContainerFromElement(rows, e.OriginalSource as DependencyObject) is ListBoxItem) Run();
             };
@@ -267,7 +268,7 @@ namespace Batto {
         }
 
         void ForgetMenu() {
-            opening++;
+            ++presentationGeneration;opening++;
             expiryMenu.Stop();
             previous = null;
             if (browserTurn != null) browserTurn.Dispose();
@@ -342,7 +343,7 @@ namespace Batto {
         }
 
         void Switch(string panel) {
-            ResetVoiceSetup();
+            ++presentationGeneration;ResetVoiceSetup();
             CancelRecording();
             active = panel;
             foreach (var name in new[] { "Home", "Settings", "Library" }) Visible(name, name == panel);
@@ -457,6 +458,7 @@ namespace Batto {
         void Run() {
             var item = Selected;
             if (voice.Busy || !view.IsActive) return;
+            ++presentationGeneration;
             if (item == null) {
                 if(rows.Items.Count==0 && !Catalog.WebRequest(Catalog.Clean(query.Text)) && CanSuggest(query.Text))
                     voice.Start(0,false,query.Text);
@@ -486,29 +488,50 @@ namespace Batto {
             var plan=BrowserLaunchPlan.Resolve(catalog,item,originalApp);
             return plan==null?null:plan.StartInfo;
         }
-        public void OpenApp(Item item,string originalApp) {
-            var plan=BrowserLaunchPlan.Resolve(Prefs.Catalog,item,Preferred(originalApp));
+        public async void OpenApp(Item item,string originalApp) {
+            int ticket=++presentationGeneration,voiceTicket=voice.PresentationGeneration;
+            var catalog=Prefs.Catalog;int revision=catalog.AliasRevision;
+            var plan=BrowserLaunchPlan.Resolve(catalog,item,Preferred(originalApp));
             if (plan==null) { voice.Stop("That app or browser is unavailable."); return; }
             try {
+                Func<bool> pending=()=>ticket==presentationGeneration&&voice.PresentationGeneration==voiceTicket&&
+                    Object.ReferenceEquals(catalog,Prefs.Catalog)&&catalog.AliasRevision==revision&&!view.Dispatcher.HasShutdownStarted;
                 var known=plan.StartInfo.FileName;
+                IntPtr origin=Win.GetForegroundWindow();
+                bool namedApp=item.Kind==Kind.App;
                 NamedWindow window;
-                var state=NamedWindowPresentation.Inspect(known,out window);
-                var action=NamedWindowPresentation.Decide(state,item.Kind==Kind.App);
-                if(action==PresentationAction.Refuse){
-                    Status("Choose the window first. Nothing was opened.");return;
+                var state=NamedWindowPresentation.Inspect(known,namedApp,out window);
+                var action=NamedWindowPresentation.Decide(state,namedApp);
+                if(origin==IntPtr.Zero || action==PresentationAction.Refuse){
+                    Status(namedApp?"Can't verify a single app window. Nothing was opened.":"Can't verify a single browser window. Open the site in the intended browser.");return;
                 }
-                if(action==PresentationAction.BringForwardOnly) {
-                    if(!NamedWindowPresentation.Present(window,known)){Status("Windows did not bring that app forward. Select its window.");return;}
-                } else {
-                    if(action==PresentationAction.RestoreAndOpenOnce && !NamedWindowPresentation.Present(window,known)){
-                        Status("The browser window changed. Nothing was opened.");return;
+                if(action==PresentationAction.BringForwardOnly||action==PresentationAction.RestoreAndOpenOnce) {
+                    bool presented=await NamedWindowPresentation.PresentAsync(window,known,namedApp,pending);
+                    if(!pending())return;
+                    if(!presented){Status(namedApp?"Windows didn't confirm that app came forward.":"Windows didn't confirm the browser came forward. No site was opened.");return;}
+                }
+                if(!pending())return;
+                if(action!=PresentationAction.BringForwardOnly) {
+                    // Check the actual selected app, catalogue/prefs and desktop again.
+                    // A browser handoff is not bound to an HWND: never dispatch into an
+                    // app with several windows, even if its first window was foreground.
+                    var fresh=BrowserLaunchPlan.Resolve(catalog,item,Preferred(originalApp));
+                    IntPtr fg=Win.GetForegroundWindow();NamedWindow unused;
+                    bool same=state==NamedWindowState.Absent ?
+                        NamedWindowPresentation.Inspect(known,namedApp,out unused)==NamedWindowState.Absent :
+                        NamedWindowPresentation.StillChosen(window,known,namedApp);
+                    if(fresh==null||!String.Equals(fresh.StartInfo.FileName,known,StringComparison.OrdinalIgnoreCase)||
+                       !String.Equals(fresh.StartInfo.Arguments,plan.StartInfo.Arguments,StringComparison.Ordinal)||!same||
+                       fg==IntPtr.Zero||(fg!=origin&&(window==null||fg!=window.Handle))||
+                       (action==PresentationAction.RestoreAndOpenOnce&&(fg!=window.Handle||Win.IsIconic(window.Handle)))){
+                        Status("The window or destination changed. Nothing was opened.");return;
                     }
-                    // Absent browser: one ordinary launch with the already-validated URI.
-                    // Running browser: one handoff. A process receipt is not tab verification.
+                    // One ordinary handoff of the already-validated catalog request.
+                    // This is not a claim about which browser tab received it.
                     plan.Dispatch(request=>{using(Process.Start(request.StartInfo)){}});
                 }
                 if (view.IsVisible) Hide();
-            } catch (Exception) { voice.Stop("App unavailable. Check its installation."); }
+            } catch (Exception) { if(ticket==presentationGeneration)voice.Stop("App unavailable. Check its installation."); }
         }
 
         internal string Preferred(string app) {

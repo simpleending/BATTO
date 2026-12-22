@@ -89,6 +89,7 @@ namespace Batto {
         }
 
         LiveSpeech BeginSegment() {
+            ++PresentationGeneration;
             if (pending!=null) return BeginApprovalAudio(pending);
             if (turn == null) {
                 var owner = app.Foreground();

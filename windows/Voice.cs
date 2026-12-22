@@ -26,6 +26,7 @@ namespace Batto {
         BindingKey trigger;
         bool dictation;
         long decodedMs;
+        internal int PresentationGeneration { get; private set; }
         internal bool Active { get { return turn != null || handsFree; } }
 
         readonly Window panel;
@@ -53,6 +54,7 @@ namespace Batto {
         }
 
         internal void Stop(string message = "", bool keepDirection = false) {
+            ++PresentationGeneration;
             Diagnostics.TurnEnded();
             interruptible=false;interruption.Clear(false);
             if(!keepDirection) ClearHints();
@@ -123,6 +125,7 @@ namespace Batto {
         }
 
         internal async void Start(int heldKey, bool draft, string keyboardAction = null) {
+            ++PresentationGeneration;
             var address=keyboardAction==null ? null : Catalog.Address(keyboardAction);
             var action=keyboardAction==null || keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
             bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null ||
