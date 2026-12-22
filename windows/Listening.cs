@@ -107,10 +107,11 @@ namespace Batto {
         }
     }
 
-    // 16 kHz mono, 20 ms blocks. At rest only a 160 ms circular prefix stays in RAM.
+    // 16 kHz mono, 20 ms blocks. Preserve a short onset in RAM so quieter initial
+    // consonants and the recognizer's noise reference are not cut off at activation.
     // A long or interrupted utterance must reach silence before a new one can start.
     sealed class SoundGate {
-        const int Block = 640, Prefix = 8, Quiet = 25, ShortQuiet = 12, Maximum = 400;
+        const int Block = 640, Prefix = 14, Quiet = 25, ShortQuiet = 12, Maximum = 400;
         internal const int FullSilenceMs = Quiet * 20;
         readonly byte[] ring = new byte[Block * Prefix];
         int index, count, frames, quiet, voiced;

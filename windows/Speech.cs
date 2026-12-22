@@ -108,15 +108,26 @@ namespace Batto {
 
     sealed class Transcript {
         internal readonly string Text;
-        internal readonly bool Clear, Website, Guided;
-        internal Transcript(string text,bool clear,bool website=false,bool guided=false) {
-            Text=text;Clear=clear;Website=website;Guided=guided;
+        internal readonly bool Clear, Website, Guided, ReviewApp;
+        internal Transcript(string text,bool clear,bool website=false,bool guided=false,bool reviewApp=false) {
+            Text=text;Clear=clear;Website=website;Guided=guided;ReviewApp=reviewApp;
         }
     }
 
     static class Speech {
         internal static readonly SpeechAudioFormatInfo Pcm = new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
         static readonly object gate = new object();
+        // The actual installed app names used to build this catalog; wake/approval/dictation
+        // grammars do not inherit these. Weak keys expire with their owning command grammar.
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string[],string[]> appNames =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<string[],string[]>();
+        internal static bool ReviewableApp(string text,float confidence,string[] names) {
+            if(names==null || !(confidence>=.50f && confidence<=1f) || String.IsNullOrEmpty(text))return false;
+            string cmd=Catalog.Clean(text);
+            return new[]{"open ","start ","launch "}.Any(verb =>
+                cmd.StartsWith(verb,StringComparison.Ordinal) &&
+                names.Contains(cmd.Substring(verb.Length),StringComparer.OrdinalIgnoreCase));
+        }
         // Only the installed, in-process Windows desktop recognizer. No default audio input.
         internal static Transcript Decode(byte[] audio, string[] commands, CancellationToken cancel) {
             try {
@@ -246,6 +257,13 @@ namespace Batto {
                 engine=new SpeechRecognitionEngine(info);
                 engine.LoadGrammar(new DictationGrammar());
                 if (commands.Length > 0) {
+                    string[] apps;
+                    if(wake=="" && appNames.TryGetValue(commands,out apps) && apps.Length!=0) {
+                        var explicitApp=new GrammarBuilder {Culture=info.Culture};
+                        explicitApp.Append(new Choices("open","launch","start"));
+                        explicitApp.Append(new Choices(apps));
+                        engine.LoadGrammar(new Grammar(explicitApp){ Name="appLaunch", Priority=1 });
+                    }
                     var grammar = new GrammarBuilder { Culture = info.Culture };
                     // Compose polite wording around requests, never around approval words.
                     bool requests=commands.Contains("scroll down");
@@ -304,6 +322,8 @@ namespace Batto {
                     var parts = new List<string>();
                     int rejected=0;
                     bool reviewNewTab=false;
+                    string[] apps;appNames.TryGetValue(commands,out apps);
+                    string reviewApp=null;
                     bool clear = true, website = true, error = false;
                     bool guided=true;
                     engine.SpeechRecognized += (s, e) => {
@@ -311,6 +331,8 @@ namespace Batto {
                         guided &= e.Result.Grammar.Name=="guided" && e.Result.Confidence>=.82f;
                         parts.Add(e.Result.Text);
                         var q = Catalog.Clean(e.Result.Text);
+                        if((e.Result.Grammar.Name=="local" || e.Result.Grammar.Name=="appLaunch") &&
+                            ReviewableApp(q,e.Result.Confidence,apps))reviewApp=q;
                         // Calibrate only explicit multiword navigation from the local grammar.
                         // Bare names, focus and approval words still require the higher confidence.
                         float threshold = q == "scroll down" || q == "scroll up" ? .70f :
@@ -319,12 +341,15 @@ namespace Batto {
                             q.StartsWith("launch ",StringComparison.Ordinal) ? .73f :
                             q.StartsWith("go to ",StringComparison.Ordinal) ? .77f : .80f;
                         website &= e.Result.Confidence>=.65f && (e.Result.Grammar.Name=="address" || e.Result.Grammar.Name=="local");
-                        clear &= e.Result.Confidence >= threshold && e.Result.Grammar.Name == "local";
+                        clear &= e.Result.Confidence >= threshold && (e.Result.Grammar.Name == "local" ||
+                            (e.Result.Grammar.Name=="appLaunch" && ReviewableApp(q,e.Result.Confidence,apps)));
                     };
                     engine.SpeechRecognitionRejected += (s,e)=>{
                         clear=website=guided=false;
                         rejected++;
                         var r=e.Result;
+                        if(r!=null && r.Grammar!=null && (r.Grammar.Name=="local" || r.Grammar.Name=="appLaunch") &&
+                            ReviewableApp(r.Text,r.Confidence,apps))reviewApp=r.Text;
                         // A lone weak “new tab” can ask for confirmation, never authorize Auto.
                         reviewNewTab=r!=null && r.Grammar!=null && r.Grammar.Name=="local" &&
                             r.Confidence>=.55f && Catalog.Clean(r.Text)=="new tab";
@@ -340,6 +365,8 @@ namespace Batto {
                         return null;
                     }
                     if (error || cancel.IsCancellationRequested) return null;
+                    if(reviewApp!=null && parts.Count+rejected==1 && (!clear || rejected!=0))
+                        return new Transcript(reviewApp,false,false,false,true);
                     if (parts.Count==0) return rejected==1 && reviewNewTab ? new Transcript("new tab",false,true) : null;
                     return new Transcript(string.Join(" ", parts), clear && parts.Count == 1, website && parts.Count == 1,guided && parts.Count==1);
                 }
@@ -386,7 +413,10 @@ namespace Batto {
                     list.Add("open "+site+" in a new "+browser+" tab");
                 }
             }
-            return list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var commands=list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if(!allowNotes)appNames.Add(commands,catalog.Items.Where(x=>x.Kind==Kind.App)
+                .Select(x=>Catalog.Clean(x.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+            return commands;
         }
     }
 }

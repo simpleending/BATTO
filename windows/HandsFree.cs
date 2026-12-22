@@ -143,7 +143,11 @@ namespace Batto {
 
         void AmbientResult(Target current, Transcript result) {
             string phrase = Listening.Match(result, afterWake ? "" : Wake);
-            if (phrase == null) { End(afterWake || Wake=="" ? "Didn’t catch that. Try “open Chrome”." : ""); return; }
+            if (phrase == null) {
+                End(afterWake || Wake=="" ? (result==null ? "No clear words. Settings: Test microphone." :
+                    "No clear command. Try “open Chrome”.") : "");
+                return;
+            }
             if (phrase == "stop" || phrase == "cancel") { Stop("Listening stopped."); return; }
             if (!afterWake && Wake != "" && phrase == "") {
                 armed = true;

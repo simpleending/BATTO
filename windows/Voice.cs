@@ -188,7 +188,8 @@ namespace Batto {
         async Task Recognize(Target current) {
             var offered=approvalCapture ? pending : null;
             if (offered!=null) { approvalCapture=false; checkingApproval=true; }
-            var completion = speech.Finish();
+            var capturedTurn=speech;
+            var completion = capturedTurn.Finish();
             speech = null;
             var result = await completion;
             if (current != turn) return;
@@ -198,6 +199,7 @@ namespace Batto {
                 return;
             }
             if (!current.Valid) { End("The target changed. Try again."); return; }
+            if(!await capturedTurn.Binding) { End("Couldn't verify this window. Try BATTO's launcher."); return; }
             if(handsFree && endpoint>0 && endpoint<SoundGate.FullSilenceMs && result!=null) {
                 string fast=Listening.Match(result,afterWake ? "" : Wake);
                 if(fast==null || !SoundGate.Short(fast)){End("Try the full command again.");return;}
@@ -206,6 +208,16 @@ namespace Batto {
             if(current.IsLauncher && editor!=null && editor.Reviewing && !dictation) {
                 End("");
                 if(result!=null)editor.ReviewCommand(result.Text);
+                return;
+            }
+            if(result!=null && result.ReviewApp) {
+                var candidate=app.Prefs.Catalog.Exact(result.Text);
+                // This is a suggestion from an uncertain acoustic match, not authority to execute.
+                // Never offer this across a wake gate, during dictation, or for a URL/shell action.
+                if(!dictation && (!handsFree || afterWake || Wake=="") &&
+                    candidate!=null && candidate.Kind==Kind.App && app.Prefs.Catalog.CanOpen(candidate))
+                    OfferApproval(current,candidate);
+                else End("Couldn't verify that app. Try the launcher.");
                 return;
             }
             if(!dictation && result!=null && (result.Clear || !handsFree || afterWake || result.Guided)) {

@@ -56,6 +56,16 @@ class Verify {
     }
 
     static void Run(bool speech) {
+        var names=new[]{"chrome","notepad"};
+        Check(Speech.ReviewableApp("open Notepad",.56f,names),"whole moderate-confidence installed app may be offered");
+        foreach(var invalidLaunch in new[]{"notepad","do not open notepad","open notepad then send","open notepad.exe",
+            "open example.com","open notepad /A","open clipboard","open","delete notepad"})
+            Check(!Speech.ReviewableApp(invalidLaunch,.99f,names),"no inferred or unlisted app: "+invalidLaunch);
+        Check(!Speech.ReviewableApp("open Notepad",.49f,names) &&
+            !Speech.ReviewableApp("open Notepad",.9f,null),"no weak evidence or missing app catalog");
+        var suggestion=new Transcript("open notepad",false,false,false,true);
+        Check(Listening.Match(suggestion,"")==null && Listening.Match(suggestion,"hey batto")==null &&
+            !suggestion.Website && !suggestion.Guided,"weak app suggestion is never a direct command");
         var guideCommands = Speech.Commands(new Catalog());
         foreach(var command in new[]{"show numbers","show grid","focus two","what can i say here","go back","next match","scroll to top","practice commands"})
             Check(guideCommands.Contains(command),"missing command: "+command);
@@ -666,7 +676,51 @@ class Verify {
         Console.WriteLine("Pairs out of 32: two ends {0}, exact {1}, clear {2}",pairs,exact,clear);
         return pairs==32 && exact==32 && clear==32 ? 0 : 1;
     }
+    // Real offline Windows speech, synthetic PCM only; no microphone or process launches.
+    static int AppSpeech() {
+        var catalog=new Catalog();catalog.AddTestBrowser("chrome",Path.Combine(Path.GetTempPath(),"BATTO fixture","chrome.exe"));
+        var commands=Speech.Commands(catalog);
+        int voices=0,cases=0;
+        using(var synth=new SpeechSynthesizer()) foreach(var v in synth.GetInstalledVoices()) {
+            if(!v.Enabled || v.VoiceInfo.Culture.Name!="en-US" ||
+                !(v.VoiceInfo.Name.Contains("David") || v.VoiceInfo.Name.Contains("Zira")))continue;
+            voices++;synth.SelectVoice(v.VoiceInfo.Name);
+            foreach(string phrase in new[]{"open Chrome","open Notepad","do not open Chrome","my notebook is here","Chrome","send it"}) {
+                byte[] pcm;
+                using(var mem=new MemoryStream()) {
+                    synth.SetOutputToAudioStream(mem,Speech.Pcm);synth.Speak(phrase);pcm=mem.ToArray();
+                }
+                foreach(double gain in new[]{1.0,.17}) {
+                    var gate=new SoundGate();var hum=new RoomTone();var rng=new Random(13);
+                    var block=new byte[640];LiveSpeech live=null;
+                    for(int f=-10;f*640<pcm.Length+48000 && !gate.Finished && !gate.NoiseOnly && !gate.TooLong;f++) {
+                        for(int j=0;j<block.Length;j+=2) {
+                            int i=f*640+j;int sample=i>=0 && i+1<pcm.Length ? BitConverter.ToInt16(pcm,i) : 0;
+                            short x=(short)Math.Max(-32768,Math.Min(32767,(int)(sample*gain)+rng.Next(-65,66)));
+                            block[j]=(byte)x;block[j+1]=(byte)(x>>8);
+                        }
+                        hum.Filter(block);gate.Feed(block,()=>live=new LiveSpeech(commands,CancellationToken.None),live);
+                    }
+                    Transcript tr=null;
+                    if(live!=null) {
+                        if(gate.Finished) tr=live.Finish().Result;else {live.Abort();live.Completed.Wait();}
+                    }
+                    var target=tr==null ? null : catalog.Exact(tr.Text);
+                    bool offered=target!=null && target.Kind==Kind.App && catalog.CanOpen(target) &&
+                        (tr.ReviewApp || tr.Website || Listening.Match(tr,"")!=null);
+                    bool positive=phrase=="open Chrome" || phrase=="open Notepad";
+                    Check(positive ? offered && target.Name.Equals(phrase.Substring(5),StringComparison.OrdinalIgnoreCase) :
+                        !offered,"app voice: "+v.VoiceInfo.Name+"/"+gain+"/"+phrase);
+                    cases++;
+                }
+            }
+        }
+        Check(voices>0,"Install an en-US desktop test voice for the offline speech suite");
+        Console.WriteLine("Passed {0} synthetic app voice cases ({1} voices).",cases,voices);
+        return 0;
+    }
     [STAThread] static int Main(string[] args) {
+        if(args.SequenceEqual(new[]{"app-speech"}))return AppSpeech();
         if(args.SequenceEqual(new[]{"vad"}))return ReplayNoise();
         if(args.SequenceEqual(new[]{"samples"})) {
             string samples=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"generated");
