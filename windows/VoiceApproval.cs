@@ -55,7 +55,11 @@ namespace Batto {
             foreach(var y in YesWords)if(w.StartsWith(y+", ",StringComparison.Ordinal))return y+" "+w.Substring(y.Length+2);
             return w;
         }
-        internal static bool Negative(string w){return Array.IndexOf(NoWords,NormalizeReply(w))>=0;}
+        internal static bool Negative(string w){
+            var s=NormalizeReply(w);
+            // These can only cancel a displayed request; never treat a near miss as consent.
+            return Array.IndexOf(NoWords,s)>=0 || s=="not" || s=="not now" || s=="hold on" || s=="never mind";
+        }
         static string EchoPhrase(Kind kind){return kind==Kind.CloseTab?"close this tab":kind==Kind.Address?"open this link":kind==Kind.ReviewClose?"focus close button":"";}
         internal static string ConfirmPhrase(Kind kind){
             return kind==Kind.CloseTab?"confirm close tab":kind==Kind.Address?"confirm open link":kind==Kind.ReviewClose?"confirm focus close button":"";

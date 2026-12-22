@@ -424,6 +424,47 @@ namespace Batto {
             finally { Monitor.Exit(gate); }
         }
 
+        // Only called when the unrestricted offline recognizer has already identified a
+        // complete, explicitly named installed app or curated new-site tab. Independently
+        // corroborate that SAME destination against a closed, competing Windows grammar.
+        // Do not substitute this for wake detection, vague commands or any gated operation.
+        internal static bool ConfirmsRoutine(byte[] pcm,string expected,HashSet<string> vocabulary,CancellationToken cancel){
+            if(cancel.IsCancellationRequested || pcm==null || pcm.Length<12000 || pcm.Length>OfflineSpeech.WindowBytes ||
+                expected=="" || OfflineGrammar.RoutineName(vocabulary,expected)!=expected)return false;
+            var words=OfflineGrammar.VerificationWords(vocabulary);if(words.Length==0)return false;
+            try {
+                var info=SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(r=>r.Id=="MS-1033-80-DESK");
+                if(info==null)return false;
+                // Dispose the engine before the wait handle: cancellation may raise its final event.
+                using(var done=new ManualResetEvent(false))
+                using(var stream=new MemoryStream(pcm,false))
+                using(var e=new SpeechRecognitionEngine(info)){
+                    e.MaxAlternates=12;
+                    var names=new GrammarBuilder{Culture=info.Culture};names.Append(new Choices(words));
+                    e.LoadGrammar(new Grammar(names){Name="named"});
+                    var reject=new GrammarBuilder{Culture=info.Culture};
+                    reject.Append(new Choices("do not","don't","never","please don't","not now","cancel","stop","no","instead","don't do that","do nothing","wait","close this tab","close it","notepad","a new tablet","I guess","yes","chess","Jess","open it","do not open chrome","do not open notepad","don't open calculator","do not open youtube"));
+                    e.LoadGrammar(new Grammar(reject){Name="other"});
+                    var deny=new GrammarBuilder{Culture=info.Culture};deny.Append(new Choices("do not","don't","never","not","do not ever"));deny.Append(new Choices(words));
+                    e.LoadGrammar(new Grammar(deny){Name="negated"});
+                    bool matched=false,complete=false;int heard=0;
+                    e.SpeechRecognized+=(o,ev)=>{
+                        heard++;var r=ev.Result;
+                        // This score alone never grants permission: the other decoder must
+                        // independently have named this complete catalog destination too.
+                        matched=r.Grammar.Name=="named" && r.Confidence>=.60f &&
+                            OfflineGrammar.RoutineName(vocabulary,r.Text)==expected &&
+                            !r.Alternates.Any(a=>a.Grammar!=null && a.Confidence>=r.Confidence-.035f &&
+                                (a.Grammar.Name!="named" || OfflineGrammar.RoutineName(vocabulary,a.Text)!=expected));
+                    };
+                    e.SpeechRecognitionRejected+=(o,ev)=>{heard++;matched=false;};
+                    e.RecognizeCompleted+=(o,ev)=>{complete=ev.Error==null&&!ev.Cancelled&&ev.InputStreamEnded;done.Set();};
+                    e.SetInputToAudioStream(stream,Pcm);e.RecognizeAsync(RecognizeMode.Multiple);
+                    if(WaitHandle.WaitAny(new[]{done,cancel.WaitHandle},1800)!=0){e.RecognizeAsyncCancel();done.WaitOne(500);return false;}
+                    return !cancel.IsCancellationRequested && complete && heard==1 && matched;
+                }
+            }catch(InvalidOperationException){return false;}catch(ArgumentException){return false;}catch(System.Runtime.InteropServices.COMException){return false;}
+        }
         internal static string[] Commands(Catalog catalog, bool allowNotes=false, bool launcher=false) {
             var list = new List<string>(catalog.Commands.Keys.Where(q=>!q.Contains("."))) { "cancel", "stop" };
             list.AddRange(catalog.Gestures.Keys);

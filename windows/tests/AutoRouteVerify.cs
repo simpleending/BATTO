@@ -41,5 +41,13 @@ class AutoRouteVerify {
  foreach(var q in new[]{"yes","yeah","yep","close it"}) {var y=OfflineGrammar.Pick(new Transcript(q,false),q,RecoveryScope.ReplyBoundCloseTab);var single=OfflineGrammar.Pick(null,q,RecoveryScope.ReplyBoundCloseTab);
  Check(y!=null&&y.Clear&&Voice.BoundCloseWord(y.Text)&&(single==null||!single.Clear)&&!Voice.ApprovesSpeech(Kind.CloseTab,y),"accepted only on separately bound close: "+q);}
  foreach(var q in new[]{"no","nah","do not close it","close it and open settings","yes or no"}){var s=OfflineGrammar.Pick(new Transcript(q,false),"yes",RecoveryScope.ReplyBoundCloseTab);Check((s==null||!s.Clear)&&!Voice.BoundCloseWord(q),"denied for bound close: "+q);}
+ foreach(var asr in new[]{"not now","not","never mind","hold on"})Check(Voice.Negative(asr)&&!Voice.ApprovesSpeech(Kind.App,new Transcript(asr,true)),"refusal never becomes permission: "+asr);
+ foreach(var first in new[]{"open chrome","delete mail","please click a button","send email","close this tab","do not do it","run app","scroll down","not now","visit google","pay invoice","write more","switch desktop","open calculator or chrome"})
+   Check(OfflineGrammar.MissingRoutineConfirmation(new Transcript(first,false),"open notepad",entries)=="","no acoustic recovery over a conflicting request: "+first);
+ foreach(var other in new[]{"do not open chrome","close this tab","open a new made-up tab","open a link","delete mail","launch command prompt","notepad","yes"})
+   Check(OfflineGrammar.MissingRoutineConfirmation(null,other,entries)=="","no second opinion for unrestricted or guarded phrase: "+other);
+ Check(OfflineGrammar.MissingRoutineConfirmation(new Transcript("Other need to tap",false),"Open a new YouTube tab.",entries)!="","whole named destination may be independently checked, never acted on from one transcript");
+ Check(OfflineGrammar.Pick(new Transcript("yes",false,website:true),"Yes.",RecoveryScope.ReplyLocalApp).Clear,"two agreeing engines for a pending benign app despite a broad eligibility marker");
+ Check(!OfflineGrammar.Pick(new Transcript("yes",false,website:true),"Yes.",RecoveryScope.ReplyCloseTab).Clear,"unbound broad-marker yes cannot authorize a close");
  Console.WriteLine(good+" passed; "+bad+" failed");return bad==0?0:1;}
 }

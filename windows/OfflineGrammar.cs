@@ -80,13 +80,50 @@ namespace Batto {
             var set=vocab as RoutineSet;string canonical;
             return set!=null && !Blocks(text) && set.Sites.TryGetValue(Catalog.CommandText(text),out canonical)?canonical:"";
         }
+        internal static string RoutineName(HashSet<string> vocabulary,string phrase){
+            string text=Clean(phrase);
+            var app=LocalApp(vocabulary,text);
+            return app!="" ? app : NamedSite(vocabulary,text);
+        }
+        internal static string[] VerificationWords(HashSet<string> vocabulary){
+            var set=vocabulary as RoutineSet;
+            if(set==null)return new string[0];
+            var words=new List<string>(set.Apps.Keys);words.AddRange(set.Sites.Keys);return words.ToArray();
+        }
+        internal static string MissingRoutineConfirmation(Transcript first,string guess,HashSet<string> vocabulary) {
+            var name=RoutineName(vocabulary,guess);
+            if(name=="")return "";
+            if(first==null)return name;
+            var text=Clean(first.Text);
+            // A second pass cannot override an explicit different action, negative or competing app.
+            if(first.Clear || first.Guided || first.ReviewTab || first.Website || Blocks(text) ||
+                RoutineName(vocabulary,text)!="")return "";
+            // Do not reinterpret an intelligible but incompatible intent as an app launch.
+            var head=Catalog.CommandText(text).Split(' ')[0];
+            switch(head){
+            case "open":case "launch":case "start":case "close":case "run":case "send":case "delete":
+            case "pay":case "post":case "submit":case "install":case "remove":case "switch":case "read":
+            case "type":case "write":case "press":case "click":case "visit":case "search":case "show":
+            case "scroll":case "move":case "copy":case "paste":case "lock":case "unlock":case "go":
+            case "confirm":case "yes":case "yeah":case "yep":return "";
+            }
+            return name;
+        }
         internal static bool CanTry(Transcript native,RecoveryScope scope,HashSet<string> routines=null) {
             if(scope==RecoveryScope.None)return false;
             if(native==null)return true;
             if(native.Clear || native.Guided || Blocks(Clean(native.Text)))return false;
             // Windows can label a perfectly ordinary weak local phrase as eligible
             // for its web grammar. Only a catalogued installed app may cross here.
-            return !native.Website || (scope==RecoveryScope.Command && (LocalApp(routines,Clean(native.Text))!="" || NamedSite(routines,Clean(native.Text))!=""));
+            string word=Clean(native.Text);
+            if(native.Website && scope!=RecoveryScope.Command) {
+                // SAPI also marks literal words from its local grammar as web-eligible.
+                // No URLs, generic browser commands or unrelated words enter the reply path.
+                if(scope==RecoveryScope.ReplyBoundCloseTab)return Voice.BoundCloseWord(word);
+                return (scope==RecoveryScope.ReplyChrome || scope==RecoveryScope.ReplyNotepad || scope==RecoveryScope.ReplyLocalApp ||
+                    scope==RecoveryScope.ReplyNewTab) && (Affirm(word) || word=="confirm launch");
+            }
+            return !native.Website || (scope==RecoveryScope.Command && RoutineName(routines,word)!="");
         }
         internal static Transcript Pick(Transcript native,string alternate,RecoveryScope scope,HashSet<string> routines=null,string wake="") {
             if(!CanTry(native,scope,routines))return native;

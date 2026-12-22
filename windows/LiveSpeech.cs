@@ -54,7 +54,17 @@ namespace Batto {
                             var pcm=BoundedReplay();
                             if(pcm!=null)try{
                                 string text=local.Decode(pcm,pcm.Length,cancel);
-                                if(text!=null && !cancel.IsCancellationRequested)transcript=OfflineGrammar.Pick(transcript,text,scope,OfflineRoutines,wake);
+                                if(text!=null && !cancel.IsCancellationRequested) {
+                                    var first=transcript;
+                                    transcript=OfflineGrammar.Pick(first,text,scope,OfflineRoutines,wake);
+                                    // An injected native engine is a complete provider replacement, including
+                                    // genuinely absent Windows speech. Do not silently invoke the OS behind it.
+                                    if(native==null && scope==RecoveryScope.Command && (transcript==null || !transcript.Clear)) {
+                                        string exact=OfflineGrammar.MissingRoutineConfirmation(first,text,OfflineRoutines);
+                                        if(exact!="" && Speech.ConfirmsRoutine(pcm,exact,OfflineRoutines,cancel))
+                                            transcript=new Transcript(exact,true,offline:true);
+                                    }
+                                }
                             }finally{Array.Clear(pcm,0,pcm.Length);}
                         }
                         lock (buffer) return !aborted && sealedInput && !cancel.IsCancellationRequested ? transcript : null;
