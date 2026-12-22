@@ -28,13 +28,13 @@
   <main id="main">
     <section class="hero" aria-labelledby="name">
       <div class="intro">
-        <a class="release" href="https://github.com/simpleending/batto/releases/tag/v0.3.8">v0.3.8 · Release notes</a>
+        <a class="release" href="https://github.com/simpleending/batto/releases/tag/v0.3.8.7">v0.3.8.7 · Release notes</a>
         <h1 id="name"><img src="./wordmark.svg" width="568" height="124" alt="BATTO"></h1>
         <p class="tagline">Control Windows by voice.</p>
         <p class="copy">Open apps, switch tabs and scroll by speaking. For hands-free control, turn on <strong>Always listening</strong> and <strong>Auto</strong>.</p>
       </div>
       <div class="actions">
-        <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8/BATTO-Windows-x64.zip" aria-describedby="requirements">
+        <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8.7/BATTO-Windows-x64.zip" aria-describedby="requirements">
           <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
             <path d="m2 5 5 5-5 5m7 0h9"/>
           </svg>
@@ -52,7 +52,7 @@
 
     <section class="frame" id="example" aria-labelledby="example-title">
       <h2 class="visually-hidden" id="example-title">Hands-free control in action</h2>
-      <p id="description" class="visually-hidden">In this video, Always listening and Auto are on. “Open launcher” brings up BATTO. “Launch Chrome” opens the browser. “Open a website” shows sites to choose by voice. “GitHub” opens the site, then “open pull requests” goes to the pull request list. “Open Reddit” goes to reddit.com. “Open the Codex subreddit” opens r/codex. On an illustrated page, “scroll down”, “a little more” and “focus search” move the page and place the cursor. BATTO asks before opening example.com. “Yes” approves it. “Stop” turns off the microphone.</p>
+      <p id="description" class="visually-hidden">On Windows with Always listening and Auto enabled, “Move one tab to the right” switches from a project to its report. “New tab in Chrome” opens a third tab and keeps the other two. This silent, edited demonstration uses a test voice and sample documents; it does not show real-time recognition latency.</p>
       <video width="1440" height="900" playsinline muted preload="none"
         aria-labelledby="example-title" aria-describedby="description" disablepictureinpicture disableremoteplayback>
         <source src="./launcher.mp4" type="video/mp4">
@@ -60,7 +60,7 @@
       <noscript>
         <picture>
           <source media="(max-width: 36rem)" srcset="./portrait.jpg" width="900" height="1220">
-          <img src="./launcher.jpg" width="1440" height="900" alt="BATTO opens the launcher after the command “open launcher”.">
+          <img src="./launcher.jpg" width="1440" height="900" alt="BATTO opens a third Chrome tab and leaves the first two tabs in place.">
         </picture>
       </noscript>
     </section>
@@ -72,7 +72,7 @@
       </div>
       <div>
         <p>Extract the ZIP and open <strong>Batto.Windows.exe</strong>. In <strong>Settings → Voice</strong>, test your microphone and enable voice. Choose <strong>Always listening</strong>, turn on <strong>Auto</strong> and select <strong>Save and listen</strong>.</p>
-        <p>Say <q>open Reddit</q>, then <q>open the Codex subreddit</q>. Known sites open immediately. For a new address, check the destination and say <q>yes</q> or <q>no</q>.</p>
+        <p>Say <q>open Reddit</q>, then <q>open the Codex subreddit</q>. Known sites open immediately. If the bar asks before opening a link, check the destination and say <q>confirm open link</q> or choose Confirm. Say <q>cancel</q> to leave it closed.</p>
         <p>The voice bar stays visible while the mic is on. Nearby voices can trigger actions. Say <q>stop</q> or press <kbd>Esc</kbd> to end the session.</p>
       </div>
     </section>

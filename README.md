@@ -4,17 +4,17 @@ A local voice and keyboard launcher for Windows x64. Say **“scroll down”**, 
 
 [Download the Windows ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) · [Visit the website](https://trybatto.vercel.app/) · [Windows guide](docs/windows.md) · [License](LICENSE)
 
-[New in v0.3.8](https://github.com/simpleending/batto/releases/tag/v0.3.8): the voice bar opens into a single glass panel, and repeated missed frames no longer leave the launcher stuck mid-transition. Actual frame pacing varies with hardware and system load.
+[New in v0.3.8.7](https://github.com/simpleending/batto/releases/tag/v0.3.8.7): a bundled English speech model can recognize supported short commands on your CPU, even without a Windows speech recognizer. The microphone starts off. The voice bar shows exactly what to say when an action needs confirmation.
 
 ![BATTO launcher with app, site and browser actions](docs/launcher.png)
 
 ## Start in a minute
 
-The Windows ZIP includes Potion and Needle. BATTO checks Potion in the background as the launcher opens. There is no separate model download. Choose **Settings → Voice → Models** to test either model or turn it off. Open **Practice commands** for an offline walkthrough. [Guided control](docs/guided-control.md) covers numbered choices, the grid, corrections, drafts and site shortcuts.
+The Windows ZIP includes Potion, Needle and Whisper base.en. BATTO checks Potion in the background as the launcher opens. There is no separate model download. Choose **Settings → Voice → Models** to test either model or turn it off. Open **Practice commands** for an offline walkthrough. [Guided control](docs/guided-control.md) covers numbered choices, the grid, corrections, drafts and site shortcuts.
 
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
-3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. Check the extracted ZIP: if it contains `Speech/ggml-base.en.bin`, it includes **Whisper base.en**, an optional English command fallback. It runs on your CPU without a download, API key or cloud transcription. ZIPs without that folder use the installed US English Windows Speech recognizer. Windows Speech also handles broader commands and dictation. Windows microphone permission is required only for voice; keyboard control works without it. See [offline voice capabilities and limits](windows/offline-speech/BUILDING.md).
+3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. The v0.3.8.7 ZIP includes **Whisper base.en** for supported short English commands. It runs on your CPU without a download, API key or cloud transcription. ZIPs without that folder use the installed US English Windows Speech recognizer. Windows Speech also handles broader commands and dictation. Windows microphone permission is required only for voice; keyboard control works without it. See [offline voice capabilities and limits](windows/offline-speech/BUILDING.md).
 4. For hands-free control, choose **Always listening**, enable **Auto**, then **Save and listen**. Say “open a new tab in Chrome” or “open Antigravity” if installed. To browse the list, say “open launcher”, wait for the panel, then name an app or site. Nearby speech can trigger commands. Stop with **Esc** or the tray menu. BATTO starts with the microphone off each time. Use **Alt + L** to resume the saved mode.
 5. For push to talk instead, return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. For a confirmation, hold the displayed shortcut again, say the exact answer on the bar, then release. To approve without speaking, use the confirm button or **Alt + Y** if shown. **Esc** cancels. Try “focus composer” on a page with one visible message box.
 

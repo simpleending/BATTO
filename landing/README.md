@@ -10,7 +10,7 @@ Keep the setup guide and privacy notice in sync with the Windows release, includ
 
 ## Preview film
 
-The 47-second film opens on the voice bar. “Open launcher” resolves to the Windows panel before “Launch Chrome” appears. It combines native Windows captures with illustrated browser transitions and an example page at 60 fps. The wide film is 1440 × 900. Screens up to 36 rem wide start with a separately composed 900 × 1220 portrait film. Both run for 47 seconds. The site never records speech or controls the desktop.
+The 21-second film shows two routine commands in Auto: “Move one tab to the right” switches to a report, then “New tab in Chrome” opens a third tab without closing the others. The synthetic speech and example documents were tested in an isolated Windows browser. It is a silent edit, not a microphone-accuracy or latency benchmark. The 1440 × 900 desktop and 900 × 1220 portrait compositions run at 60 fps.
 
 The silent film can buffer as you scroll toward it and starts when most of it is in view. Data Saver skips early buffering where the browser reports that preference. It pauses offscreen or in a background tab and stops at the last frame. There are no player controls, chapters or replay links. The opening poster matches the first frame and stays visible if autoplay is blocked. Reduced motion and disabled scripts show the launcher result as a still. A text description covers the commands and their results.
 
