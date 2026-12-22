@@ -103,10 +103,10 @@ try {
   await page.emulateMedia({reducedMotion:"reduce"});
   const el=s=>page.locator(s);
   const copy=await el(".hero").textContent();
-  check("spoken launcher in hero and Auto tab switch in film",/open launcher/i.test(copy) && /move one tab to the right/i.test(await el("#description").textContent()));
+  check("spoken launcher and direct launch",/open launcher/i.test(copy) && /launch Chrome/i.test(await el("#description").textContent()) && !/type a name/i.test(copy));
   check("first command in hero",await el(".hero a[href='/docs#start']").isVisible());
-  check("guarded link instructions",/confirm open link/i.test(await el("#repository").textContent()));
-  check("film describes opening and retaining tabs",/new tab in Chrome.*third tab.*keeps the other two/i.test(await el("#description").textContent()));
+  check("site choice and confirmation",/open a website.*example\.com.*Yes/i.test(await el("#description").textContent()));
+  check("Reddit and the supported subreddit",/open reddit.*open the codex subreddit.*r\/codex/i.test(await el("#description").textContent()));
   const film=el("video");
   check("phone poster after resize",await film.evaluate(v=>v.poster.endsWith("/portrait.jpg") && v.currentSrc.endsWith("/portrait.mp4")));
   check("paper before playback",await film.evaluate(v=>getComputedStyle(v).backgroundColor===getComputedStyle(document.documentElement).backgroundColor));
@@ -145,13 +145,13 @@ try {
   await playing();
   const info=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
   report.playback.push(info);
-  check("portrait dimensions and duration",info[0]===900 && info[1]===1220 && Math.abs(info[2]-21)<.02);
+  check("portrait dimensions and duration",info[0]===900 && info[1]===1220 && Math.abs(info[2]-47)<.02);
   await page.evaluate(()=>scrollTo(0,0));
   await page.waitForFunction(()=>document.querySelector("video").paused);
   await film.scrollIntoViewIfNeeded();
   await playing();
   await page.waitForFunction(()=>document.querySelector("video").ended,null,{timeout:56000});
-  check("complete playback without error",await film.evaluate(v=>!v.error && v.currentTime>=20.98));
+  check("complete playback without error",await film.evaluate(v=>!v.error && v.currentTime>=46.98));
   await page.evaluate(()=>scrollTo(0,0));
   await frame();
   await page.evaluate(()=>document.querySelector("#example").scrollIntoView());
@@ -168,7 +168,7 @@ try {
   const wide=await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration]);
   check("desktop opening shot",await film.evaluate(v=>v.poster.endsWith("/launcher-start.jpg")));
   report.playback.push(wide);
-  check("landscape dimensions and duration",wide[0]===1440 && wide[1]===900 && Math.abs(wide[2]-21)<.02);
+  check("landscape dimensions and duration",wide[0]===1440 && wide[1]===900 && Math.abs(wide[2]-47)<.02);
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.waitForFunction(()=>document.querySelector("video").paused);
   check("motion preference stops active playback",await film.evaluate(v=>v.paused&&!v.ended));
