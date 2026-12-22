@@ -1,4 +1,4 @@
-param([switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
+param([switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$PrivateGuide,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
@@ -40,6 +40,15 @@ if ($OfflineWakeModel) {
     if ($LASTEXITCODE) { throw "Offline wake test returned $LASTEXITCODE" }
     return
 }
+if ($SemanticNavigation) {
+    $check=Join-Path $out 'Batto.NavigationSemantic.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:CatalogIntegration "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\NavigationSemanticVerify.cs" "$PSScriptRoot\NavigationCatalogVerify.cs"
+    if ($LASTEXITCODE) { throw "Semantic navigation tests failed to compile: $LASTEXITCODE" }
+    & $check
+    if ($LASTEXITCODE) { throw "Semantic navigation checks failed: $LASTEXITCODE" }
+    return
+}
+
 if ($AutoPolicy) {
     $check=Join-Path $out 'Batto.AutoPolicy.exe'
     & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:AutoRouteVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\AutoRouteVerify.cs"

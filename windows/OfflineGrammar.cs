@@ -43,6 +43,7 @@ namespace Batto {
         sealed class RoutineSet : HashSet<string> {
             internal readonly Dictionary<string,string> Apps=new Dictionary<string,string>(StringComparer.Ordinal);
             internal readonly Dictionary<string,string> Sites=new Dictionary<string,string>(StringComparer.Ordinal);
+            internal NavigationLexicon Navigation;
             internal RoutineSet():base(StringComparer.Ordinal){}
         }
         static string LocalApp(HashSet<string> vocabulary,string text) {
@@ -52,7 +53,7 @@ namespace Batto {
             return set.Apps.TryGetValue(key,out name)?name:"";
         }
         internal static HashSet<string> RoutineVocabulary(Catalog catalog) {
-            var words=new RoutineSet();
+            var words=new RoutineSet { Navigation=catalog.NavigationVocabulary() };
             foreach(var pair in catalog.Commands){
                 var k=pair.Value.Kind;var s=pair.Key;
                 if(!s.Contains(" ") || Blocks(s))continue;
@@ -83,7 +84,13 @@ namespace Batto {
         internal static string RoutineName(HashSet<string> vocabulary,string phrase){
             string text=Clean(phrase);
             var app=LocalApp(vocabulary,text);
-            return app!="" ? app : NamedSite(vocabulary,text);
+            if(app!="")return app;
+            var set=vocabulary as RoutineSet;
+            if(set!=null && !Blocks(text)) {
+                var intent=set.Navigation.Parse(text);
+                if(intent!=null)return Catalog.NavigationKey(intent);
+            }
+            return NamedSite(vocabulary,text);
         }
         internal static string[] VerificationWords(HashSet<string> vocabulary){
             var set=vocabulary as RoutineSet;
@@ -95,6 +102,17 @@ namespace Batto {
             if(name=="")return "";
             if(first==null)return name;
             var text=Clean(first.Text);
+            if(first.Text!=null && first.Text.Trim()!="" && text=="")return "";
+            if(!first.Clear && !first.Guided && !Blocks(text)) {
+                var set=vocabulary as RoutineSet;
+                var prefix=set==null?null:set.Navigation.Parse(text);
+                var full=set==null?null:set.Navigation.Parse(guess);
+                // A lossy "new tab" does not corroborate a destination. It only
+                // licenses replay of the whole recording against the actual wording,
+                // other targets and open dictation, never a silent launch on its own.
+                if(prefix!=null && prefix.Id=="" && prefix.NewTab && full!=null && full.Id!="" &&
+                   full.NewTab && (prefix.Browser=="" || prefix.Browser==full.Browser))return name;
+            }
             // A second pass cannot override an explicit different action, negative or competing app.
             if(first.Clear || first.Guided || first.ReviewTab || first.Website || Blocks(text) ||
                 RoutineName(vocabulary,text)!="")return "";
@@ -123,6 +141,10 @@ namespace Batto {
                 return (scope==RecoveryScope.ReplyChrome || scope==RecoveryScope.ReplyNotepad || scope==RecoveryScope.ReplyLocalApp ||
                     scope==RecoveryScope.ReplyNewTab) && (Affirm(word) || word=="confirm launch");
             }
+            // In ordinary command mode the configured free decoder gets a completed
+            // turn even when the OS address grammar guessed unfamiliar words. Its
+            // output must still pass semantic agreement or an independent replay.
+            if(scope==RecoveryScope.Command && routines is RoutineSet)return true;
             return !native.Website || (scope==RecoveryScope.Command && RoutineName(routines,word)!="");
         }
         internal static Transcript Pick(Transcript native,string alternate,RecoveryScope scope,HashSet<string> routines=null,string wake="") {
@@ -156,6 +178,20 @@ namespace Batto {
                 foreach(var y in Voice.YesWords)if(echo!="" && heard==y+echo.Substring(3))matchedEcho=true;
                 return same || (matchedEcho && (before=="" || before==heard || Affirm(before))) ?
                     new Transcript("yes",true,offline:true):native;
+            }
+            // The independent recognizers need not agree on spelling, word order or
+            // politeness. They MUST agree on one complete operation, target, tab
+            // disposition and browser. Silence, incompatible text and a partial
+            // hypothesis are not extra evidence. A single decoder cannot authorize.
+            var lex=routines as RoutineSet;
+            if(lex!=null && before!="") {
+                var primary=lex.Navigation.Parse(before);
+                if(primary!=null && heard!="") {
+                    string expected=Catalog.NavigationKey(primary);
+                    var other=lex.Navigation.Parse(heard);
+                    if(other==null || Catalog.NavigationKey(other)!=expected)return null;
+                    return new Transcript(expected,true,offline:true);
+                }
             }
             string site=NamedSite(routines,before);
             if(site!="") {

@@ -32,6 +32,11 @@ namespace Batto {
             return phrase.StartsWith(wake + " ", StringComparison.Ordinal) ? phrase.Substring(wake.Length + 1) : null;
         }
 
+        internal static Item ResolveFinal(Catalog catalog,string complete) {
+            // Keep complete request mood for the semantic parser: legacy CommandText
+            // may remove "would you" and leave a question mark on the imperative.
+            return complete==null?null:catalog.Exact(complete);
+        }
         internal static bool MayAuto(Item item, string phrase, bool always) {
             if (item.Kind==Kind.Address) return false; // Arbitrary URLs always need their own review.
             if (item.Launchable) return true;

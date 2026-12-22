@@ -118,7 +118,8 @@ namespace Batto {
                 if (elapsed.ElapsedMilliseconds > limit) Ready("");
                 return;
             }
-            if (!turn.Valid || elapsed.ElapsedMilliseconds > limit) { End(""); return; }
+            bool valid=turn.Valid;
+            if (!valid || elapsed.ElapsedMilliseconds > limit) { if(valid)Diagnostics.TurnBudgetEnded(); End(completionClock.IsRunning ? "Voice target expired or changed. Try again." : ""); return; }
             if (speech == null) return;
             if (speech.Binding.IsCompleted && !speech.Binding.Result) { End("Can’t verify this window. Try another."); return; }
             if (gate.NoiseOnly || gate.TooLong) {
@@ -145,7 +146,7 @@ namespace Batto {
             }
             wakeBinding = speech.Binding;
             gate.Clear(false);
-            Phase(Offline.Enabled && !Offline.Ready ? 39000 : Offline.Enabled ? 9500 : 3500);
+            Phase(Offline.CommandWait(3500));
             hud.Show("Checking locally…", "Mic on");
             await Recognize(current);
         }
@@ -153,6 +154,7 @@ namespace Batto {
         void AmbientResult(Target current, Transcript result) {
             string phrase = Listening.Match(result, afterWake ? "" : Wake);
             if (phrase == null) {
+                Diagnostics.Route(VoiceDiagnostics.Routing.Unclear);
                 End(afterWake || Wake=="" ? (result==null ? "No clear words. Settings: Test microphone." :
                     "No clear command. Try “open Chrome”.") : "");
                 return;
@@ -164,19 +166,21 @@ namespace Batto {
                 hud.Show("Ready for one command", "Mic on   ·   Same window   ·   6 seconds");
                 return;
             }
+            string complete=phrase;
             phrase=Catalog.CommandText(phrase);
             if (!current.IsLauncher && ScreenCommand(current,phrase)) return;
-            var item = app.Prefs.Catalog.Exact(phrase);
+            var item = Listening.ResolveFinal(app.Prefs.Catalog,complete);
             if(item!=null && item.Kind==Kind.Scroll)item=ScrollSize(item,phrase,current.AppName);
             if(current.IsLauncher) {
                 if(item==null) item=app.Prefs.Catalog.Exact("open "+phrase);
                 if(item!=null && !item.Launchable && !item.OpensPanel) item=null;
             }
-            if (item == null) { End("No match. Try “open launcher”."); return; }
+            if (item == null) { Diagnostics.Route(VoiceDiagnostics.Routing.NoMatch); End("No match. Try “open launcher”."); return; }
             Route(current, item, Listening.MayAuto(item, phrase, Wake == ""));
         }
 
         void End(string message, bool keepDirection = false) {
+            Diagnostics.TurnEnded();
             interruptible=false;interruption.Clear(false);
             if(completionClock.IsRunning) {
                 var capture=mic as HoldRecorder;

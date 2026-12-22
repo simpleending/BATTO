@@ -15,7 +15,7 @@ namespace Batto {
         internal Task<Transcript> Completed { get { return result; } }
         internal volatile string Partial = "";
         internal volatile bool ShortCommand;
-        internal VoiceDiagnostics.Sample Diagnostics;
+        internal volatile VoiceDiagnostics.Sample Diagnostics;
         internal readonly OfflineSpeech Offline;
         internal readonly RecoveryScope OfflineScope;
         internal readonly System.Collections.Generic.HashSet<string> OfflineRoutines;
@@ -53,7 +53,7 @@ namespace Batto {
                         if(local!=null && local.Enabled && !cancel.IsCancellationRequested && OfflineGrammar.CanTry(transcript,scope,OfflineRoutines)){
                             var pcm=BoundedReplay();
                             if(pcm!=null)try{
-                                string text=local.Decode(pcm,pcm.Length,cancel);
+                                string text=local.Decode(pcm,pcm.Length,cancel,Diagnostics);
                                 if(text!=null && !cancel.IsCancellationRequested) {
                                     var first=transcript;
                                     transcript=OfflineGrammar.Pick(first,text,scope,OfflineRoutines,wake);
@@ -61,7 +61,7 @@ namespace Batto {
                                     // genuinely absent Windows speech. Do not silently invoke the OS behind it.
                                     if(native==null && scope==RecoveryScope.Command && (transcript==null || !transcript.Clear)) {
                                         string exact=OfflineGrammar.MissingRoutineConfirmation(first,text,OfflineRoutines);
-                                        if(exact!="" && Speech.ConfirmsRoutine(pcm,exact,OfflineRoutines,cancel))
+                                        if(exact!="" && Speech.ConfirmsRoutine(pcm,exact,OfflineRoutines,cancel,text))
                                             transcript=new Transcript(exact,true,offline:true);
                                     }
                                 }

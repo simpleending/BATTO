@@ -49,9 +49,10 @@ namespace Batto {
             string text=input.Trim();
             if(text.EndsWith(" please",StringComparison.OrdinalIgnoreCase))text=text.Substring(0,text.Length-7);
             string browser;
-            string destination=SiteRequest(text,out browser);
+            bool newTab;string destination=SiteRequest(text,out browser,out newTab);
             var site=ParseAddress(destination,speech);
-            return site==null ? null : site.InBrowser(browser);
+            if(site==null)return null;
+            var result=site.InBrowser(browser);return newTab?result.InNewTab():result;
         }
         static Item ParseAddress(string text,bool speech) {
             string q=CommandText(text);

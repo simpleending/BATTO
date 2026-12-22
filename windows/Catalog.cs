@@ -16,10 +16,15 @@ namespace Batto {
         internal string Hint;
         internal string Browser {get;private set;}
         internal Item Site {get;private set;}
+        internal bool RequiresNewTab {get;private set;}
+        internal Item InNewTab() {
+            if((Kind!=Kind.Website&&Kind!=Kind.Address) || RequiresNewTab)return this;
+            var route=(Item)MemberwiseClone();route.Site=Site??this;route.RequiresNewTab=true;return route;
+        }
         internal Item InBrowser(string browser) {
             if(String.IsNullOrEmpty(browser))return this;
             var route=(Item)MemberwiseClone();
-            route.Site=this;
+            route.Site=Site??this;
             route.Browser=browser;
             route.Hint=Catalog.BrowserLabel(browser)+" · "+Hint;
             return route;
@@ -283,6 +288,7 @@ namespace Batto {
             var scroll=Scroll(q);
             if(scroll!=null) return scroll;
             if(q.Length>180)return null;
+            var navigation=SemanticNavigation(phrase);if(navigation!=null)return navigation;
             var item=Known(q);
             if(item!=null)return item;
             return BrowserRequest(q);

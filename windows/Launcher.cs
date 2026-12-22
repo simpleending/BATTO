@@ -480,25 +480,17 @@ namespace Batto {
             }
         }
         internal static Item BrowserHost(Catalog catalog, string app) {
-            if(Catalog.BrowserLabel(app)!="")return catalog.BrowserApp(app);
-            return catalog.BrowserApp("chrome") ?? catalog.BrowserApp("msedge") ??
-                catalog.BrowserApp("firefox") ?? catalog.BrowserApp("brave");
+            return BrowserLaunchPlan.Host(catalog,app);
         }
-
         internal static ProcessStartInfo Destination(Catalog catalog,Item item,string originalApp) {
-            if(!catalog.CanOpen(item))return null;
-            var requested=item.Kind==Kind.NewTab && item.Path!="" ? item.Path : item.Browser;
-            var host=item.Kind==Kind.App ? item : BrowserHost(catalog,requested ?? originalApp);
-            return host==null ? null : new ProcessStartInfo(host.Path,host==item ? "" : item.Kind==Kind.NewTab ? "about:blank" : item.Path) {
-                UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(host.Path)
-            };
+            var plan=BrowserLaunchPlan.Resolve(catalog,item,originalApp);
+            return plan==null?null:plan.StartInfo;
         }
-
         public void OpenApp(Item item,string originalApp) {
-            var start=Destination(Prefs.Catalog,item,Preferred(originalApp));
-            if (start==null) { voice.Stop("That browser is unavailable. Choose an installed browser."); return; }
+            var plan=BrowserLaunchPlan.Resolve(Prefs.Catalog,item,Preferred(originalApp));
+            if (plan==null) { voice.Stop("That app or browser is unavailable."); return; }
             try {
-                using (Process.Start(start)) { }
+                plan.Dispatch(request=>{using(Process.Start(request.StartInfo)){}});
                 if (view.IsVisible) Hide();
             } catch (Exception) { voice.Stop("App unavailable. Check its installation."); }
         }

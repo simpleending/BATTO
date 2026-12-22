@@ -151,7 +151,8 @@ namespace Batto {
             switch(micCheck.Result) {
                 case MicrophoneCheck.State.Measuring: status="Mic on. Speak normally. This stops in 3 seconds."; break;
                 case MicrophoneCheck.State.Signal: status="Input detected. Microphone off."; break;
-                case MicrophoneCheck.State.Quiet: status="No clear input. Check your device and try again. Mic off."; break;
+                case MicrophoneCheck.State.NoFrames: status="The device opened, but no audio frames arrived. Check the selected Windows input. Mic off."; break;
+                case MicrophoneCheck.State.Quiet: status="Input arrived, but too little was above the test level. Check input volume or mic distance. Mic off."; break;
                 case MicrophoneCheck.State.Unavailable: status="Microphone unavailable. Check Windows microphone access."; break;
                 case MicrophoneCheck.State.Interrupted: status="Input interrupted. Microphone off. Try again."; break;
                 case MicrophoneCheck.State.Cancelled: status="Test stopped. Microphone off."; break;
@@ -159,7 +160,7 @@ namespace Batto {
             }
             Visible("VoiceDiagnosticsStatus",voice.Diagnostics.Enabled);
             Text("VoiceDiagnosticsStatus",voice.Diagnostics.Enabled ?
-                "Microsoft Speech Recognizer 8.0 (US English). "+voice.Diagnostics.Describe()+
+                "Local voice troubleshooting. "+voice.Diagnostics.Describe()+
                 " Nothing is saved. Turn troubleshooting off to clear." : "");
             Text("MicCheckStatus",status);
             Get<Button>("TestMicrophone").Content=micCheck.Running ? "Stop test" : "Test microphone";

@@ -16,7 +16,7 @@ namespace Batto {
             FastRuntimeSha="ef00f01a5ae1e4d416c3e50e1e58fde98a809f024390a0ce9806d27e191e15a9";
         const long RuntimeBytes=1839104,FastRuntimeBytes=1877504;
         internal const int WindowBytes=256000; // Up to 8s; reject the whole overlong command, never act on a clipped prefix.
-        const int FastBudget=8500,BasicBudget=26000,ColdBudget=30000,IdleMs=60000;
+        const int FastBudget=RecognitionBudget.Fast,BasicBudget=RecognitionBudget.Basic,ColdBudget=RecognitionBudget.Cold,IdleMs=60000;
         readonly object gate=new object();
         readonly Timer idle;
         Process worker; Task<bool> ready; FileStream modelLock,binLock;
@@ -25,6 +25,13 @@ namespace Batto {
         long eventId,frame,settings;
         int busy;
         internal bool Enabled {get{lock(gate)return modelLock!=null;}}
+        internal int CommandWait(int nativeOnlyMs) {
+            lock(gate){
+                if(modelLock==null)return nativeOnlyMs;
+                bool warm=worker!=null && ready!=null && ready.Status==TaskStatus.RanToCompletion && ready.Result;
+                return RecognitionBudget.Command(warm,accelerated);
+            }
+        }
         internal bool Ready {get{lock(gate)return worker!=null && ready!=null && ready.Status==TaskStatus.RanToCompletion && ready.Result;}}
         internal bool Running {get{lock(gate)return worker!=null;}}
         internal OfflineSpeech(){idle=new Timer(_=>Idle(),null,Timeout.Infinite,Timeout.Infinite);}
@@ -130,7 +137,8 @@ namespace Batto {
             var words=new byte[size]; try{ReadFully(s,words,size);foreach(byte b in words)if(b<32 || b>126)throw new InvalidDataException("Invalid local text.");
                 return Encoding.ASCII.GetString(words);}finally{Array.Clear(words,0,words.Length);}
         }
-        internal string Decode(byte[] pcm,int count,CancellationToken stop) {
+        internal string Decode(byte[] pcm,int count,CancellationToken stop) {return Decode(pcm,count,stop,null);}
+        internal string Decode(byte[] pcm,int count,CancellationToken stop,VoiceDiagnostics.Sample observation) {
             if(stop.IsCancellationRequested || pcm==null || count<4800 || count>WindowBytes || count>pcm.Length || (count&1)!=0)return null;
             // No queue and no unbounded copies/processes. An overlapping/faulted call fails closed.
             if(Interlocked.CompareExchange(ref busy,1,0)!=0)return null;
@@ -140,8 +148,15 @@ namespace Batto {
                     idle.Change(Timeout.Infinite,Timeout.Infinite);p=StartLocked();startup=ready;budget=accelerated?FastBudget:BasicBudget;n=frame++;run=++eventId;}
                 using(var limit=CancellationTokenSource.CreateLinkedTokenSource(stop)){
                     limit.CancelAfter(ColdBudget+budget);
-                    using(limit.Token.Register(()=>{lock(gate){if(run==eventId && Object.ReferenceEquals(p,worker))DropLocked();}})){
-                        if(!startup.Wait(ColdBudget,limit.Token) || !startup.Result){Drop(p);return null;}
+                    using(limit.Token.Register(()=>{
+                        if(observation!=null)observation.LocalDeadline(stop.IsCancellationRequested);
+                        lock(gate){if(run==eventId && Object.ReferenceEquals(p,worker))DropLocked();}
+                    })){
+                        bool started=startup.Wait(ColdBudget,limit.Token);
+                        if(!started || !startup.Result){
+                            if(!started && observation!=null)observation.LocalDeadline(stop.IsCancellationRequested);
+                            Drop(p);return null;
+                        }
                         limit.Token.ThrowIfCancellationRequested();limit.CancelAfter(budget);
                         packet=new byte[count+12];Buffer.BlockCopy(BitConverter.GetBytes(count),0,packet,0,4);Buffer.BlockCopy(BitConverter.GetBytes(n),0,packet,4,8);Buffer.BlockCopy(pcm,0,packet,12,count);
                         var input=p.StandardInput.BaseStream;input.Write(packet,0,packet.Length);input.Flush();

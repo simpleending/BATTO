@@ -249,11 +249,19 @@ namespace Batto {
         }
 
         internal static bool Affirms(string words) { return Array.IndexOf(Voice.YesWords,words)>=0 || words=="yes please" || words=="confirm" || words=="go ahead"; }
+        // Keep the known desktop recognizer first. Alternate installed English
+        // recognizers are only used with their own culture and the same admission gates.
+        static RecognizerInfo EnglishRecognizer() {
+            var installed=SpeechRecognitionEngine.InstalledRecognizers();
+            return installed.FirstOrDefault(r=>String.Equals(r.Id,"MS-1033-80-DESK",StringComparison.OrdinalIgnoreCase)) ??
+                installed.FirstOrDefault(r=>String.Equals(r.Culture.Name,System.Globalization.CultureInfo.CurrentUICulture.Name,
+                    StringComparison.OrdinalIgnoreCase)&&r.Culture.TwoLetterISOLanguageName=="en") ??
+                installed.FirstOrDefault(r=>r.Culture.TwoLetterISOLanguageName=="en");
+        }
         static SpeechRecognitionEngine CreateEngine(string[] commands,string wake,bool limitedReply=false) {
             SpeechRecognitionEngine engine=null;
             try {
-                var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(
-                    r => r.Id.Equals("MS-1033-80-DESK", StringComparison.OrdinalIgnoreCase));
+                var info = EnglishRecognizer();
                 if(info==null)return null;
                 engine=new SpeechRecognitionEngine(info);
                 bool reply=Voice.ReplyGrammar(commands) && wake=="";
@@ -395,7 +403,9 @@ namespace Batto {
                         done.Set();
                     };
                     engine.RecognizeAsync(RecognizeMode.Multiple);
-                    if (WaitHandle.WaitAny(new[] { done, cancel.WaitHandle }, timeout) != 0) {
+                    int waitResult=WaitHandle.WaitAny(new[] { done, cancel.WaitHandle }, timeout);
+                    if (waitResult != 0) {
+                        if(live!=null && live.Diagnostics!=null)live.Diagnostics.NativeWait(waitResult,cancel.IsCancellationRequested);
                         engine.RecognizeAsyncCancel();
                         done.WaitOne(500);
                         return null;
@@ -428,12 +438,24 @@ namespace Batto {
         // complete, explicitly named installed app or curated new-site tab. Independently
         // corroborate that SAME destination against a closed, competing Windows grammar.
         // Do not substitute this for wake detection, vague commands or any gated operation.
-        internal static bool ConfirmsRoutine(byte[] pcm,string expected,HashSet<string> vocabulary,CancellationToken cancel){
+        internal static bool ConfirmsRoutine(byte[] pcm,string expected,HashSet<string> vocabulary,CancellationToken cancel,string observed=null){
             if(cancel.IsCancellationRequested || pcm==null || pcm.Length<12000 || pcm.Length>OfflineSpeech.WindowBytes ||
                 expected=="" || OfflineGrammar.RoutineName(vocabulary,expected)!=expected)return false;
             var words=OfflineGrammar.VerificationWords(vocabulary);if(words.Length==0)return false;
+            // One replay-only candidate for this turn, never added to the permanent
+            // vocabulary. No verifier if the independent decoder did not name a
+            // registered navigation action exactly. SAPI keeps all competing choices.
+            bool dynamic=false;
+            if(!String.IsNullOrWhiteSpace(observed) && observed.Length<=96 &&
+               OfflineGrammar.RoutineName(vocabulary,observed)==expected) {
+                string surface=observed.Trim().TrimEnd('.', '!', '?').Replace(',', ' ').ToLowerInvariant();
+                if(System.Text.RegularExpressions.Regex.IsMatch(surface,@"\A[a-z0-9]+(?: +[a-z0-9]+)*\z") &&
+                   !Array.Exists(words,w=>w==surface)) {
+                    words=words.Concat(new[]{surface}).ToArray();dynamic=true;
+                }
+            }
             try {
-                var info=SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(r=>r.Id=="MS-1033-80-DESK");
+                var info=EnglishRecognizer();
                 if(info==null)return false;
                 // Dispose the engine before the wait handle: cancellation may raise its final event.
                 using(var done=new ManualResetEvent(false))
@@ -442,6 +464,7 @@ namespace Batto {
                     e.MaxAlternates=12;
                     var names=new GrammarBuilder{Culture=info.Culture};names.Append(new Choices(words));
                     e.LoadGrammar(new Grammar(names){Name="named"});
+                    if(dynamic)e.LoadGrammar(new DictationGrammar());
                     var reject=new GrammarBuilder{Culture=info.Culture};
                     reject.Append(new Choices("do not","don't","never","please don't","not now","cancel","stop","no","instead","don't do that","do nothing","wait","close this tab","close it","notepad","a new tablet","I guess","yes","chess","Jess","open it","do not open chrome","do not open notepad","don't open calculator","do not open youtube"));
                     e.LoadGrammar(new Grammar(reject){Name="other"});

@@ -53,6 +53,7 @@ namespace Batto {
         }
 
         internal void Stop(string message = "", bool keepDirection = false) {
+            Diagnostics.TurnEnded();
             interruptible=false;interruption.Clear(false);
             if(!keepDirection) ClearHints();
             ClearMark();
@@ -111,7 +112,7 @@ namespace Batto {
             if (turn.Cancellation.IsCancellationRequested || (mic != null && (!turn.Valid || !hud.Visible))) {
                 Stop("The target changed. Try again."); return;
             }
-            if (elapsed.ElapsedMilliseconds > limit) { Stop("Time’s up. Hold to try again."); return; }
+            if (elapsed.ElapsedMilliseconds > limit) { Diagnostics.TurnBudgetEnded(); Stop("Time’s up. Hold to try again."); return; }
             if (mic == null) return;
             if (speech.Binding.IsCompleted && !speech.Binding.Result) { Stop("Can’t verify this window. Try again."); return; }
             if (speech.Audio.Failed) { Stop("Local speech unavailable. Try again or type."); return; }
@@ -188,7 +189,7 @@ namespace Batto {
             catch (System.IO.IOException) { Stop(); Application.Current.Shutdown(1); return; }
             mic = null;
             if (!captured) { Stop("Try holding a little longer."); return; }
-            if (!approvalCapture) Phase(Offline.Enabled && !Offline.Ready ? 39000 : 9500);
+            if (!approvalCapture) Phase(Offline.CommandWait(9500));
             // Do not remove then re-create a pending prompt while checking the same reply.
             if(!approvalCapture)hud.Show(Offline.Enabled && !Offline.Ready ? "Preparing local speech." : "Recognizing locally.", "Microphone off");
             else if(pending!=null)ShowApproval(pending);
@@ -210,6 +211,8 @@ namespace Batto {
             var offered=approvalCapture ? pending : null;
             if (offered!=null) { approvalCapture=false; checkingApproval=true; }
             var capturedTurn=speech;
+            var observed=capturedTurn.Audio.Diagnostics;
+            if(observed!=null)observed.EndpointReached();
             var completion = capturedTurn.Finish();
             speech = null;
             var result = await completion;
@@ -234,7 +237,11 @@ namespace Batto {
                 var isolated=Catalog.Clean(result.Text);
                 if(Speech.Affirms(isolated) || isolated=="no thanks") {End("Nothing is waiting for confirmation.");return;}
             }
-            if(!await capturedTurn.Binding) { End("Couldn't verify this window. Try BATTO's launcher."); return; }
+            bool bound=await capturedTurn.Binding;
+            if(!RecognitionBudget.MayDeliver(current==turn,current.Valid,bound,current.Cancellation.IsCancellationRequested,elapsed.ElapsedMilliseconds,limit)) {
+                if(current==turn) End(bound ? "Voice target expired or changed. Try again." : "Couldn't verify this window. Try BATTO's launcher.");
+                return;
+            }
             if(handsFree && endpoint>0 && endpoint<SoundGate.FullSilenceMs && result!=null) {
                 string fast=Listening.Match(result,afterWake ? "" : Wake);
                 if(fast==null || !SoundGate.Short(fast)){End("Try the full command again.");return;}
@@ -375,10 +382,8 @@ namespace Batto {
         }
         bool TryExplicitClose(Target current,Transcript result) {
             string words=Listening.Match(result,handsFree && !afterWake ? Wake : "");
-            if(words==null || !(words=="close this tab" || words=="close the current tab" || words=="close my current tab" ||
-                words.StartsWith("close this tab in ",StringComparison.Ordinal)))return false;
-            var tab=app.Prefs.Catalog.Exact(words);
-            if(tab==null || tab.Kind!=Kind.CloseTab || (tab.Path!=null && tab.Path!=current.AppName))return false;
+            var tab=app.Prefs.Catalog.SelectedTabToClose(words,current.AppName);
+            if(tab==null)return false;
             // CloseTab posts only the verified native close request; unsaved-data prompts belong to the browser.
             Execute(current,tab,true);return true;
         }
@@ -386,6 +391,7 @@ namespace Batto {
             // Auto must not turn single-engine guesses into clicks or yes/no loops.
             // Leave listening armed for a fresh, complete request; don't queue an app.
             if(app.Prefs.Auto && (item.Kind==Kind.App || item.Kind==Kind.Website || item.Kind==Kind.NewTab)){
+                Diagnostics.Route(VoiceDiagnostics.Routing.Unclear);
                 string label=item.Kind==Kind.App ? "app" : "tab";
                 End("No "+label+" opened. Say 'open "+item.Name+"'.");return;
             }
@@ -404,7 +410,8 @@ namespace Batto {
                     End("Which way? Say “up” or “down”."); return;
                 }
             }
-            if (app.Prefs.Auto && AutoCanRun(item.Kind,clear)) { Execute(current,item,true); return; }
+            if (app.Prefs.Auto && AutoCanRun(item.Kind,clear)) { Diagnostics.Route(VoiceDiagnostics.Routing.AutoVerified); Execute(current,item,true); return; }
+            Diagnostics.Route(VoiceDiagnostics.Routing.AwaitingApproval);
             current.ReleaseGuard();
             OfferApproval(current,item);
         }
@@ -458,7 +465,7 @@ namespace Batto {
             }
             bool same = await Task.Run(() => current.Recheck() && (item.Guard==null || item.Guard()));
             if (current != turn) return;
-            if ((!item.MovesWindow && !item.Launchable) || !same || !current.Claim()) { End("Target changed. Try again."); return; }
+            if ((!item.MovesWindow && !item.Launchable) || !same || !current.Claim()) { Diagnostics.Route(VoiceDiagnostics.Routing.TargetChanged); End("Target changed. Try again."); return; }
             if (item.MovesWindow) { End(moves.Apply(current.Window,item.Kind)); return; }
             if(lockedApp!="") {
                 var launcher=app as Launcher;
@@ -468,6 +475,7 @@ namespace Batto {
                 }
             }
             End("");
+            Diagnostics.Route(VoiceDiagnostics.Routing.Started);
             app.OpenApp(item,current.AppName);
         }
     }

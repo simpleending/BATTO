@@ -24,16 +24,16 @@ namespace Batto {
         }
 
         // Strip one browser qualifier, preserving the spelling of a literal URL and its path.
-        static string SiteRequest(string text,out string id) {
-            id="";
+        static string SiteRequest(string text,out string id,out bool newTab) {
+            id="";newTab=false;
             if(!text.Contains(" "))return text;
             const RegexOptions options=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
             var m=Regex.Match(text,@"\A(?:in |on |using )?"+BrowserWord+@",? (?<site>(?:open|launch|visit|go to|take me to) .+)\z",options);
             if(!m.Success)m=Regex.Match(text,@"\A(?:open|launch|start) "+BrowserWord+@" (?:to|at|and go to) (?<subject>.+)\z",options);
-            if(!m.Success)m=Regex.Match(text,@"\A(?:open|create) (?:a )?new (?:"+BrowserWord+@" )?tab(?: "+InBrowser+@")? (?:for|to|with) (?<subject>.+)\z",options);
-            if(!m.Success)m=Regex.Match(text,@"\A(?<site>.+?) (?:(?:in|on) (?:a )?new (?:"+BrowserWord+@" )?tab(?: "+InBrowser+@")?|"+InBrowser+@")\z",options);
+            if(!m.Success)m=Regex.Match(text,@"\A(?:open|create) (?:a )?(?<newtab>new) (?:"+BrowserWord+@" )?tab(?: "+InBrowser+@")? (?:for|to|with) (?<subject>.+)\z",options);
+            if(!m.Success)m=Regex.Match(text,@"\A(?<site>.+?) (?:(?:in|on) (?:a )?(?<newtab>new) (?:"+BrowserWord+@" )?tab(?: "+InBrowser+@")?|"+InBrowser+@")\z",options);
             if(!m.Success || m.Groups["browser"].Captures.Count>1)return text;
-            id=BrowserId(m.Groups["browser"].Value);
+            id=BrowserId(m.Groups["browser"].Value);newTab=m.Groups["newtab"].Success;
             return m.Groups["subject"].Success ? "open "+m.Groups["subject"].Value : m.Groups["site"].Value;
         }
 
@@ -53,12 +53,28 @@ namespace Batto {
                 foreach(var spoken in names){
                     foreach(var prefix in new[]{"open new ","open a new "}){
                         var phrase=prefix+spoken+" tab";
-                        namedTabs[phrase]=site;
+                        namedTabs[phrase]=site.InNewTab();
                         foreach(var tab in browsers)
-                            namedTabs[phrase+" in "+Clean(BrowserLabel(tab.Path))]=site.InBrowser(tab.Path);
+                            namedTabs[phrase+" in "+Clean(BrowserLabel(tab.Path))]=site.InBrowser(tab.Path).InNewTab();
                     }
                 }
             }
+        }
+        // Only an explicit request for this one browser's selected tab. The
+        // live caller additionally requires a clear native final, matching scope,
+        // active foreground and a pinned tab. The browser's own dirty-page
+        // dialog and the last-tab guard remain in control.
+        internal Item SelectedTabToClose(string raw,string activeBrowser) {
+            if(String.IsNullOrWhiteSpace(raw)||raw.Length>160||BrowserLabel(activeBrowser)=="")return null;
+            string q=Clean(raw);
+            bool ask=q.StartsWith("could you ",StringComparison.Ordinal)||q.StartsWith("would you ",StringComparison.Ordinal)||q.StartsWith("can you ",StringComparison.Ordinal);
+            if(q.EndsWith("?",StringComparison.Ordinal)&&!ask)return null;
+            if(ask)q=q.Substring(q.IndexOf("you ",StringComparison.Ordinal)+4);
+            q=q.TrimEnd('.','!','?');
+            var m=Regex.Match(q,@"\A(?:please )?close (?:out )?(?:(?:(?:my|the|this) )?(?:(?:active|selected|current) )?(?:"+BrowserWord+@" )?tab|the tab i(?:'m| am) on)(?: "+InBrowser+@")?(?: please)?\z");
+            if(!m.Success||m.Groups["browser"].Captures.Count>1)return null;
+            string requested=BrowserId(m.Groups["browser"].Value);
+            return requested!=""&&requested!=activeBrowser?null:new Item(Kind.CloseTab,"Close this tab","Close the selected browser tab","\uE711",activeBrowser);
         }
         Item BrowserRequest(string q) {
             Item named;if(namedTabs.TryGetValue(q,out named))return named;
@@ -73,11 +89,12 @@ namespace Batto {
                     return m.Groups["browser"].Success ? new Item(Kind.CloseTab,"Close this tab","Ask before closing","\uE711",BrowserId(m.Groups["browser"].Value)) : Commands["close this tab"];
             }
             string browser;
-            var subject=SiteRequest(q,out browser);
+            bool newTab;var subject=SiteRequest(q,out browser,out newTab);
             if(subject==q)return null;
             var site=Known(subject);
             if(site==null && !subject.StartsWith("open ",StringComparison.Ordinal))site=Known("open "+subject);
-            return site!=null && site.Kind==Kind.Website ? site.InBrowser(browser) : null;
+            if(site==null || site.Kind!=Kind.Website)return null;
+            var resolved=site.InBrowser(browser);return newTab?resolved.InNewTab():resolved;
         }
     }
 }
