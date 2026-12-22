@@ -65,7 +65,7 @@ class CatalogIntegration {
    var a=c.Exact(danger);
    Check(a==null||BrowserLaunchPlan.Resolve(c,a,"chrome")==null,"not a validated browser plan");
   }
-  Check(BrowserLaunchPlan.Resolve(c,new Item(Kind.Website,"Fake","bad","","https://example.test/").InNewTab(),"chrome")==null,"forged site rejected before any start");
+  Check(BrowserLaunchPlan.Resolve(c,new Item(Kind.Website,"Fake","www.youtube.com","","https://example.test/").InNewTab(),"chrome")==null,"forged site rejected before any start");
   Check(Listening.Match(new Transcript("open YouTube",false),"")==null,"uncorroborated dictation never auto-navigates");
   Check(Listening.Match(new Transcript("open YouTube",true),"hey batto")==null,"wake not bypassed");
   Check(RecognitionBudget.Command(true,false)>26000&&RecognitionBudget.Command(true,true)>8500 &&
