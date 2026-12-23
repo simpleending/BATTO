@@ -36,7 +36,7 @@
         <h1>Docs</h1>
         <p class="lead">Your first command is <q>open launcher</q>. The BATTO panel opens over your current window.</p>
         <div class="get-app">
-          <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8.9/BATTO-Windows-x64.zip">Download for Windows</a>
+          <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8.10/BATTO-Windows-x64.zip">Download for Windows</a>
           <span>Unsigned ZIP · x64</span>
         </div>
       </div>
@@ -58,7 +58,7 @@
           <h2>Your first command</h2>
           <p>You'll need Windows x64. Keyboard control needs no microphone. For voice, allow desktop apps to use the microphone in Windows settings, then enable voice in BATTO. Windows Speech provides the broadest command support and dictation.</p>
           <ol>
-          <li><strong>Open BATTO.</strong> <a href="https://github.com/simpleending/batto/releases/download/v0.3.8.9/BATTO-Windows-x64.zip">Download the ZIP</a> and compare its SHA-256 with the <a href="https://github.com/simpleending/batto/releases/download/v0.3.8.9/BATTO-Windows-x64.zip.sha256">release checksum</a>. Extract the whole folder and run <code>Batto.Windows.exe</code>. Potion comes with the app and checks itself in the background. You can start typing immediately.</li>
+          <li><strong>Open BATTO.</strong> <a href="https://github.com/simpleending/batto/releases/download/v0.3.8.10/BATTO-Windows-x64.zip">Download the ZIP</a> and compare its SHA-256 with the <a href="https://github.com/simpleending/batto/releases/download/v0.3.8.10/BATTO-Windows-x64.zip.sha256">release checksum</a>. Extract the whole folder and run <code>Batto.Windows.exe</code>. Potion comes with the app and checks itself in the background. You can start typing immediately.</li>
           <li><strong>Set up voice.</strong> In <strong>Settings → Voice</strong>, select <strong>Test microphone</strong> and speak for three seconds. Turn on <strong>Enable voice</strong>, choose <strong>Push to talk</strong> and select <strong>Save settings</strong>.</li>
           <li><strong>Try it.</strong> Hide the empty panel with <kbd>Esc</kbd>. Hold <kbd>Alt</kbd> + <kbd>B</kbd>, say <q>open launcher</q> and release. The panel appears over your window.</li>
           </ol>
@@ -70,10 +70,10 @@
         </section>
         <section id="release">
           <h2>Latest Windows release</h2>
-          <p><a class="release-notes" href="https://github.com/simpleending/batto/releases/tag/v0.3.8.9">v0.3.8.9</a> recognizes more ways to name a supported app or site. <q>New YouTube tab</q> and <q>new tab YouTube</q> request the same destination. In Auto, a clear supported command can run once without a second prompt. A new or uncertain address still needs review.</p>
-          <p>If a command stops short, turn on <strong>Troubleshoot voice for this session</strong> under <strong>Settings → Voice</strong>. It distinguishes no audio frames from a quiet signal and can show whether a turn ended, timed out or reached the launcher. It does not save recordings or transcripts. Turn it off to clear the session.</p>
+          <p><a class="release-notes" href="https://github.com/simpleending/batto/releases/tag/v0.3.8.10">v0.3.8.10</a> keeps a hands-free phrase open through brief pauses, including the gap in <q>scroll … down</q>. Two local recognizers can agree on an existing focus or scroll control even if one inserts a comma or period. A different word, direction or amount is not agreement. Unverified commands do not run.</p>
+          <p>If a command stops short, turn on <strong>Troubleshoot voice for this session</strong> under <strong>Settings → Voice</strong>. It distinguishes no audio frames from a quiet signal, and can tell you when the local recognizer returned words but no command was verified. It does not save recordings or transcripts. Turn it off to clear the session.</p>
           <p><strong>Known limits:</strong> Opening Reddit or YouTube when the browser is closed or minimized, and scrolling a page by voice, are not reliable in this release. The keyboard and mouse remain available.</p>
-          <p>Before installing, compare your ZIP with the <a class="release-checksum" href="https://github.com/simpleending/batto/releases/download/v0.3.8.9/BATTO-Windows-x64.zip.sha256">SHA-256 checksum</a>. The <a class="release-manifest" href="https://github.com/simpleending/batto/releases/download/v0.3.8.9/BATTO-Windows-x64.manifest.json">file manifest</a> lists the contents and hashes. This unsigned portable ZIP includes the speech model and two CPU workers alongside Potion and Needle. Extract the whole ZIP to an ordinary folder on an internal drive; network drives, removable media and linked folders are not supported for the speech bundle.</p>
+          <p>Before installing, compare your ZIP with the <a class="release-checksum" href="https://github.com/simpleending/batto/releases/download/v0.3.8.10/BATTO-Windows-x64.zip.sha256">SHA-256 checksum</a>. The <a class="release-manifest" href="https://github.com/simpleending/batto/releases/download/v0.3.8.10/BATTO-Windows-x64.manifest.json">file manifest</a> lists the contents and hashes. This unsigned portable ZIP includes the speech model and two CPU workers alongside Potion and Needle. Extract the whole ZIP to an ordinary folder on an internal drive; network drives, removable media and linked folders are not supported for the speech bundle.</p>
         </section>
         <section id="listening">
           <h2>Listening modes</h2>
