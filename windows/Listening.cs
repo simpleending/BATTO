@@ -121,7 +121,7 @@ namespace Batto {
     // consonants and the recognizer's noise reference are not cut off at activation.
     // A long or interrupted utterance must reach silence before a new one can start.
     sealed class SoundGate {
-        const int Block = 640, Prefix = 14, Quiet = 25, ShortQuiet = 12, Maximum = 400;
+        const int Block = 640, Prefix = 14, Quiet = 25, CommandQuiet = 30, ShortQuiet = 12, Maximum = 400;
         internal const int FullSilenceMs = Quiet * 20;
         internal const int MaxCapturePaddingBytes = (Prefix + Quiet) * Block;
         readonly byte[] ring = new byte[Block * Prefix];
@@ -135,18 +135,17 @@ namespace Batto {
         internal void UseRoom(SoundGate source) { floor=source.floor; }
         bool muted;
         internal bool Speaking { get { return frames != 0; } }
-        bool shortCommand;
-        internal static bool Short(string words) {
-            return words=="stop" || words=="cancel" || words=="show numbers" || words=="show grid" ||
-                words=="focus composer" || words=="focus search" || (words.StartsWith("focus ") && Guided.Number(words.Substring(6))>0) ||
-                Regex.IsMatch(words,@"\Ascroll (up|down)( a little)?\z");
-        }
-        // SAPI often holds back the final word. A stem can shorten the wait, never authorize an action.
-        internal static bool ShortStem(string words) {
-            return Short(words) || words=="scroll" || words=="show number" || words=="focus";
+        bool shortCommand, commandTurn;
+        int NormalQuiet { get { return commandTurn ? CommandQuiet : Quiet; } }
+        // A partial direction or target is not an endpoint. Even "scroll down" can be
+        // followed by "a little" or by a correction. Only standalone stop/cancel keep
+        // the fast local escape; other hands-free commands get the full pause window.
+        internal static bool FastEscape(string words) { return words=="stop" || words=="cancel"; }
+        internal static bool FastFinal(Transcript result,string wake) {
+            return FastEscape(Listening.Match(result,wake));
         }
         // A hypothesis can shorten silence only. Only a completed utterance can authorize anything.
-        internal bool Finished { get { return Speaking && quiet >= (shortCommand ? ShortQuiet : Quiet); } }
+        internal bool Finished { get { return Speaking && quiet >= (shortCommand ? ShortQuiet : NormalQuiet); } }
         internal int SilenceMs { get { return quiet*20; } }
         internal int EndpointMs { get { return steady>=38 ? steady*20 : SilenceMs; } }
         internal bool TooLong { get { return frames >= Maximum; } }
@@ -156,7 +155,7 @@ namespace Batto {
             steady=loudBlocks=0;
             peak=0;
             NoiseOnly=false;
-            shortCommand = false;
+            shortCommand = commandTurn = false;
             muted = waitForSilence;
         }
 
@@ -174,8 +173,9 @@ namespace Batto {
             // Only an existing, time-limited proposal uses the quieter short-reply gate.
             // The ambient command and wake thresholds are unchanged.
             bool loud = level > (AwaitingReply ? Math.Max(70, floor * 2.1) : Math.Max(115, floor * 3));
-            quiet = loud ? 0 : Math.Min(Quiet, quiet + 1);
-            shortCommand = !loud && stream!=null && stream.ShortCommand && frames<97;
+            commandTurn=stream!=null && stream.CommandCapture && !AwaitingReply;
+            quiet = loud ? 0 : Math.Min(NormalQuiet, quiet + 1);
+            shortCommand = !loud && commandTurn && stream.ShortCommand && frames<97;
             if (!loud && !Speaking) floor = floor * .96 + level * .04;
             // Track a continuous, narrow range. A changing syllable resets the run.
             if(!loud) {
@@ -198,7 +198,7 @@ namespace Batto {
                     floor=high;
                     if(muted) { Clear(false); return; }
                     if(steady==loudBlocks) { NoiseOnly=true; return; }
-                    quiet=Quiet;
+                    quiet=NormalQuiet;
                     shortCommand=false;
                 }
             }

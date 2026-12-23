@@ -152,11 +152,11 @@ namespace Batto {
             await Recognize(current);
         }
 
-        void AmbientResult(Target current, Transcript result) {
+        void AmbientResult(Target current, Transcript result, bool localWordsUnmatched) {
             string phrase = Listening.Match(result, afterWake ? "" : Wake);
             if (phrase == null) {
                 Diagnostics.Route(VoiceDiagnostics.Routing.Unclear);
-                End(afterWake || Wake=="" ? (result==null ? "No clear words. Settings: Test microphone." :
+                End(afterWake || Wake=="" ? (result==null ? (localWordsUnmatched ? "Recognized words, but couldn't verify a command. Try again." : "No clear words. Settings: Test microphone.") :
                     "No clear command. Try “open Chrome”.") : "");
                 return;
             }

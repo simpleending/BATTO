@@ -43,6 +43,7 @@ namespace Batto {
         sealed class RoutineSet : HashSet<string> {
             internal readonly Dictionary<string,string> Apps=new Dictionary<string,string>(StringComparer.Ordinal);
             internal readonly Dictionary<string,string> Sites=new Dictionary<string,string>(StringComparer.Ordinal);
+            internal readonly HashSet<string> PauseControls=new HashSet<string>(StringComparer.Ordinal);
             internal NavigationLexicon Navigation;
             internal RoutineSet():base(StringComparer.Ordinal){}
         }
@@ -57,6 +58,7 @@ namespace Batto {
             foreach(var pair in catalog.Commands){
                 var k=pair.Value.Kind;var s=pair.Key;
                 if(!s.Contains(" ") || Blocks(s))continue;
+                if(k==Kind.Focus || k==Kind.SearchField)words.PauseControls.Add(s);
                 if(k==Kind.App && (s.StartsWith("open ",StringComparison.Ordinal) || s.StartsWith("launch ",StringComparison.Ordinal) || s.StartsWith("start ",StringComparison.Ordinal)) ||
                     k==Kind.Focus || k==Kind.SearchField || k==Kind.Left || k==Kind.Right || k==Kind.Restore || k==Kind.NewTab || k==Kind.Launcher || k==Kind.Sites)words.Add(s);
             }
@@ -66,7 +68,10 @@ namespace Batto {
                 var item=catalog.Exact(phrase);
                 if(item!=null && item.Kind==Kind.App && catalog.CanOpen(item))words.Apps[phrase]="open "+Catalog.Clean(item.Name);
             }
-            foreach(var q in catalog.Gestures.Keys)if(q.StartsWith("scroll ",StringComparison.Ordinal))words.Add(q);
+            foreach(var pair in catalog.Gestures)if(pair.Key.StartsWith("scroll ",StringComparison.Ordinal)){
+                words.Add(pair.Key);
+                if(pair.Value==-2 || pair.Value==-1 || pair.Value==1 || pair.Value==2)words.PauseControls.Add(pair.Key);
+            }
             // Existing non-mutating navigation commands; the ordinary router still verifies the
             // target and honours the user's existing preview preference. No arbitrary UI clicks.
             foreach(var s in new[]{"zoom in","zoom out","reset zoom","next tab","previous tab","show numbers","show grid","show links","show tabs","next match","previous match"})words.Add(s);
@@ -76,6 +81,25 @@ namespace Batto {
                     (kv.Value.Browser==null ? "" : " in "+Catalog.Clean(Catalog.BrowserLabel(kv.Value.Browser)));
             }
             return words;
+        }
+        // Punctuation inserted at a pause is not a new word. This normalization is only
+        // for two final decoders agreeing on a complete, catalogued focus/directional-scroll
+        // phrase. It never interprets apps, addresses, approvals, lone directions or chains.
+        static string PausedControl(RoutineSet set,string raw) {
+            if(set==null || String.IsNullOrEmpty(raw) || raw.Length>96)return "";
+            foreach(char c in raw)if(c<32 || c>126)return "";
+            string[] tokens=raw.Trim().ToLowerInvariant().Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            if(tokens.Length<2)return "";
+            for(int i=0;i<tokens.Length;i++){
+                string word=tokens[i];
+                if(word.EndsWith(".",StringComparison.Ordinal) || (i+1<tokens.Length && word.EndsWith(",",StringComparison.Ordinal)))
+                    word=word.Substring(0,word.Length-1);
+                if(word.Length==0)return "";
+                foreach(char c in word)if(c<'a'||c>'z')return "";
+                tokens[i]=word;
+            }
+            string complete=String.Join(" ",tokens);
+            return !Blocks(complete) && set.PauseControls.Contains(complete) ? complete : "";
         }
         static string NamedSite(HashSet<string> vocab,string text) {
             var set=vocab as RoutineSet;string canonical;
@@ -206,6 +230,10 @@ namespace Batto {
                 if(heard!="")return null;
             }
             if(routines!=null && before!="" && before==heard && routines.Contains(heard))return new Transcript(heard,true,offline:true);
+            if(lex!=null && native!=null && !native.ReviewApp && !native.ReviewTab) {
+                string control=PausedControl(lex,native.Text);
+                if(control!="" && control==PausedControl(lex,alternate))return new Transcript(control,true,offline:true);
+            }
             var c=Command(heard);
             // A weak constrained grammar may hear only a prefix of unrelated or negated
             // speech. When the free decoder actually heard incompatible words, drop the

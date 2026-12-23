@@ -5,7 +5,7 @@ namespace Batto {
     // Session-only aggregate observations. Neither the checker nor a sample can open a microphone,
     // read a transcript, change recognition thresholds, or authorize an action.
     sealed class VoiceDiagnostics {
-        internal enum Outcome { NoWords, Unclear, Matched, ReviewApp, ReviewTab, ReviewReply, Noise, Overlong, Target }
+        internal enum Outcome { NoWords, UnmatchedWords, Unclear, Matched, ReviewApp, ReviewTab, ReviewReply, Noise, Overlong, Target }
         internal sealed class Sample {
             readonly VoiceDiagnostics owner;
             internal readonly int Generation;
@@ -87,6 +87,7 @@ namespace Batto {
                 case Outcome.Noise:reason="Only noise or a very short sound reached the speech gate.";break;
                 case Outcome.Overlong:reason="Phrase exceeded the listening window.";break;
                 case Outcome.Target:reason="The active window could not be verified.";break;
+                case Outcome.UnmatchedWords:reason="The local recognizer returned words, but no command was verified.";break;
                 case Outcome.NoWords:reason=s.NativeWasLate || s.LocalWasLate ? "No final words were available for this turn." : s.Bytes==0 ? "No audio samples were attached to this turn; no words were accepted." : "Audio reached the recognizer; no words were accepted.";break;
                 default:reason=s.Free!=0 ? "Windows returned free dictation, not a clear command." :
                     "Windows did not return a clear command.";break;

@@ -1,5 +1,7 @@
 # Local speech comparison
 
+> Historical baseline: these timings predate the change reserving the 240 ms endpoint for stop/cancel. Ordinary hands-free commands now wait for 600 ms.
+
 BATTO uses the installed US English Windows Speech recognizer. Potion ranks accessible control names when a request needs semantic matching. Needle is an optional navigation fallback. Neither helper transcribes the microphone. Scrolling, keyboard control and numbered hints work without either helper.
 
 ## Always listening noise replay

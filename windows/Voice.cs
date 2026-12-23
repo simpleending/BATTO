@@ -202,12 +202,16 @@ namespace Batto {
         void StartLocalPreparation(){if(Offline.Enabled)Offline.Prepare();}
         SpeechTurn NewVoiceTurn(string[] grammar,Target current,Task<bool> binding,string wake,RecoveryScope scope) {
             var editor=app as Launcher;
-            if(dictation || (editor!=null && editor.Reviewing) || !Offline.Enabled)scope=RecoveryScope.None;
+            bool control=!dictation && (editor==null || !editor.Reviewing);
+            bool commandCapture=control && scope==RecoveryScope.Command;
+            if(!control || !Offline.Enabled)scope=RecoveryScope.None;
             if(scope==RecoveryScope.Command && (recoveryCatalog!=app.Prefs.Catalog || recoveryRevision!=app.Prefs.Catalog.AliasRevision)) {
                 recoveryCatalog=app.Prefs.Catalog;recoveryRevision=recoveryCatalog.AliasRevision;recoveryRoutines=OfflineGrammar.RoutineVocabulary(recoveryCatalog);
             }
-            return new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,scope==RecoveryScope.None?null:Offline,scope,
+            var captured=new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,scope==RecoveryScope.None?null:Offline,scope,
                 scope==RecoveryScope.Command?recoveryRoutines:null);
+            captured.Audio.CommandCapture=commandCapture;
+            return captured;
         }
 
         async Task Recognize(Target current) {
@@ -223,7 +227,7 @@ namespace Batto {
             var sample=capturedTurn.Audio.Diagnostics;
             if(sample!=null){
                 var reason=!current.Valid || (capturedTurn.Binding.IsCompleted && !capturedTurn.Binding.Result) ? VoiceDiagnostics.Outcome.Target :
-                    result==null ? VoiceDiagnostics.Outcome.NoWords :
+                    result==null ? (capturedTurn.Audio.LocalWordsUnmatched ? VoiceDiagnostics.Outcome.UnmatchedWords : VoiceDiagnostics.Outcome.NoWords) :
                     result.ReviewApp ? VoiceDiagnostics.Outcome.ReviewApp :
                     result.ReviewTab ? VoiceDiagnostics.Outcome.ReviewTab :
                     result.Clear ? VoiceDiagnostics.Outcome.Matched :
@@ -246,8 +250,7 @@ namespace Batto {
                 return;
             }
             if(handsFree && endpoint>0 && endpoint<SoundGate.FullSilenceMs && result!=null) {
-                string fast=Listening.Match(result,afterWake ? "" : Wake);
-                if(fast==null || !SoundGate.Short(fast)){End("Try the full command again.");return;}
+                if(!SoundGate.FastFinal(result,afterWake ? "" : Wake)){End("Try the full command again.");return;}
             }
             var editor=app as Launcher;
             if(!dictation && (editor==null || !editor.Reviewing) && app.Prefs.Auto && result!=null && result.Clear && !result.Offline &&
@@ -320,11 +323,11 @@ namespace Batto {
             if (handsFree) {
                 // A verified standalone wake grants one free-form request. Unclear ambient speech is ignored.
                 if (afterWake && result!=null && !result.Clear && (app.Prefs.CanMatch || app.Prefs.CanNavigate)) await Suggest(current,result.Text);
-                else AmbientResult(current,result);
+                else AmbientResult(current,result,capturedTurn.Audio.LocalWordsUnmatched);
                 return;
             }
             if (result == null || String.IsNullOrWhiteSpace(result.Text)) {
-                Stop("Try again or type a command."); return;
+                Stop(capturedTurn.Audio.LocalWordsUnmatched ? "Recognized words, but couldn't verify a command. Try again or type it." : "Try again or type a command."); return;
             }
             var phrase=result.Text.Trim();
             // Common movement never enters general intent resolution or model suggestions.

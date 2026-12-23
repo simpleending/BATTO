@@ -15,6 +15,14 @@ namespace Batto {
         internal Task<Transcript> Completed { get { return result; } }
         internal volatile string Partial = "";
         internal volatile bool ShortCommand;
+        internal bool CommandCapture; // capture mode, independent of optional decoder availability
+        // Per-turn non-routing evidence only. Never store, display or log the words.
+        internal bool LocalWordsUnmatched { get; private set; }
+        internal static bool HasUnmatchedWords(RecoveryScope scope,Transcript accepted,string decoded) {
+            if(scope!=RecoveryScope.Command || accepted!=null || String.IsNullOrEmpty(decoded))return false;
+            foreach(char c in decoded)if((c>='a' && c<='z') || (c>='A' && c<='Z'))return true;
+            return false;
+        }
         internal volatile VoiceDiagnostics.Sample Diagnostics;
         internal readonly OfflineSpeech Offline;
         internal readonly RecoveryScope OfflineScope;
@@ -33,11 +41,11 @@ namespace Batto {
             var words=Catalog.Clean(text);
             if(wake!="") words=words.StartsWith(wake+" ",StringComparison.Ordinal) ? words.Substring(wake.Length+1) : "";
             Partial=text;
-            ShortCommand=local && SoundGate.ShortStem(words);
+            ShortCommand=local && SoundGate.FastEscape(words);
         }
         internal LiveSpeech(string[] grammar, CancellationToken cancel,string wake="",OfflineSpeech offline=null,RecoveryScope scope=RecoveryScope.None,
             System.Collections.Generic.HashSet<string> routines=null, Func<LiveSpeech,Transcript> native=null) {
-            Offline=offline;OfflineScope=scope;OfflineRoutines=routines;
+            Offline=offline;OfflineScope=scope;OfflineRoutines=routines;CommandCapture=scope==RecoveryScope.Command;
             result = Task.Run(() => {
                 using (cancel.Register(Abort)) {
                     try {
@@ -64,6 +72,7 @@ namespace Batto {
                                         if(exact!="" && Speech.ConfirmsRoutine(pcm,exact,OfflineRoutines,cancel,text))
                                             transcript=new Transcript(exact,true,offline:true);
                                     }
+                                    LocalWordsUnmatched=HasUnmatchedWords(scope,transcript,text);
                                 }
                             }finally{Array.Clear(pcm,0,pcm.Length);}
                         }

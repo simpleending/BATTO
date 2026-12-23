@@ -102,7 +102,9 @@ class Verify {
         Check(Personal.Draft("Thursday actually Friday comma thanks full stop")=="Friday, thanks.","spoken corrections");
         Check(Personal.Revise("I will review this afternoon.","make that tomorrow morning")=="I will review tomorrow morning.","contextual correction");
         Check(Personal.Revise("Use Russ","spell it r u s t")=="Use rust","spell without executing");
-        Check(!SoundGate.Short("open example dot") && !SoundGate.Short("scroll down and") && SoundGate.Short("scroll down"),"short endpoint eligibility");
+        Check(!SoundGate.FastEscape("scroll") && !SoundGate.FastEscape("scroll down") && SoundGate.FastEscape("stop"),"only standalone escapes request early endpoints");
+        Check(!SoundGate.FastFinal(new Transcript("scroll down",true),"") && !SoundGate.FastFinal(new Transcript("stop",false),"") &&
+            SoundGate.FastFinal(new Transcript("cancel",true),""),"early final may only be a verified escape");
         foreach (string name in new[] { "Launcher", "Overlay" }) {
             var window = Overlay.Load(name);
             var crest = window.FindName("Crest") as System.Windows.Controls.Image;
@@ -578,14 +580,15 @@ class Verify {
             var tone = Enumerable.Repeat((byte)12,640).ToArray();
             var silence = new byte[640];
             for(int i=0;i<6;i++) gate.Feed(tone,()=>stream,stream);
-            stream.Hypothesis("scroll","",true);
+            stream.CommandCapture=true;
+            stream.Hypothesis("stop","",true);
             for(int i=0;i<11;i++) gate.Feed(silence,()=>stream,stream);
             Check(!gate.Finished,"keep brief hesitation inside one turn");
             if(withdrawn) stream.Hypothesis("scroll down in","",true);
             gate.Feed(silence,()=>stream,stream);
             Check(gate.Finished!=withdrawn,"240 ms requires a current short command hypothesis");
-            while(!gate.Finished && gate.SilenceMs<500) gate.Feed(silence,()=>stream,stream);
-            Check(gate.Finished && gate.SilenceMs==(withdrawn?500:240),"short and normal speech boundaries");
+            while(!gate.Finished && gate.SilenceMs<600) gate.Feed(silence,()=>stream,stream);
+            Check(gate.Finished && gate.SilenceMs==(withdrawn?600:240),"short and normal speech boundaries");
             stream.Abort();
             Check(stream.Completed.Wait(3000) && stream.Completed.Result==null,"hypothesis cannot act");
         }
@@ -832,12 +835,12 @@ class Verify {
                     LiveSpeech live=null;
                     string partial="";
                     stage.Start();
-                    for(int offset=0;offset<pcm.Length+19200 && !gate.Finished;offset+=640) {
+                    for(int offset=0;offset<pcm.Length+25600 && !gate.Finished;offset+=640) {
                         int wait=offset/32-(int)stage.ElapsedMilliseconds;
                         if(wait>0)Thread.Sleep(wait);
                         Array.Clear(block,0,block.Length);
                         if(offset<pcm.Length)Buffer.BlockCopy(pcm,offset,block,0,Math.Min(block.Length,pcm.Length-offset));
-                        gate.Feed(block,()=>live=new LiveSpeech(grammar,CancellationToken.None),live);
+                        gate.Feed(block,()=>live=new LiveSpeech(grammar,CancellationToken.None,scope:RecoveryScope.Command),live);
                         if(live!=null && gate.SilenceMs==240)partial=live.Partial;
                     }
                     Check(live!=null && gate.Finished,"endpoint");
@@ -848,7 +851,7 @@ class Verify {
                     if(phrase=="scroll down" || phrase=="scroll up" || phrase=="focus two" || phrase=="show numbers")
                         Check(Listening.Match(final,"")==phrase,"clear short command after silence: "+phrase);
                     if(phrase.StartsWith("open ") || phrase.Contains("no scroll"))
-                        Check(gate.SilenceMs==500,"full window for longer requests");
+                        Check(gate.SilenceMs==600,"full window for longer requests");
                 }
             }
             return 0;

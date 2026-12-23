@@ -62,7 +62,7 @@ We tested on Windows x64 with generated US English speech and local pages on iso
 - The Windows suite passed 2,463 assertions with generated speech. The desktop flow passed 61 checks including hiding, minimizing, reopening, stopping and rejecting stale approvals. The keyboard and field tests covered practice mode, draft undo, password rejection, a changed selection and Windows OCR on generated pixels.
 - The standalone package opened with search and Settings accessible. All 13 archive entries matched the tested files byte for byte. The two model helpers and their licenses were unchanged. The portable Rust tests passed 42 cases on Windows.
 - Chrome 159.0.8154.112 and Edge 159.0.4402.72 both passed numbered focus, correction by label, tab departure and return, cancellation during speech and dismissal of a pending approval after a tab change. Each browser verified 24 of 24 repeated scroll and focus actions without an edit or send.
-- Short commands reached 240 ms of detected silence in the [generated speech trials](windows-speech-trials.md). Longer pauses can split corrections.
+- The [historical generated speech trials](windows-speech-trials.md) used a faster cutoff on navigation. The current gate reserves 240 ms for stop/cancel; other hands-free commands wait for 600 ms (wake/reply keep their normal 500 ms window). Longer pauses can still split corrections.
 
 The following timings start when the test closes the audio stream. They exclude speech, the preceding silence, and initial target binding. The page recorded the first DOM event. The app separately verified the result through UI Automation. Each row combines twelve scroll and twelve focus requests.
 
