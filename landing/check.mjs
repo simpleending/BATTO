@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { preview, readingPages } from "./preview.mjs";
+import { checkGuideTools } from "./guide-checks.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
@@ -17,14 +18,14 @@ if(!/^v[1-9][0-9]?$/.test(tag)) throw Error("bad tag");
 const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
 mkdirSync(dir,{recursive:true});
 const home = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","crane.webp","crane-small.webp","flute-small.webp"];
-const assets = [...home,"preview.mjs","../README.md",
+const assets = [...home,"commands.js","verify.js","guide-checks.mjs","preview.mjs","../README.md",
   ...readingPages.map(p=>p+".html"),"404.html","wind.svg","voice.png","scroll.png","sitemap.xml","robots.txt"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
 const media=["launcher.jpg","launcher.mp4","portrait.jpg","portrait.mp4","launcher-start.jpg","portrait-start.jpg"];
 const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
 const report = {seal, bytes:data.slice(0,home.length).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
-const allowed = ["/", "/README.md", ...readingPages.map(p=>"/"+p), "/wind.svg", "/voice.png","/scroll.png", ...[...home,...media].map(a=>"/"+a)];
+const allowed = ["/", "/README.md", "/commands.js", "/verify.js", ...readingPages.map(p=>"/"+p), "/wind.svg", "/voice.png","/scroll.png", ...[...home,...media].map(a=>"/"+a)];
 function check(name, ok){ report.checks.push({name,ok}); if(!ok)report.errors.push(name); }
 let browser;
 const server=preview(4289);
@@ -111,6 +112,8 @@ try {
   check("phone poster after resize",await film.evaluate(v=>v.poster.endsWith("/portrait.jpg") && v.currentSrc.endsWith("/portrait.mp4")));
   check("paper before playback",await film.evaluate(v=>getComputedStyle(v).backgroundColor===getComputedStyle(document.documentElement).backgroundColor));
   check("single silent film without player or loop",await film.count()===1 && await film.evaluate(v=>v.muted && !v.controls && !v.autoplay && !v.loop && v.paused && v.preload==="none"));
+  check("separate command and voice help links",await el("main > nav a[href='/docs#commands']").isVisible() &&
+    await el("main > nav a[href='/docs#help']").isVisible());
   check("no player or chapter controls",await el('#example :is(a,button,[role="button"],[tabindex],[controls],[data-at],track[kind="chapters"])').count()===0);
   check("noninteractive inline film with text alternative",await film.evaluate(v=>v.playsInline && v.getAttribute("aria-describedby")==="description" && getComputedStyle(v).pointerEvents==="none"));
   await page.keyboard.press("Tab");
@@ -188,7 +191,8 @@ try {
   check("no repeat onboarding block on the landing",await el("#repository").count()===0 && !/Extract the ZIP|Nearby voices can trigger actions/i.test(await el("main").innerText()));
   check("latest release archive",await el(".actions a.primary").getAttribute("href")===releaseBase+"/latest/download/BATTO-Windows-x64.zip");
   check("download requirements",await el(".actions a.primary").getAttribute("aria-describedby")==="requirements" &&
-    await el(".actions #requirements").textContent()==="Windows x64 · Unsigned ZIP · US English speech");
+    await el(".actions #requirements").textContent()==="Windows x64 · US English · Verify unsigned ZIP" &&
+    await el("#requirements a").getAttribute("href")==="/releases#verify");
   const sitemap=await (await fetch(HOST+"/sitemap.xml")).text();
   const missing=await fetch(HOST+"/missing-page");
   check("missing page",missing.status===404 && (await missing.text()).includes("Page not found"));
@@ -256,12 +260,12 @@ try {
     check(path+" skip",await reader.evaluate(()=>document.activeElement.classList.contains("skip")));
     await reader.keyboard.press("Enter");
     check(path+" skip target",reader.url().endsWith("#main"));
-    const links=await reader.locator("main a, footer a").count();
+    const links=await reader.locator("main :is(a, input, button):visible, footer a").count();
     for(let i=0;i<links;i++) {
       await reader.keyboard.press("Tab");
       const visible=await reader.evaluate(()=>{
         const a=document.activeElement, rect=a.getBoundingClientRect();
-        return a.tagName==="A" && rect.height>0 && rect.bottom>0 && rect.top<innerHeight && getComputedStyle(a).outlineStyle!=="none";
+        return a.matches("a, input, button") && rect.height>0 && rect.bottom>0 && rect.top<innerHeight && getComputedStyle(a).outlineStyle!=="none";
       });
       check(path+" visible keyboard stop "+i,visible);
     }
@@ -271,6 +275,7 @@ try {
       report.pages.push({path,violations});
       check(path+" accessibility",!violations.some(v=>["critical","serious"].includes(v[1])));
     }
+    await checkGuideTools(reader, path, version, check);
   }
   await reader.close();
   await context.close();
@@ -309,6 +314,8 @@ try {
     await plain.locator("#example img").evaluate(i=>i.naturalWidth===900 && i.clientWidth>0));
   await plain.locator(".hero .start").click();
   check("static first command",plain.url()===HOST+"/docs#start" && await plain.locator("#start").isVisible());
+  check("commands readable without JavaScript", await plain.locator(".examples dt:visible").count()>=20 &&
+    await plain.locator("#finder").isHidden());
   await plain.locator(".index a[href='#approval']").click();
   check("docs section links without JavaScript",plain.url()===HOST+"/docs#approval");
   await plain.locator("footer nav a[href='/privacy']").click();
@@ -320,6 +327,8 @@ try {
   check("blog article without JavaScript", plain.url()===HOST+"/blog/scrolling");
   await plain.locator("header nav a[href='/releases']").click();
   check("versioned download without JavaScript", await plain.locator(".get-app .primary").getAttribute("href")===releaseAssets+".zip");
+  check("manual verification without JavaScript", await plain.locator("#zip-check").isHidden() &&
+    await plain.locator("#verify .digest").isVisible() && await plain.locator("#verify a[href='/docs#release']").isVisible());
   await plain.close();
 } catch(e) { report.errors.push(String(e).slice(0,400)); }
 finally {

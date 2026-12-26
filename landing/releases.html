@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/releases">
@@ -16,6 +16,7 @@
   <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
   <link rel="icon" type="image/svg+xml" href="/crest.svg">
   <link rel="stylesheet" href="/style.css">
+  <script src="/verify.js" defer></script>
 </head>
 <body class="guide releases" id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -44,7 +45,10 @@
           <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip">Download v0.3.8.11</a>
           <span>Unsigned ZIP · 199.3 MB</span>
         </div>
-        <a class="link start" href="/docs#release">Install or update</a>
+        <div class="quick-links">
+          <a class="link" href="#verify">Verify the ZIP</a>
+          <a class="link start" href="/docs#release">Install or update</a>
+        </div>
       </div>
       <div class="wind" aria-hidden="true"></div>
     </div>
@@ -75,9 +79,17 @@
         </section>
         <section id="verify">
           <h2>Verify the ZIP</h2>
-          <p>For <strong>v0.3.8.11</strong>, compare the SHA-256 of <code>BATTO-Windows-x64.zip</code> with the value below. If they differ, don’t run the file.</p>
-          <code class="command digest">00803463b7faed286b01f014ad069ebc9e4a295b757873623d4eec03a8b2a4c0</code>
-          <p><a class="release-checksum" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip.sha256">Download SHA-256</a> · <a class="release-manifest" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.manifest.json">File manifest</a> · <a href="/docs#release">PowerShell instructions</a></p>
+          <p>Check that your copy of <code>BATTO-Windows-x64.zip</code> matches <strong>v0.3.8.11</strong> before you extract it. This build is unsigned. Keep Windows protections enabled.</p>
+          <div class="tool" id="zip-check" hidden>
+            <label for="archive">Check your download</label>
+            <p id="local-note">Your browser checks the file on this device. Nothing is uploaded.</p>
+            <input id="archive" type="file" accept=".zip,application/zip" aria-describedby="local-note">
+            <p id="zip-result" role="status" aria-atomic="true"></p>
+          </div>
+          <h3>Published SHA-256</h3>
+          <p>You can also <a href="/docs#release">check the ZIP in PowerShell</a>. Compare the result with the value below. If it differs, don’t run the file.</p>
+          <code class="command digest" data-bytes="199275621">00803463b7faed286b01f014ad069ebc9e4a295b757873623d4eec03a8b2a4c0</code>
+          <p><a class="release-checksum" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip.sha256">Download SHA-256</a> · <a class="release-manifest" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.manifest.json">File manifest</a></p>
         </section>
         <section id="v0.3.8.10">
           <p class="byline"><time datetime="2026-12-23">December 23, 2026</time></p>

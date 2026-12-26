@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/docs">
@@ -16,6 +16,7 @@
   <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
   <link rel="icon" type="image/svg+xml" href="/crest.svg">
   <link rel="stylesheet" href="/style.css">
+  <script src="/commands.js" defer></script>
 </head>
 <body class="guide docs" id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -39,10 +40,14 @@
     <div class="opening">
       <div>
         <h1>Docs</h1>
-        <p class="lead">Start with <q>open launcher</q> or press <kbd>Ctrl</kbd> + <kbd>Space</kbd>. Both bring up BATTO over your current window.</p>
+        <p class="lead">Start with <q>open launcher</q> or press <span class="keys"><kbd>Ctrl</kbd> + <kbd>Space</kbd></span>. Both bring up BATTO over your current window.</p>
         <div class="get-app">
           <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip">Download for Windows</a>
           <span>v0.3.8.11 · x64 · Unsigned ZIP · 199.3 MB</span>
+        </div>
+        <div class="quick-links">
+          <a class="link" href="#commands">Find a command</a>
+          <a class="link" href="#help">Troubleshoot voice</a>
         </div>
       </div>
       <div class="wind" aria-hidden="true"></div>
@@ -53,7 +58,7 @@
         <a href="#start">Your first command</a>
         <a href="#release">Install or update</a>
         <a href="#listening">Listening modes</a>
-        <a href="#commands">What to say</a>
+        <a href="#commands">Find a command</a>
         <a href="#approval">Auto and approval</a>
         <a href="#keyboard">Keyboard and dictation</a>
         <a href="#help">Troubleshooting</a>
@@ -65,11 +70,11 @@
           <ol>
           <li><strong>Open BATTO.</strong> <a href="#release">Check the ZIP</a>, extract the entire folder to an internal drive and run <code>Batto.Windows.exe</code>. If you just want the keyboard, try <a href="#keyboard">a calculation</a> now.</li>
           <li><strong>Set up voice.</strong> In <strong>Settings → Voice</strong>, select <strong>Test microphone</strong> and speak for three seconds. Turn on <strong>Enable voice</strong>, choose <strong>Push to talk</strong> and select <strong>Save settings</strong>.</li>
-          <li><strong>Try it.</strong> Hide the empty panel with <kbd>Esc</kbd>. Hold <kbd>Alt</kbd> + <kbd>B</kbd>, say <q>open launcher</q> and release. The panel appears over your window.</li>
+          <li><strong>Try it.</strong> Hide the empty panel with <kbd>Esc</kbd>. Hold <span class="keys"><kbd>Alt</kbd> + <kbd>B</kbd></span>, say <q>open launcher</q> and release. The panel appears over your window.</li>
           </ol>
           <p>Windows Speech handles dictation and the widest range of commands. The ZIP also includes Whisper base.en for short English commands when the US English recognizer is unavailable or uncertain. It runs on your CPU without an API key or a separate download. It can’t handle free-form dictation.</p>
           <p>Turn off <strong>Use the included offline English speech model</strong> in Voice settings and save to disable the fallback. On older CPUs without AVX2 the fallback can be slower than the ten-second confirmation window. Use the confirm button or the displayed keyboard shortcut instead.</p>
-          <p>Nothing happened? <a href="#help">Check your mic and shortcut</a>. Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> to open the launcher with the keyboard at any time.</p>
+          <p>Nothing happened? <a href="#help">Check your mic and shortcut</a>. Press <span class="keys"><kbd>Ctrl</kbd> + <kbd>Space</kbd></span> to open the launcher with the keyboard at any time.</p>
           <p>To skip the shortcut, <a href="#hands-free">set up Always listening and Auto</a>.</p>
           <p>Under <strong>Settings → Voice → Models</strong>, choose Potion for matching controls and apps or Needle for browser navigation. Both come enabled. <strong>Test models</strong> uses fixed examples with the microphone off.</p>
         </section>
@@ -78,7 +83,7 @@
           <p>The current portable build is <a class="release-notes" href="https://github.com/simpleending/batto/releases/tag/v0.3.8.11">v0.3.8.11</a>. Read the <a href="/releases">release notes</a> for changes to scrolling, field selection and drafts.</p>
           <ol>
             <li>Download the <a href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip">Windows x64 ZIP</a> and the matching <a class="release-checksum" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip.sha256">SHA-256 checksum</a>. This build is unsigned. Keep Windows protections enabled.</li>
-            <li>Open PowerShell in the download folder and run
+            <li><a href="/releases#verify">Verify your ZIP in this browser</a>, or check it in PowerShell. For the manual check, open PowerShell in the download folder and run
               <code class="command">Get-FileHash .\BATTO-Windows-x64.zip -Algorithm SHA256</code>
               Compare every character of the hash with the checksum, ignoring letter case. If they differ, stop and download the matching files again.</li>
             <li>If BATTO is running, quit it from the tray. Extract the complete ZIP into a new folder on an internal drive. Keep <code>Speech</code>, <code>Intent</code> and <code>Needle</code> beside <code>Batto.Windows.exe</code>. The speech bundle needs a regular local folder. Avoid network shares, removable drives and linked folders.</li>
@@ -89,7 +94,7 @@
         <section id="listening">
           <h2>Listening modes</h2>
           <dl>
-          <dt>Push to talk</dt><dd>Hold <kbd>Alt</kbd> + <kbd>B</kbd> while you speak. Release to finish one request.</dd>
+          <dt>Push to talk</dt><dd>Hold <span class="keys"><kbd>Alt</kbd> + <kbd>B</kbd></span> while you speak. Release to finish one request.</dd>
           <dt>Wake word</dt><dd>Choose one to three English words. Try <q>hello atlas, scroll down</q>. You can also say the phrase alone, wait for the bar to say it’s ready, then start one command within six seconds.</dd>
           <dt>Always listening</dt><dd>Speak a command, pause briefly, then wait for the bar to show it’s listening again. Hiding or minimizing the launcher keeps the session running.</dd>
           </dl>
@@ -101,13 +106,22 @@
             <figcaption>For hands-free use, select Always listening. Auto is a separate switch.</figcaption>
           </figure>
           <p>Drag the bar to move it. Click the logo to shrink it to a floating icon, or click again to expand. Double-click the bar to open the launcher. Minimize the panel to hide it and keep listening.</p>
-          <p>Press <kbd>Esc</kbd> or right-click the floating icon to stop. After restarting BATTO, use <kbd>Alt</kbd> + <kbd>L</kbd> or the tray menu to resume your saved mode.</p>
+          <p>Press <kbd>Esc</kbd> or right-click the floating icon to stop. After restarting BATTO, use <span class="keys"><kbd>Alt</kbd> + <kbd>L</kbd></span> or the tray menu to resume your saved mode.</p>
         </section>
         <section id="commands">
           <h2>What to say</h2>
           <p>Keep the window you want to control in front. Try these requests one at a time.</p>
           <p>To rehearse, open <strong>Settings → Voice → Practice commands</strong>. Say <q>what can I say here</q> for suggestions in the current window.</p>
-          <dl class="examples">
+          <div class="tool" id="finder" hidden>
+            <label for="command-search">Find a command</label>
+            <div class="search-row">
+              <input id="command-search" type="search" placeholder="Try scroll, reply or Alt + N" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-controls="commands-list">
+              <button type="button">Clear</button>
+            </div>
+            <p id="command-count" role="status" aria-atomic="true"></p>
+          </div>
+          <dl class="examples" id="commands-list">
+          <dt>“Open launcher”</dt><dd>Hold <span class="keys"><kbd>Alt</kbd> + <kbd>B</kbd></span> to speak a command. Use <span class="keys"><kbd>Ctrl</kbd> + <kbd>Space</kbd></span> to toggle it from the keyboard.</dd>
           <dt>“Open Calculator”</dt><dd>Launch the installed app. Say “open launcher” to see which apps BATTO found.</dd>
           <dt>“Open YouTube”</dt><dd>BATTO knows the YouTube website. For a specific browser, try “open a new YouTube tab in Chrome” with Chrome installed.</dd>
           <dt>“Open a new tab in Chrome”</dt><dd>Keep the current tab open. You can also ask for a new tab in Edge, Firefox or Brave.</dd>
@@ -116,34 +130,43 @@
           <dt>“Open the Python subreddit”</dt><dd>Go straight to a community. Try “open subreddit spelled R U S T” for a tricky name.</dd>
           <dt>“Open example dot com slash about”</dt><dd>Review a specific page. Paste a full HTTPS link for exact capitalization.</dd>
           <dt>“Search the web for red pandas”</dt><dd>Review a Google search before opening it.</dd>
-          <dt>“Scroll down”</dt><dd>Follow with “a little more” within ten seconds on the same page.</dd>
+          <dt>“Scroll down”</dt><dd>Move down in the active pane. The default shortcut is <span class="keys"><kbd>Alt</kbd> + <kbd>Page Down</kbd></span>.</dd>
+          <dt>“Scroll up”</dt><dd>Move back up the page. Try “scroll up a bit” for a smaller move, or use <span class="keys"><kbd>Alt</kbd> + <kbd>Page Up</kbd></span> for a page.</dd>
+          <dt>“A little more”</dt><dd>Continue a verified scroll in the same direction with a shorter move. Ask within ten seconds in the same pane.</dd>
           <dt>“Could you scroll down half a page?”</dt><dd>Review the direction and distance. <a href="/blog/scrolling">Learn how follow-ups work</a> when more than one pane can scroll.</dd>
           <dt>“Move my caret into the reply field”</dt><dd>Check that one clearly labeled reply field is visible. This moves the cursor without typing.</dd>
-          <dt>“Focus search”</dt><dd>Place the cursor in a search box. Try “focus composer” for a reply field.</dd>
+          <dt>“Focus search”</dt><dd>Place the cursor in a search box. The default shortcut is <span class="keys"><kbd>Alt</kbd> + <kbd>K</kbd></span>.</dd>
+          <dt>“Focus composer”</dt><dd>Move the cursor into a clearly labeled reply box. The default shortcut is <span class="keys"><kbd>Alt</kbd> + <kbd>J</kbd></span>.</dd>
+          <dt>“Dictate see you tomorrow”</dt><dd>Preview the words “see you tomorrow”. For dictation, you can also hold <span class="keys"><kbd>Alt</kbd> + <kbd>N</kbd></span> and speak. <a href="#keyboard">Review the draft</a> before you copy it.</dd>
           <dt>“Show numbers”</dt><dd>See which controls BATTO can identify. If the second one is a text field, say “focus two”.</dd>
           <dt>“Show grid”</dt><dd>Narrow the area by number. “Read this area” asks before using Windows text recognition on that part of your screen.</dd>
+          <dt>“Cancel”</dt><dd>Decline a pending confirmation. Check the voice bar before starting another request.</dd>
+          <dt>“Stop”</dt><dd>End the listening session and turn off the microphone. You can also press <kbd>Esc</kbd>. Use <span class="keys"><kbd>Alt</kbd> + <kbd>L</kbd></span> to resume a saved hands-free mode.</dd>
           </dl>
         </section>
         <section id="approval">
           <h2>Auto and approval</h2>
           <p>Auto can handle clear scroll and focus requests without a prompt. BATTO asks you to confirm newly recognized phrasing and new web addresses. Read the full destination before answering.</p>
-          <p>Read the action and the phrase shown on the bar. In push to talk, hold the displayed shortcut while you speak and release it to finish. In hands-free mode, speak while the microphone is on. Only a visible question about the selected tab accepts <q>close it</q>. Other actions, including an unfamiliar link or focusing a pull request’s close button, still need their own phrase. For a new address, say <q>confirm open link</q>. To approve without speaking, choose Confirm or use <kbd>Alt</kbd> + <kbd>Y</kbd> if shown. Say <q>cancel</q> to decline. Prompts expire after ten seconds. Changing tabs cancels the pending request.</p>
+          <p>Read the action and the phrase shown on the bar. In push to talk, hold the displayed shortcut while you speak and release it to finish. In hands-free mode, speak while the microphone is on. Only a visible question about the selected tab accepts <q>close it</q>. Other actions, including an unfamiliar link or focusing a pull request’s close button, still need their own phrase. For a new address, say <q>confirm open link</q>. To approve without speaking, choose Confirm or use <span class="keys"><kbd>Alt</kbd> + <kbd>Y</kbd></span> if shown. Say <q>cancel</q> to decline. Prompts expire after ten seconds. Changing tabs cancels the pending request.</p>
           <p>Manual review shows thumbs. Auto review shows a Confirm button. The decline control dismisses the action and stops listening. At other times, use the stop square on the bar, <kbd>Esc</kbd> or <strong>Stop</strong> in the tray.</p>
         </section>
         <section id="keyboard">
           <h2>Keyboard and dictation</h2>
-          <p>Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> and type an app, a link, <code>r/askscience</code> or a calculation like <code>24 * (3 + 2)</code>. If an app name is incomplete or ambiguous, BATTO can leave the list unselected. Use the arrow keys to select a result and <kbd>Enter</kbd> to run it. Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to edit an alias.</p>
-          <p>Hold <kbd>Alt</kbd> + <kbd>N</kbd> while you dictate. In a listening session, start your draft with <q>type</q> or <q>dictate</q>. Review, edit or copy the recognized words. For a verified classic Windows Edit field, choose <strong>Insert</strong> to place the text. In a browser, <a href="/blog/dictation">copy the draft and paste it yourself</a>. BATTO never sends the message.</p>
+          <p>Press <span class="keys"><kbd>Ctrl</kbd> + <kbd>Space</kbd></span> and type an app, a link, <code>r/askscience</code> or a calculation like <code>24 * (3 + 2)</code>. If an app name is incomplete or ambiguous, BATTO can leave the list unselected. Use the arrow keys to select a result and <kbd>Enter</kbd> to run it. Press <span class="keys"><kbd>Ctrl</kbd> + <kbd>K</kbd></span> to edit an alias.</p>
+          <p>Hold <span class="keys"><kbd>Alt</kbd> + <kbd>N</kbd></span> while you dictate. In a listening session, start your draft with <q>type</q> or <q>dictate</q>. Review, edit or copy the recognized words. For a verified classic Windows Edit field, choose <strong>Insert</strong> to place the text. In a browser, <a href="/blog/dictation">copy the draft and paste it yourself</a>. BATTO never sends the message.</p>
           <p>See <a href="https://github.com/simpleending/batto/blob/main/docs/guided-control.md">Guided control</a> for named tabs, corrections, site shortcuts and routines.</p>
           <p>To change a shortcut, open <strong>Settings → Shortcuts</strong>, choose an action, press one key or a two-key combination and save.</p>
         </section>
         <section id="help">
           <h2>Troubleshooting</h2>
-          <h3>The shortcut does nothing</h3><p>Check <strong>Settings → Shortcuts</strong> for your push-to-talk keys. In Voice, test the microphone again. If the level stays flat, check the Windows input device and desktop microphone permission.</p>
+          <h3>The shortcut does nothing</h3><p>Open BATTO from the Windows tray and check <strong>Settings → Shortcuts</strong>. If another app uses the same keys, choose a different combination and save. Hold the push-to-talk shortcut while you speak, then release it.</p>
+          <h3>The microphone level stays flat</h3><p>Open <strong>Settings → Voice → Test microphone</strong> and speak for three seconds. If the meter stays flat, check your Windows input device, hardware mute switch and microphone permission for desktop apps. Run the test again before trying a command.</p>
+          <h3>Commands work but dictation doesn’t</h3><p>The included English model handles short commands. Dictation needs the US English Windows Speech recognizer. Check your installed speech languages, then hold <span class="keys"><kbd>Alt</kbd> + <kbd>N</kbd></span> to dictate a short draft.</p>
           <h3>The microphone is off after restarting</h3><p>BATTO starts with the microphone off. Check the input level in Voice settings, then start a session. If audio cuts out, BATTO tries to reconnect once. Repeat your command when the bar says it’s listening again. A screen lock or repeated interruption stops listening.</p>
           <h3>BATTO heard the wrong name</h3><p>Say <q>no</q>, spell the name or paste the exact link in the launcher. If focusing a field fails, check that the intended tab is in front and only one matching field is visible.</p>
           <h3>The page didn’t move as expected</h3><p>Check the page before repeating the command. A pane can move even when BATTO cannot verify the result. Keep the window in front and give the direction again if you switched tabs.</p>
           <h3>Voice hears me but nothing happens</h3><p>In <strong>Settings → Voice</strong>, turn on <strong>Troubleshoot voice for this session</strong>. Check whether BATTO received audio, heard a quiet signal or recognized words without verifying a command. Turning the option off clears the session. It keeps no recording or transcript log.</p>
+          <p>Still stuck? <a href="https://github.com/simpleending/batto/issues">Report a problem</a> with the BATTO version, app name and a made-up example. The tracker is public. Leave out recordings, private links and personal text.</p>
           <p><a href="https://github.com/simpleending/batto/blob/main/docs/windows.md">Full Windows guide</a> · <a href="https://github.com/simpleending/batto/blob/main/docs/models.md">Local models</a> · <a href="/privacy">Privacy controls</a></p>
         </section>
         <a class="link" href="#top">Back to top ↑</a>

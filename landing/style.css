@@ -90,7 +90,7 @@ h1 img { width: 100%; }
 h2 { font-size: clamp(1.42rem, 2vw, 1.88rem); font-weight: 550; line-height: 1.18; letter-spacing: -.036em; }
 .row p { text-wrap: pretty; color: var(--ash); line-height: 1.52; font-size: 1rem; }
 .explain p { margin-top: .7rem; max-width: 34ch; }
-#example { scroll-margin-top:1rem; margin-bottom:clamp(2.5rem,5vw,5rem); }
+#example { scroll-margin-top:1rem; }
 #example img { width:100%; }
 video:not([poster]) { display:none; }
 video.portrait { width:min(100%,27rem); aspect-ratio:900/1220; margin-inline:auto; }
@@ -347,4 +347,58 @@ section:target h2, h3:target { color:var(--seal); }
   footer nav { display:grid; grid-template-columns:repeat(3,1fr); gap:0 .5rem; margin-bottom:.5rem; }
   footer nav a:nth-child(3n+2) { justify-self:center; }
   footer nav a:nth-child(3n) { justify-self:end; }
+}
+
+/* Help links and local tools use the existing paper and seal colors. */
+#requirements a {
+  display:inline-flex; align-items:center; min-height:44px; margin-block:-.6rem;
+  text-decoration:underline; text-underline-offset:.28em;
+}
+#requirements a:hover { color:var(--seal); }
+.quick-links { display:flex; flex-wrap:wrap; gap:0 1.5rem; margin-top:1rem; }
+.opening .quick-links .start { margin-top:0; }
+main > .quick-links { margin-bottom:clamp(2.5rem,5vw,5rem); justify-content:center; gap:0 clamp(1.5rem,4vw,4rem); }
+
+.tool { margin-block:1.5rem; }
+.tool label { display:block; font-weight:650; }
+.tool p { margin-top:.35rem; font-size:.95rem; line-height:1.5; }
+.tool :is(input, button) { min-width:0; font:inherit; color:inherit; }
+.tool :is(input, button):focus-visible { outline:3px solid var(--seal); outline-offset:3px; }
+.tool button, .tool input::file-selector-button {
+  display:inline-flex; align-items:center; justify-content:center; min-height:46px;
+  font:600 .95rem/1.4 "Segoe UI", sans-serif; padding:.6rem 1.15rem;
+  border-radius:2px; border:1px solid var(--ink); background:var(--ink);
+  color:var(--paper); cursor:pointer;
+}
+.tool button:hover, .tool input::file-selector-button:hover { background:var(--seal); border-color:var(--seal); }
+.keys { white-space:nowrap; }
+.search-row { display:flex; align-items:stretch; gap:.6rem; margin-top:.6rem; }
+#command-search {
+  flex:1; width:100%; min-height:46px; padding:.5rem .85rem; appearance:none;
+  font-size:1rem; border:1px solid var(--ash); border-radius:2px; background:transparent;
+}
+#command-search::placeholder { color:var(--ash); }
+#command-search::-webkit-search-cancel-button { display:none; }
+#command-count { margin-top:.65rem; color:var(--ash); font:.84rem/1.5 var(--mono); }
+#zip-check { padding:1.2rem 1.4rem; border:1px solid var(--line); }
+#archive { display:block; width:100%; margin-top:1rem; font-size:.95rem; cursor:pointer; }
+#archive::file-selector-button { margin-right:.8rem; }
+#zip-result:not(:empty) {
+  margin-top:1rem; padding-top:.8rem; border-top:1px solid var(--line);
+  color:var(--seal); font-weight:600;
+}
+#zip-result:is([data-state="match"], [data-state="pending"]) { color:var(--ink); }
+@media (max-width:46rem) {
+  .opening .quick-links { grid-column:1/-1; gap:0 1.15rem; margin-top:.7rem; }
+  .quick-links .link { font-size:.91rem; }
+  main > .quick-links { margin-top:.75rem; }
+  main > .quick-links .link::after { display:none; }
+  #zip-check { padding:1rem; }
+}
+@media (max-width:24rem) {
+  .hero #requirements { font-size:.71rem; }
+  .tool button, .tool input::file-selector-button { padding-inline:.8rem; }
+  .search-row { gap:.5rem; }
+  #command-search { padding-inline:.6rem; }
+  main > .quick-links { gap:0 1rem; }
 }
