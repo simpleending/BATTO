@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { preview } from "./preview.mjs";
+import { preview, readingPages } from "./preview.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
@@ -18,13 +18,13 @@ const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
 mkdirSync(dir,{recursive:true});
 const home = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","crane.webp","crane-small.webp","flute-small.webp"];
 const assets = [...home,"preview.mjs","../README.md",
-  "about.html","docs.html","privacy.html","terms.html","404.html","wind.svg","voice.png","scroll.png","sitemap.xml","robots.txt"];
+  ...readingPages.map(p=>p+".html"),"404.html","wind.svg","voice.png","scroll.png","sitemap.xml","robots.txt"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
 const media=["launcher.jpg","launcher.mp4","portrait.jpg","portrait.mp4","launcher-start.jpg","portrait-start.jpg"];
 const seal = createHash("sha256").update(Buffer.concat([...data,...media.map(p=>readFileSync(new URL(p,import.meta.url)))])).digest("hex");
 const report = {seal, bytes:data.slice(0,home.length).reduce((n,f)=>n+f.length,0), errors:[], sizes:[], blocked:[], checks:[]};
 const HOST = "http://127.0.0.1:4289";
-const allowed = ["/", "/README.md", "/about", "/docs", "/terms", "/privacy", "/wind.svg", "/voice.png","/scroll.png", ...[...home,...media].map(a=>"/"+a)];
+const allowed = ["/", "/README.md", ...readingPages.map(p=>"/"+p), "/wind.svg", "/voice.png","/scroll.png", ...[...home,...media].map(a=>"/"+a)];
 function check(name, ok){ report.checks.push({name,ok}); if(!ok)report.errors.push(name); }
 let browser;
 const server=preview(4289);
@@ -115,15 +115,22 @@ try {
   check("noninteractive inline film with text alternative",await film.evaluate(v=>v.playsInline && v.getAttribute("aria-describedby")==="description" && getComputedStyle(v).pointerEvents==="none"));
   await page.keyboard.press("Tab");
   check("skip focus first",await page.evaluate(()=>document.activeElement.classList.contains("skip")));
+  const sections = ["/docs", "/blog", "/releases", "/about"];
+  const footerPaths = [...sections, "/terms", "/privacy"];
+  for (const path of sections) {
+    await page.keyboard.press("Tab");
+    check("header tab to "+path, await page.evaluate(path =>
+      document.activeElement.matches("header nav a") && document.activeElement.pathname === path, path));
+  }
   await page.keyboard.press("Tab");
-  check("single keyboard-accessible GitHub header link",await el("header a").count()===1 &&
-    await el("header a").evaluate(a=>a===document.activeElement && a.href==="https://github.com/simpleending/batto" &&
+  check("single keyboard-accessible GitHub header link",await el("header .repo-link").count()===1 &&
+    await el("header .repo-link").evaluate(a=>a===document.activeElement && a.href==="https://github.com/simpleending/batto" &&
       a.textContent.trim()==="GitHub" && !!a.querySelector('svg[aria-hidden="true"] path')));
   await page.keyboard.press("Tab");
   check("matching release badge above wordmark",await el(".release").evaluate((a,{url,version})=>
     a===document.activeElement && a.href===url &&
     a.textContent.trim().startsWith("v"+version+" ") && a.getBoundingClientRect().bottom<=document.querySelector("#name").getBoundingClientRect().top,
-    {url:releaseNotes,version}));
+    {url:HOST+"/releases",version}));
   await page.evaluate(()=>document.querySelector("#example").scrollIntoView());
   await frame();
   check("motion preference holds poster", await film.evaluate(v=>v.paused && v.currentTime===0));
@@ -172,17 +179,21 @@ try {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.waitForFunction(()=>document.querySelector("video").paused);
   check("motion preference stops active playback",await film.evaluate(v=>v.paused&&!v.ended));
+  // Let the desktop film finish before tearing down its context mid-transfer.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await playing();
+  await page.waitForFunction(()=>document.querySelector("video").ended,null,{timeout:56000});
+  check("complete landscape playback after resuming",await film.evaluate(v=>!v.error && v.currentTime>=46.98));
   check("public guide remains in the footer",await el("footer nav a[href='/docs']").isVisible());
   check("no repeat onboarding block on the landing",await el("#repository").count()===0 && !/Extract the ZIP|Nearby voices can trigger actions/i.test(await el("main").innerText()));
-  check("release archive",await el(".actions a.primary").getAttribute("href")===releaseAssets+".zip");
+  check("latest release archive",await el(".actions a.primary").getAttribute("href")===releaseBase+"/latest/download/BATTO-Windows-x64.zip");
   check("download requirements",await el(".actions a.primary").getAttribute("aria-describedby")==="requirements" &&
-    await el(".actions #requirements").textContent()==="Windows x64 · US English speech");
+    await el(".actions #requirements").textContent()==="Windows x64 · Unsigned ZIP · US English speech");
   const sitemap=await (await fetch(HOST+"/sitemap.xml")).text();
   const missing=await fetch(HOST+"/missing-page");
   check("missing page",missing.status===404 && (await missing.text()).includes("Page not found"));
-  const guides=["about","docs","terms","privacy"];
-  const paths=guides.map(s=>"/"+s);
-  check("footer links",JSON.stringify(await page.locator("footer nav a").evaluateAll(links=>links.map(a=>a.pathname)))===JSON.stringify(paths));
+  const paths=readingPages.map(s=>"/"+s);
+  check("footer links",JSON.stringify(await page.locator("footer nav a").evaluateAll(links=>links.map(a=>a.pathname)))===JSON.stringify(footerPaths));
   const reader=await context.newPage();
   reader.on("pageerror",e=>report.errors.push(e.message));
   reader.on("console",m=>{if(m.type()==="error")report.errors.push(m.text().slice(0,160));});
@@ -193,8 +204,11 @@ try {
     check(path+" indexed",sitemap.includes("<loc>https://trybatto.vercel.app"+path+"</loc>"));
     check(path+" structure",await reader.evaluate(path=>{
       const one=q=>document.querySelectorAll(q).length===1;
-      return one("h1") && one("main") && one("header a[aria-current=page]") &&
-        document.querySelector("header a[aria-current=page]").pathname===path &&
+      const post = path.startsWith("/blog/");
+      const current = post ? "header a[aria-current=location]" :
+        ["/terms","/privacy"].includes(path) ? "footer a[aria-current=page]" : "header a[aria-current=page]";
+      return one("h1") && one("main") && one(current) &&
+        document.querySelector(current).pathname===(post?"/blog":path) &&
         document.querySelector("link[rel=canonical]").href==="https://trybatto.vercel.app"+path &&
         document.querySelector("header .repo-link").href==="https://github.com/simpleending/batto" &&
         [...document.querySelectorAll("a[href^='#']")].every(a=>document.getElementById(a.hash.slice(1)));
@@ -218,13 +232,22 @@ try {
         await reader.locator(".release-checksum").getAttribute("href")===releaseAssets+".zip.sha256" &&
         await reader.locator(".release-manifest").getAttribute("href")===releaseAssets+".manifest.json");
     }
+    if (path==="/releases") {
+      check("notes correspond to Windows version",await reader.locator("h2").first().textContent()==="v"+version &&
+        await reader.locator(".opening .primary").getAttribute("href")===releaseAssets+".zip" &&
+        await reader.locator("a[href='"+releaseNotes+"']").count()===1);
+      check("release verification links", await reader.locator(".release-checksum").getAttribute("href")===releaseAssets+".zip.sha256" &&
+        await reader.locator(".release-manifest").getAttribute("href")===releaseAssets+".manifest.json" &&
+        /^[a-f0-9]{64}$/.test(await reader.locator(".digest").textContent()));
+    }
+    check(path+" footer", JSON.stringify(await reader.locator("footer nav a").evaluateAll(links=>links.map(a=>a.pathname)))===JSON.stringify(footerPaths));
     for(const width of [1440,1024,768,390,320]) {
       await reader.setViewportSize({width,height:width<600?844:900});
       const ok=await reader.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
         [...document.querySelectorAll("a:not(.skip)")].every(a=>a.getBoundingClientRect().right<=innerWidth+1) &&
         [...document.images].every(i=>i.naturalWidth>0));
       check(path+" frame "+width,ok);
-      if([1440,390,320].includes(width))await reader.screenshot({path:dir+tag+path.replace("/","-")+"-"+width+".png",fullPage:true});
+      if([1440,390,320].includes(width))await reader.screenshot({path:dir+tag+path.replaceAll("/","-")+"-"+width+".png",fullPage:true});
     }
     const topic=reader.locator(".index a").first();
     await topic.hover();
@@ -288,10 +311,15 @@ try {
   check("static first command",plain.url()===HOST+"/docs#start" && await plain.locator("#start").isVisible());
   await plain.locator(".index a[href='#approval']").click();
   check("docs section links without JavaScript",plain.url()===HOST+"/docs#approval");
-  await plain.locator("header nav a[href='/privacy']").click();
+  await plain.locator("footer nav a[href='/privacy']").click();
   check("privacy from docs without JavaScript",plain.url()===HOST+"/privacy");
   await plain.locator("header .signature").click();
   check("return home without JavaScript",plain.url()===HOST+"/");
+  await plain.locator("header nav a[href='/blog']").click();
+  await plain.locator("#navigation h2 a").click();
+  check("blog article without JavaScript", plain.url()===HOST+"/blog/scrolling");
+  await plain.locator("header nav a[href='/releases']").click();
+  check("versioned download without JavaScript", await plain.locator(".get-app .primary").getAttribute("href")===releaseAssets+".zip");
   await plain.close();
 } catch(e) { report.errors.push(String(e).slice(0,400)); }
 finally {

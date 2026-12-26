@@ -6,6 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://trybatto.vercel.app/">
+  <meta property="og:title" content="BATTO · Hands-free control for Windows">
+  <meta property="og:description" content="Open supported apps and sites by voice on Windows. Choose hands-free control with Auto, or use the keyboard. Speech stays on your PC.">
+  <meta property="og:image:alt" content="BATTO’s Windows launcher and voice bar">
   <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
   <title>BATTO · Hands-free control for Windows</title>
   <meta name="description" content="Open supported apps and sites by voice on Windows. Choose hands-free control with Auto, or use the keyboard. Speech stays on your PC.">
@@ -15,11 +20,17 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="frame">
+  <header class="frame mast">
     <div class="signature">
       <img src="./crest.svg" width="40" height="40" alt="">
       <span>For Windows</span>
     </div>
+    <nav aria-label="Pages">
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+    </nav>
     <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
       <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
       GitHub
@@ -28,21 +39,22 @@
   <main id="main">
     <section class="hero" aria-labelledby="name">
       <div class="intro">
-        <a class="release" href="https://github.com/simpleending/batto/releases/tag/v0.3.8.11">v0.3.8.11 · Release notes</a>
+        <a class="release" href="/releases">v0.3.8.11 · Release notes</a>
         <h1 id="name"><img src="./wordmark.svg" width="568" height="124" alt="BATTO"></h1>
         <p class="tagline">Control Windows by voice.</p>
-        <p class="copy">Ask for a supported app or site in your own words. Try <q>open Calculator</q>. For hands-free control, turn on <strong>Always listening</strong> and <strong>Auto</strong>.</p>
+        <p class="copy">Open apps, scroll a page or find a reply box. Speech runs on your PC. You can use the keyboard, too.</p>
       </div>
       <div class="actions">
-        <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip" aria-describedby="requirements">
+        <a class="primary" href="https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip" aria-describedby="requirements">
           <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
             <path d="m2 5 5 5-5 5m7 0h9"/>
           </svg>
           Download for Windows
         </a>
         <a class="link start" href="/docs#start">Voice setup</a>
-        <small id="requirements">Windows x64 · US English speech</small>
+        <small id="requirements">Windows x64 · Unsigned ZIP · US English speech</small>
       </div>
+      <p class="first">Once voice is set up, hold <kbd>Alt</kbd> + <kbd>B</kbd> and say <q>open launcher</q>.</p>
       <div class="illustrations" aria-hidden="true">
         <img class="crane" src="./crane.webp" srcset="./crane-small.webp 480w, ./crane.webp 1254w" sizes="(max-width:46rem) min(44vw, 15rem), min(27vw, 34rem)" width="1254" height="1254" fetchpriority="high" alt="">
         <img class="print" src="./shakuhachi.webp" srcset="./flute-small.webp 480w, ./shakuhachi.webp 960w" sizes="(max-width:46rem) min(52vw, 18rem), min(36vw, 45rem)" width="960" height="960" fetchpriority="high" alt="">
@@ -63,15 +75,33 @@
         </picture>
       </noscript>
     </section>
+    <section class="frame row journal" aria-labelledby="journal-title">
+      <div class="explain">
+        <h2 id="journal-title">From the blog</h2>
+        <a class="link start" href="/blog">All posts</a>
+      </div>
+      <div>
+        <a class="story" href="/blog/scrolling">
+          <span class="byline">Navigation</span>
+          <span class="headline">What does “a little more” mean?</span>
+        </a>
+        <a class="story" href="/blog/dictation">
+          <span class="byline">Dictation</span>
+          <span class="headline">When “open Calculator” belongs in a draft</span>
+        </a>
+      </div>
+    </section>
   </main>
   <footer class="frame">
     <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
     <nav aria-label="Footer">
-        <a href="/about">About</a>
-        <a href="/docs">Docs</a>
-        <a href="/terms">Terms</a>
-        <a href="/privacy">Privacy</a>
-      </nav>
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+    </nav>
     <span>Windows x64 · Open source</span>
   </footer>
 </body>

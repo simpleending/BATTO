@@ -22,7 +22,8 @@ for (const [path, type] of [
   pages.set(key, { type, data: readFileSync(new URL(path, import.meta.url)) });
 }
 pages.set("/", pages.get("/index.html"));
-for(const name of ["about","docs","terms","privacy"]) {
+export const readingPages = ["docs", "blog", "releases", "about", "terms", "privacy", "blog/scrolling", "blog/dictation"];
+for (const name of readingPages) {
   pages.set("/"+name, {type:"text/html",data:readFileSync(new URL(name+".html",import.meta.url))});
 }
 
