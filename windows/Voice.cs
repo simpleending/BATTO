@@ -329,6 +329,17 @@ namespace Batto {
                 if(result!=null)editor.ReviewCommand(result.Text);
                 return;
             }
+            // Only a deliberate command hold can show this proposal. It
+            // uses the existing target-bound confirmation even in Auto.
+            int reviewStep=capturedTurn.Audio.ReviewScrollStep;
+            if(!dictation && !handsFree && !approvalCapture && pending==null && current.IsBrowser &&
+                current.HasPage && (result==null || !result.Clear) && (reviewStep==2 || reviewStep==-2)){
+                string request=reviewStep==2 ? "scroll down" : "scroll up";
+                var review=app.Prefs.Catalog.Scroll(request);
+                if(review!=null && review.Step==reviewStep){
+                    OfferApproval(current,ScrollSize(review,request,current.AppName));return;
+                }
+            }
             if(result!=null && result.ReviewTab) {
                 var tab=app.Prefs.Catalog.Exact(result.Text);
                 if(!dictation && (!handsFree || afterWake || Wake=="") && current.IsBrowser &&

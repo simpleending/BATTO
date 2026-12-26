@@ -152,6 +152,34 @@ namespace Batto {
                 text=text.Substring(0,text.LastIndexOf(' '));
             return text=="scroll" || text==expected;
         }
+        static bool CommandHead(string head) {
+            switch(head){
+            case "open":case "launch":case "start":case "close":case "run":case "send":case "delete":
+            case "pay":case "post":case "submit":case "install":case "remove":case "switch":case "read":
+            case "type":case "write":case "press":case "click":case "visit":case "search":case "show":
+            case "scroll":case "move":case "copy":case "paste":case "lock":case "unlock":case "go":
+            case "confirm":case "yes":case "yeah":case "yep":return true;
+            }
+            return false;
+        }
+        // A push-to-talk review is never a Transcript or an Auto decision. Keep
+        // only a direction, and refuse competing operations, qualifiers and vetoes.
+        internal static int ScrollReviewStep(Transcript first,string guess,HashSet<string> vocabulary) {
+            var words=ScrollReplayName(vocabulary,guess);
+            int step=words=="scroll up" ? -2 : words=="scroll down" ? 2 : 0;
+            if(step==0 || first==null)return step;
+            if(first.Clear || first.Guided || first.Website || first.ReviewTab || first.ReviewApp)return 0;
+            string q=Clean(first.Text);
+            if(q=="" || first.Text.Contains("?") || Blocks(q) || Voice.Negative(q) || Speech.Affirms(q) ||
+                vocabulary.Contains(q) || RoutineName(vocabulary,q)!="")return 0;
+            string[] tokens=Catalog.CommandText(q).Split(' ');
+            if(tokens.Length>4)return 0;
+            foreach(string token in tokens)
+                if(CommandHead(token) || token=="up" || token=="down" || token=="should" ||
+                    token=="would" || token=="could" || token=="hold" || token=="wait" ||
+                    token.EndsWith("n't",StringComparison.Ordinal))return 0;
+            return step;
+        }
         internal static string MissingRoutineConfirmation(Transcript first,string guess,HashSet<string> vocabulary) {
             var scroll=ScrollReplayName(vocabulary,guess);
             if(scroll!="") {
@@ -180,15 +208,7 @@ namespace Batto {
             if(first.Clear || first.Guided || first.ReviewTab || first.Website || Blocks(text) ||
                 RoutineName(vocabulary,text)!="")return "";
             // Do not reinterpret an intelligible but incompatible intent as an app launch.
-            var head=Catalog.CommandText(text).Split(' ')[0];
-            switch(head){
-            case "open":case "launch":case "start":case "close":case "run":case "send":case "delete":
-            case "pay":case "post":case "submit":case "install":case "remove":case "switch":case "read":
-            case "type":case "write":case "press":case "click":case "visit":case "search":case "show":
-            case "scroll":case "move":case "copy":case "paste":case "lock":case "unlock":case "go":
-            case "confirm":case "yes":case "yeah":case "yep":return "";
-            }
-            return name;
+            return CommandHead(Catalog.CommandText(text).Split(' ')[0]) ? "" : name;
         }
         internal static bool CanTry(Transcript native,RecoveryScope scope,HashSet<string> routines=null) {
             if(scope==RecoveryScope.None)return false;

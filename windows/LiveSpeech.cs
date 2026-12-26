@@ -18,6 +18,7 @@ namespace Batto {
         internal bool CommandCapture; // capture mode, independent of optional decoder availability
         // Per-turn non-routing evidence only. Never store, display or log the words.
         internal bool LocalWordsUnmatched { get; private set; }
+        internal int ReviewScrollStep {get;private set;}
         internal static bool HasUnmatchedWords(RecoveryScope scope,Transcript accepted,string decoded) {
             if(scope!=RecoveryScope.Command || accepted!=null || String.IsNullOrEmpty(decoded))return false;
             foreach(char c in decoded)if((c>='a' && c<='z') || (c>='A' && c<='Z'))return true;
@@ -110,6 +111,8 @@ namespace Batto {
                                         if(confirmed){
                                             ReplayObservation=VoiceDiagnostics.ReplayStage.Confirmed;
                                             transcript=new Transcript(exact,true,offline:true);
+                                        }else if(!cancel.IsCancellationRequested){
+                                            ReviewScrollStep=OfflineGrammar.ScrollReviewStep(first,text,OfflineRoutines);
                                         }
                                     }
                                     LocalWordsUnmatched=HasUnmatchedWords(scope,transcript,text);
