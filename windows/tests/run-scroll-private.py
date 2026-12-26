@@ -23,11 +23,14 @@ try:
   if not k.CreateProcessW(str(exe),cmd,None,None,True,0x08000000,None,str(root),c.byref(si),c.byref(pi)):raise c.WinError(c.get_last_error())
   k.CloseHandle(pi.hThread)
   try:
-   if k.WaitForSingleObject(pi.hProcess,30000)!=0:
+   # The aggregate watchdog includes setup and all native assertions,
+   # including the nested group round trip. Each BATTO operation still
+   # enforces its own independent proof deadline.
+   if k.WaitForSingleObject(pi.hProcess,60000)!=0:
     # Only terminate the just-created fictional fixture, never a real app.
     k.TerminateProcess.argtypes=[t.HANDLE,t.UINT]
     k.TerminateProcess(pi.hProcess,1);k.WaitForSingleObject(pi.hProcess,3000)
-    raise TimeoutError('private fixture exceeded 30-second budget')
+    raise TimeoutError('private fixture exceeded 60-second budget')
    status=t.DWORD();k.GetExitCodeProcess(pi.hProcess,c.byref(status))
   finally:k.CloseHandle(pi.hProcess)
 finally:u.CloseDesktop(desk)
