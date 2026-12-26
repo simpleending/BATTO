@@ -218,6 +218,7 @@
               <Button Name="AliasTab" Content="Aliases" Style="{StaticResource Menu}"/>
               <Button Name="PrivacyTab" Content="Privacy" Style="{StaticResource Menu}"/>
               <Button Name="ShortcutsTab" Content="Shortcuts" Style="{StaticResource Menu}"/>
+              <Button Name="UpdatesTab" Content="Updates" Style="{StaticResource Menu}"/>
             </StackPanel>
           </Border>
           <DockPanel>
@@ -381,6 +382,24 @@
                 <Button Name="Clear" Content="Clear copy history" BorderBrush="{DynamicResource Line}" HorizontalAlignment="Left"/>
                 <TextBlock FontWeight="SemiBold" Margin="0,22,0,5" Text="Snippets and preferences"/>
                 <TextBlock Style="{StaticResource Small}" Text="Encrypted on this PC for your Windows account. Deleting a snippet requires confirmation. You can undo the last change."/>
+              </StackPanel>
+              <StackPanel Name="UpdatesPanel" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Heading}" Text="Updates"/>
+                <TextBlock Name="UpdateVersion" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                <Border CornerRadius="14" Background="{DynamicResource Inset}" Padding="15,12" Margin="0,18,0,14">
+                  <StackPanel>
+                    <CheckBox Name="AutomaticUpdates" Content="Update automatically on launch" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,8,0,0"
+                      Text="BATTO checks GitHub for a stable Windows release and downloads it in the background. You’ll use the new copy on your next launch."/>
+                  </StackPanel>
+                </Border>
+                <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap"
+                  Text="Releases are unsigned. BATTO checks the download and each file against GitHub’s release hashes. Your original folder stays intact."/>
+                <WrapPanel Margin="0,16,0,12">
+                  <Button Name="CheckUpdates" Content="Check now" Style="{StaticResource Primary}" Margin="0,0,10,5"/>
+                  <Button Name="ResetUpdates" Content="Use original on next launch" BorderBrush="{DynamicResource Line}" Margin="0,0,0,5"/>
+                </WrapPanel>
+                <TextBlock Name="UpdateStatus" Style="{StaticResource Small}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
               </StackPanel>
               <StackPanel Name="ShortcutsPanel" Visibility="Collapsed">
                 <DockPanel>

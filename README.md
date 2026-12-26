@@ -21,6 +21,14 @@ The Windows ZIP includes Potion, Needle and Whisper base.en. BATTO checks Potion
 ![BATTO voice approval in light mode](docs/light.png)
 ![BATTO voice approval in dark mode](docs/dark.png)
 
+## Startup updates in source builds
+
+The v0.3.8.11 ZIP predates this setting. In a build with **Settings → Updates**, choose **Check now** for a one-time check or turn on **Update automatically on launch**. Both are optional. Automatic updates are off by default.
+
+BATTO contacts GitHub for the latest stable Windows x64 release. It checks GitHub’s SHA-256 digests for the ZIP and manifest, then checks every packaged file. The releases are unsigned. These checks depend on GitHub and the release publisher. Voice recordings, commands and page content stay out of update requests.
+
+Updates download in the background and take effect the next time you open BATTO. Keep using your original shortcut. BATTO stores the new copy under `%LOCALAPPDATA%\BATTO\WindowsUpdates` and leaves the original folder intact. **Use original on next launch** turns off automatic updates and clears the redirect. To bypass updates for one launch, run the original `Batto.Windows.exe --no-update`.
+
 ## Make it yours
 
 | I want to… | What to do |

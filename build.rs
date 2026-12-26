@@ -103,6 +103,7 @@ fn main() {
         .arg(format!("/lib:{}", dotnet.join("WPF").display()))
         .arg(format!("/reference:{}", speech.display()))
         .arg("/reference:System.Runtime.WindowsRuntime.dll")
+        .arg("/reference:System.Web.Extensions.dll,System.IO.Compression.dll")
         .arg(format!("/reference:{}",root.join(r"Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll").display()))
         .arg(format!("/reference:{}", std::fs::read_dir(PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join(r"Windows Kits\10\UnionMetadata")).expect("Windows SDK metadata")
             .flatten().filter(|e| e.file_name().to_string_lossy().starts_with("10.")).map(|e| e.path().join("Windows.winmd")).filter(|p|p.is_file()).max().expect("Windows 10 SDK metadata").display()))

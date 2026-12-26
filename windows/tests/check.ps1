@@ -1,4 +1,5 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
+    [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
@@ -20,6 +21,7 @@ $interop=Join-Path $out 'Batto.NativeUI.dll'
 if ($LASTEXITCODE) { throw 'Windows UI Automation import failed. Check .NET Framework 4.8 SDK tools.' }
 $resources+="/link:$interop"
 $resources+="/reference:System.Runtime.WindowsRuntime.dll"
+$resources+="/reference:System.Web.Extensions.dll,System.IO.Compression.dll"
 $resources+="/reference:$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll"
 $metadata=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata\10.*\Windows.winmd" | Sort-Object FullName | Select-Object -Last 1
 $resources+="/reference:$($metadata.FullName)"
@@ -31,6 +33,16 @@ foreach($surface in 'Panel','Dialog','Pill','Note'){
         $resource="$surface$theme"
         $resources+="/resource:$out\$resource.deflate,$resource"
     }
+}
+if ($StartupUpdates) {
+    $check=Join-Path $out 'Batto.Updates.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:UpdatesVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\UpdatesVerify.cs"
+    if ($LASTEXITCODE) {throw 'Update test build failed'}
+    if ($UpdateArchive -and $UpdateManifest) {& $check $UpdateArchive $UpdateManifest}
+    elseif ($UpdateArchive -or $UpdateManifest) {throw 'Pass both local release files'}
+    else {& $check}
+    if ($LASTEXITCODE) {throw 'Update checks failed'}
+    return
 }
 if ($CommandTrace) {
     # Pure fake capture / local receipt lifecycle; no actual recorder or browser.
