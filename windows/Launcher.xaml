@@ -263,6 +263,17 @@
                 <CheckBox Name="ShowVoiceDiagnostics" Margin="0,0,0,3" Content="Troubleshoot voice for this session"
                           AutomationProperties.Name="Show private voice diagnostics" ToolTip="Shows signal and recognition results, not words. Does not turn on the microphone."/>
                 <TextBlock Name="VoiceDiagnosticsStatus" Visibility="Collapsed" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,7"/>
+                <TextBlock FontWeight="SemiBold" Margin="5,5,0,2" Text="Command trace"/>
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,5"
+                           Text="Optional, local diagnostic receipts. Only operation categories, stage outcomes and relative timings. No audio, transcripts, names, sites or account data. Starting a trace does not start the microphone."/>
+                <UniformGrid Columns="3" Margin="0,0,0,5">
+                  <Button Name="ToggleCommandTrace" Content="Start trace" Margin="0,0,4,0"/>
+                  <Button Name="ClearCommandTrace" Content="Clear" Margin="0,0,4,0" IsEnabled="False"/>
+                  <Button Name="ExportCommandTrace" Content="Export to D:" IsEnabled="False"/>
+                </UniformGrid>
+                <TextBlock Name="CommandTraceStatus" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,5"/>
+                <TextBlock Name="CommandTraceRows" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,5"/>
+                <TextBlock Name="TraceExportStatus" TextWrapping="Wrap" Style="{StaticResource Small}" Margin="5,0,0,7" AutomationProperties.LiveSetting="Polite"/>
                 <CheckBox Name="EnableVoice" AutomationProperties.Name="Enable local voice control">
                   <DockPanel><TextBlock Text="Enable voice" FontWeight="SemiBold" FontSize="15"/><TextBlock Style="{StaticResource Small}" Margin="14,1,0,0" Text="US English   ·   On this PC"/></DockPanel>
                 </CheckBox>

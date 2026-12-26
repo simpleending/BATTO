@@ -42,6 +42,72 @@ class NavigationSemanticVerify {
         }
         lex.Add("col1","Sky Lab",true);lex.Add("col2","Skylab",false);
         Count(lex.Parse("open sky lab")==null,"ambiguous catalog alias");
+        // Frozen open-request forms, rebinding the labels to inert fixture identities.
+        foreach(bool appFirst in new[]{true,false}){
+            var choices=new NavigationLexicon();
+            if(appFirst)choices.Add("a:cedar","Cedar",false);
+            choices.Add("s:cedar","CEDAR",true);
+            if(!appFirst)choices.Add("a:cedar","Cedar",false);
+            choices.Browser("fixture","Sail");
+            foreach(string words in new[]{"open Cedar","launch cedar","open Cedar app"}){
+                var local=choices.Parse(words);
+                Count(local!=null && local.Id=="a:cedar" && !local.Site,words);
+            }
+            foreach(string words in new[]{"open Cedar website","take me to cedar","open Cedar in Sail","please open Cedar in a new tab"}){
+                var site=choices.Parse(words);
+                Count(site!=null && site.Id=="s:cedar" && site.Site &&
+                      site.NewTab==words.EndsWith("tab") && site.Browser==(words.EndsWith("Sail")?"fixture":""),words);
+            }
+            Count(choices.Parse("open Cedar app in Sail")==null,"conflicting targets");
+        }
+        var single=new NavigationLexicon();
+        single.Add("s:bluecedar","BlueCedar",true);
+        var once=single.Parse("open blue cedar again");
+        Count(once!=null && once.Id=="s:bluecedar" && !once.NewTab,"named retry preserves website");
+        Count(single.Parse("open blue cedar app")==null && single.Parse("open blue cedar or mercury")==null &&
+              single.Parse("open blue cedar no cancel")==null && single.Parse("open blue cedar in Sail")==null,
+              "missing app or browser, alternatives and withdrawal cannot retarget");
+        single.AddAlias("a:one","luna",false);single.AddAlias("a:two","luna",false);
+        Count(single.Parse("open Luna")==null && single.Ambiguous("luna"),"two aliases cannot nominate one app");
+        single.AddAlias("a:other","bluecedar",false);
+        Count(single.Parse("open BlueCedar")==null,"unrelated alias cannot impersonate a service");
+        // A catalog name can end with a role word. Rephrasing an alias must never
+        // silently switch to a shorter, unrelated target.
+        foreach(bool longerFirst in new[]{false,true}) {
+            var collision=new NavigationLexicon();
+            if(longerFirst)collision.Add("a:cedar app","Cedar App",false);
+            collision.Add("a:cedar","Cedar",false);
+            if(!longerFirst)collision.Add("a:cedar app","Cedar App",false);
+            collision.AddAlias("a:cedar app","Tide",false);
+            var requested=collision.Parse("open Tide");
+            Count(requested!=null && requested.Id=="a:cedar app","unambiguous alias");
+            Count(collision.Parse("open Cedar App")==null && collision.Ambiguous("cedar app"),
+                  "literal name versus role qualifier conflict");
+            Count(!requested.SameDestination(collision.Parse("open cedar")) &&
+                  !requested.SameDestination(collision.Parse("open cedar app")),
+                  "canonical text cannot substitute another target");
+            collision.Add("s:cedar","Cedar",true);
+            collision.Add("s:cedar website","Cedar Website",true);
+            Count(collision.Parse("open cedar website")==null &&
+                  collision.Parse("open cedar website again")==null &&
+                  collision.Ambiguous("cedar website again") &&
+                  collision.Parse("go to cedar website")==null &&
+                  collision.Parse("take me to cedar website")==null,"no retry through qualifier conflict");
+        }
+        var sole=new NavigationLexicon();
+        sole.Add("a:solo app","Solo App",false);
+        sole.Add("s:bay again","Bay Again",true);
+        Count(!sole.Ambiguous("bay again") && sole.Parse("open Bay Again").Id=="s:bay again",
+            "an entire registered name wins over retry syntax");
+        var longName=sole.Parse("open Solo App");
+        Count(longName!=null && longName.Id=="a:solo app","literal app name without a shorter candidate");
+        sole.Add("s:bay","Bay",true);sole.Browser("sail","Sail");
+        Count(sole.Parse("open Bay?!")==null && sole.Parse("open Bay? please")==null,
+              "preserve declined questions through punctuation and courtesy");
+        var plain=sole.Parse("open Bay");
+        Count(plain!=null && plain.SameDestination(sole.Parse("take me to Bay")) &&
+              !plain.SameDestination(sole.Parse("open Bay in Sail")) &&
+              !plain.SameDestination(sole.Parse("open Bay in a new tab")),"preserve browser and tab identity");
         Console.WriteLine(count+" compositional navigation checks passed");return 0;
     }
 }

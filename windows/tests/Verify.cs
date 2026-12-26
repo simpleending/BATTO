@@ -88,6 +88,15 @@ class Verify {
         Check(Guided.Parse("focus the reply or send")==null && Guided.Parse("don't focus reply")==null,"refuse disjunction and negation");
         Check(Guided.Parse("scroll sidebar down").Verb=="pane" && Guided.Parse("scroll down a little")==null,"preserve fast route");
         Check(!Hit.Safe("Password") && !Hit.Safe("Enter PIN") && !Hit.Safe("Send") && Hit.Safe("Reply"),"sensitive exclusion");
+        Check(Hit.ComposerQuery(Guided.Parse("focus reply")) &&
+            Hit.ComposerQuery(Guided.Parse("show reply boxes")) &&
+            !Hit.ComposerQuery(Guided.Parse("focus the search box")),
+            "numbered reply hints retain the same field protections as direct focus");
+        Check(!Hit.WritableComposer("Reply",true,true) && !Hit.WritableComposer("Reply",null,true) &&
+            !Hit.WritableComposer("Reply",false,false) && !Hit.WritableComposer("Reply settings",false,true) &&
+            Hit.WritableComposer("Reply box",false,true) && Hit.ReplyLabel("Composer") &&
+            !Hit.ReplyLabel("Reply settings") && !Hit.ReplyLabel("Reply password") &&
+            !Hit.ReplyLabel("Draft title"),"do not renumber around a rejected composer");
         Check(Hit.Matches("Reply box","reply") && !Hit.Matches("Replying","reply"),"whole words");
         Check(Personal.Steps("scroll down then focus reply").Length==2,"local routine");
         foreach(var badStep in new[]{"scroll down then send","open github then focus two","scroll up then scroll up then scroll down then show links","scroll up then open one","scroll down then focus it"})
@@ -129,10 +138,16 @@ class Verify {
         Check(Needle.Suggest("put the cursor in the reply field",new CancellationToken(true))==null,"retired suggestion");
         var pad = c.Items.Single(x => x.Name == "Notepad");
         var settings = c.Items.Single(x => x.Kind == Kind.Settings);
+        var originalCatalog=new CatalogStamp(c);
+        Check(originalCatalog.Matches(c) && !originalCatalog.Matches(null),"live catalog binding");
         Check(c.SetAlias(pad, "NP"), "app alias");
+        Check(!originalCatalog.Matches(c),"renamed alias invalidates the previous catalog binding");
         Check(c.SetAlias(settings, "prefs"), "command alias");
         Check(c.Search("  PREFS ").First() == settings, "match command");
         Check(!c.SetAlias(pad, "prefs") && !c.SetAlias(pad, "calculator"), "alias collision");
+        Check(c.Exact("open np?")==null && c.Exact("open np? please")==null &&
+            c.Exact("open np?!")==null && c.Exact("could you open np?")==pad,
+            "a declined question cannot regain launch authority from legacy shortcuts");
         Check(!c.SetAlias(pad, "send") && !c.SetAlias(pad, "new line"), "reserved alias");
         Check(c.Search("ntpd").First() == pad, "subsequence");
         Check(c.Search("notepad or calculator").Count == 2, "ambiguous preview");
@@ -309,6 +324,104 @@ class Verify {
             }
         }
         Check(c.Exact("scroll up and send") == null, "multi-action refusal");
+        foreach(string paneName in new[]{"support","updates","group","backup","desktop","halfway","reports"}) {
+            foreach(string command in new[]{"scroll down in "+paneName,"scroll "+paneName+" down"}) {
+                var paneRequest=PaneRequest.Parse(command);
+                Check(Guided.Parse(command).Verb=="pane" && paneRequest!=null && paneRequest.Name==paneName &&
+                    paneRequest.Direction==1 && paneRequest.Goal(50,20)==75,"literal pane name, full page down: "+command);
+            }
+        }
+        foreach(string blockedPane in new[]{"scroll up down","scroll up in reports down","scroll support up or down",
+            "scroll down in reports then up","scroll up in half a page","scroll down in top"})
+            Check(PaneRequest.Parse(blockedPane)==null,"reject ambiguous pane request "+blockedPane);
+        Check(PaneRequest.Parse("scroll up half a page").Goal(50,20)==37.5,"half page up");
+        Check(PaneRequest.Parse("scroll to the bottom").Goal(50,20)==100,"endpoint independent of label");
+        Check(!ScrollMeasurement.Reached(50,51,1,75) && ScrollMeasurement.Reached(50,75,1,75),"partial page cannot verify");
+        Check(!ScrollMeasurement.Reached(50,50.001,1,50.15),"tiny correct sign is not a completed goal");
+        Check(!ScrollMeasurement.SamePosition(99.9999995,100) &&
+            !ScrollMeasurement.SamePosition(50,50.0000005),"pre-dispatch movement cannot become endpoint or sign credit");
+        Check(!ScrollMeasurement.SamePosition(40,40.0999),"999 px drift on a million pixel range is stale");
+        Check(!ScrollMeasurement.AnchorMoved(300,300,37.5,62.5,200,20) &&
+            !ScrollMeasurement.AnchorMoved(300,300,37.5,50,200,20),"equal view ratio cannot prove layout-only movement");
+        Check(ScrollMeasurement.AnchorMoved(300,100,37.5,62.5,200,20) &&
+            ScrollMeasurement.AnchorMoved(300,400,50,37.5,200,20) &&
+            !ScrollMeasurement.AnchorMoved(300,260,37.5,62.5,200,20),"anchor displacement must corroborate reported movement");
+        Check(ScrollMeasurement.Fresh(10000) && !ScrollMeasurement.Fresh(10001) &&
+            !ScrollMeasurement.Fresh(-1),"check age at final claim");
+        Check(!ScrollMeasurement.Confirmed(50,75,50,1,75) &&
+            !ScrollMeasurement.Confirmed(50,60,55,1,null) &&
+            ScrollMeasurement.Confirmed(50,60,62,1,null),"invalidate rebound during final identity read");
+        Check(!ScrollMeasurement.SamePosition(50,double.NaN) && !ScrollMeasurement.SamePosition(50,51) &&
+            ScrollMeasurement.SamePosition(50,50),"reject invalid or moving pre-dispatch positions");
+        Check(!ScrollMeasurement.SameView(20,25) && !ScrollMeasurement.SameView(20,double.NaN) &&
+            ScrollMeasurement.SameView(20,20),"geometry guard");
+        // The outer strip [0,6) is visible in the pane but outside
+        // the measured track [8,131). It must not hide the actual row.
+        foreach(bool stripFirst in new[]{false,true}){
+            int chosenTop=-1,bestRank=0;
+            foreach(int y in stripFirst ? new[]{0,20} : new[]{20,0}){
+                int rank=ScrollMeasurement.AnchorRank(50020,false,false,y,y==0?6:40,8,131);
+                if(rank>bestRank){chosenTop=y;bestRank=rank;}
+            }
+            Check(chosenTop==20,"row selection is independent of strip order");
+        }
+        foreach(int roleId in new[]{50009,50010,50011,50022,50027,50032,50037,50038})
+            Check(ScrollMeasurement.AnchorRank(roleId,false,false,20,40,8,131)==0,"no structural chrome as a row");
+        foreach(int containerRole in new[]{50018,50025,50033}){
+            int fallbackRank=ScrollMeasurement.AnchorRank(containerRole,false,false,20,40,8,131);
+            Check(fallbackRank>0 && fallbackRank<ScrollMeasurement.AnchorRank(50007,false,false,20,40,8,131) &&
+                ScrollMeasurement.AnchorRank(containerRole,false,true,20,40,8,131)==0,
+                "prefer an actual row and exclude nested scroll owners");
+        }
+        foreach(int uncertainRole in new[]{50018,50025,50033,50008,50023,50028,50036}){
+            int candidateRank=ScrollMeasurement.AnchorRank(uncertainRole,false,false,20,40,8,131);
+            Check(candidateRank==1 && candidateRank<ScrollMeasurement.AnchorRank(50020,false,false,20,40,8,131),
+                "container must not take precedence over a text row in either order");
+            Check(!ScrollMeasurement.Eligible(candidateRank,false,true,1,0) &&
+                !ScrollMeasurement.Eligible(candidateRank,true,false,1,0) &&
+                !ScrollMeasurement.Eligible(candidateRank,true,true,-1,0) &&
+                ScrollMeasurement.Eligible(candidateRank,true,true,1,0),
+                "ambiguous sole container requires content and grid membership before any request");
+        }
+        foreach(int spanHeight in new[]{127,136,138}){
+            var horizontalTrack=new ScrollTrack(0,spanHeight,178,144,1);
+            int usableEnd;
+            Check(horizontalTrack.ClipBottom(0,0,178,144,out usableEnd) && usableEnd==spanHeight,
+                "a flush horizontal track clips the visible content");
+            foreach(int sign in new[]{-1,1})foreach(double fraction in new[]{.5,1.0})
+                Check(ScrollMeasurement.AnchorMoved(300,300-sign*(int)Math.Round(usableEnd*fraction),
+                    50,50+sign*25*fraction,usableEnd,20),"clipped half and full displacement in either direction");
+        }
+        int ignoredClip;
+        Check(!new ScrollTrack(4,131,174,140,1).ClipBottom(0,0,178,144,out ignoredClip) &&
+            !new ScrollTrack(0,131,178,144,2).ClipBottom(0,0,178,144,out ignoredClip) &&
+            !new ScrollTrack(0,131,178,144,1).Same(new ScrollTrack(0,130,178,144,1)),
+            "inset, contradictory or changing horizontal topology is not a known clip");
+        var stableTrack=new ScrollTrack(164,8,175,131,2);
+        Check(stableTrack.VerticalInside(0,0,178,144) &&
+            stableTrack.Same(new ScrollTrack(164,8,175,131,2)) &&
+            !stableTrack.Same(new ScrollTrack(163,8,174,131,2)) &&
+            !stableTrack.Same(new ScrollTrack(164,8,175,131,0)) &&
+            !new ScrollTrack(8,8,166,131,2).VerticalInside(0,0,178,144) &&
+            !new ScrollTrack(164,8,175,131,1).VerticalInside(0,0,178,144) &&
+            !new ScrollTrack(230,8,241,131,2).VerticalInside(0,0,178,144),
+            "track dimensions, orientation and both horizontal edges are bound");
+        Check(c.Scroll("one more page").ExplicitPage && c.Scroll("another page").ExplicitPage &&
+            !c.Scroll("again").ExplicitPage && !c.Scroll("a little more").ExplicitPage,"explicit page overrides a prior small or half step");
+        Check(ScrollMeasurement.ContentRow(50000,false,90,110,100,244) &&
+            !ScrollMeasurement.ContentRow(50000,true,110,130,100,244) &&
+            !ScrollMeasurement.ContentRow(50000,false,244,270,100,244) &&
+            !ScrollMeasurement.ContentRow(50000,false,70,100,100,244),"only intersecting visible content");
+        foreach(int chromeType in new[]{50004,50014,50017,50021,50026,50030,50034,50035})
+            Check(!ScrollMeasurement.ContentRow(chromeType,false,120,140,100,244),"reject chrome or protected anchor");
+        Check(!ScrollMeasurement.AnchorMoved(250,114,37.5,62.5,144,20) &&
+            ScrollMeasurement.AnchorMoved(250,114,37.5,62.5,136,20) &&
+            ScrollMeasurement.AnchorMoved(250,123,37.5,62.5,127,20),"scrollbar span versus bordered outer height");
+        Check(ScrollMeasurement.SettleDelay(635,650)==-1 && ScrollMeasurement.SettleDelay(1961,2000)==-1 &&
+            ScrollMeasurement.SettleDelay(600,650)==16 && ScrollMeasurement.SettleDelay(1900,2000)==40,
+            "no silent success when insufficient time remains to confirm movement");
+        Check(c.Scroll("again").RepeatAmount && c.Scroll("once more").RepeatAmount &&
+            !c.Scroll("one more page").RepeatAmount && !c.Scroll("a little more").RepeatAmount,"repeat versus explicit amount");
         Check(Catalog.FollowUp(0, -1, true, 10000) == -1, "small up same document");
         Check(Catalog.FollowUp(3, 1, true, 0) == 2, "full page down again");
         Check(Catalog.FollowUp(3, -1, false, 30) == 0, "different tab");

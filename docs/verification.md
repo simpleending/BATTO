@@ -141,3 +141,15 @@ Source seal recipe: SHA-256 of the UTF-8 bytes of lines `path=UPPERCASE_SHA256_O
 ## Not measured
 
 On Linux x86_64, use the same offline commands with a local Rust toolchain and linker. Verify the Unix invalid-argument branch and console UTF-8 output. Neither Linux nor alternate Rust versions were executed in this run. No real speech, inference, native accessibility, graphics, browser, end-to-end latency or hardware acceleration has been verified.
+
+### Isolated scroll provider checks
+
+On Windows x64 with the .NET Framework SDK and Python 3, run from the repository root:
+
+    .\windows\tests\check.ps1 -ScrollScope
+
+This opt-in test builds a fictional two-pane WPF application and starts it on a new private desktop without switching to that desktop. It exercises real UI Automation scroll providers, including delayed/staged movement, half-page distance, endpoint verification, focused pane identity, repeat offsets and cancellation. It does not start BATTO, open the microphone, use a browser profile, or send keyboard or wheel input. This is a native fixture, not a claim that every third-party browser or provider behaves identically.
+
+### Synthetic capture-onset check
+
+On Windows, run `.\windows\tests\check.ps1 -CapturePreRoll` for bounded, fabricated PCM checks. This test verifies pre-roll byte retention, the unmodified direct wake limit, single-turn padding metadata and unchanged pending-reply/turn reset boundaries. It does not use a microphone, launch an application or authorize any action. Synthetic checks do not measure the initial hardware capture delay or guarantee recognition of very quiet speech.

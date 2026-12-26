@@ -38,7 +38,7 @@ Try “search using docs async” or “run routine browse”. The site host is 
 
 ## Writing
 
-Hold **Alt + N** for a preview or say “draft a reply saying I will review this afternoon”. Say “make that tomorrow morning”, “make it shorter” or “undo that change”. Shortening removes a few filler phrases locally. Say “spell it r u s t” for the last word, then “remember that spelling” to review a local correction. “Use snippet signature” opens a saved snippet as a draft. You can type draft commands into the box under the preview.
+Hold **Alt + N** or say “type I will review this afternoon” to preview the recognized text. For a draft you can revise by voice, try “draft a reply saying I will review this afternoon”. Say “make that tomorrow morning”, “make it shorter” or “undo that change”. Shortening removes a few filler phrases locally. Say “spell it r u s t” for the last word, then “remember that spelling” to review a local correction. “Use snippet signature” opens a saved snippet as a draft. You can type draft commands into the box under the preview.
 
 “Rewrite this” requires selected text in a supported plain Windows Edit control. The Insert button is deliberately limited to these controls. It checks the original window, field, focus, selection, length and edit limit before requesting one undoable replacement. If the field expires, changes or lacks the necessary support, keep the draft and copy manually. No paste keystroke or automatic Send is used. Avoid storing secrets in drafts, snippets or rules.
 

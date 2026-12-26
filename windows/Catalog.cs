@@ -30,6 +30,7 @@ namespace Batto {
             return route;
         }
         internal int Step;
+        internal bool RepeatAmount,ExplicitPage;
         internal NativeUI.IUIAutomationElement Control;
         internal bool DirectFocus;
         internal Guided Guide;
@@ -63,6 +64,19 @@ namespace Batto {
                 } catch (Exception) { /* Fall back to the built-in glyph. */ }
             }
             if (Picture != null) Picture.Freeze();
+        }
+    }
+
+    // Captured before resolution. A still-open catalog item does not establish
+    // that a spoken alias still identifies it when the user approves the turn.
+    internal struct CatalogStamp {
+        readonly Catalog catalog;
+        readonly int revision;
+        internal CatalogStamp(Catalog current) {
+            catalog=current;revision=current.AliasRevision;
+        }
+        internal bool Matches(Catalog current) {
+            return current!=null && Object.ReferenceEquals(catalog,current) && current.AliasRevision==revision;
         }
     }
 
@@ -210,7 +224,7 @@ namespace Batto {
         }
 
         void App(string name, string root, string file, string icon) {
-            if (String.IsNullOrEmpty(root) || Items.Any(x => x.Name == name)) return;
+            if (String.IsNullOrEmpty(root) || Items.Any(x => x.Kind==Kind.App && x.Name == name)) return;
             var path = Path.Combine(root, file);
             if (File.Exists(path)) Items.Add(new Item(Kind.App, name, "Application", icon, path));
         }
@@ -262,13 +276,17 @@ namespace Batto {
             string query = CommandText(input);
             if (query == "") return new List<Item>(Items);
             int step;
-            if (Gestures.TryGetValue(query, out step) && step != 0 && step != 3)
+            if (Gestures.TryGetValue(query, out step) && step != 0 && step != 3) {
+                // Keep an explicit viewport amount through the palette's Enter route.
+                var gesture=Gesture(query,step);
+                if(gesture.Guide!=null)return new List<Item>{gesture};
                 return Items.Where(x => x.Kind == Kind.Scroll && x.Step == step).ToList();
+            }
             string answer = Arithmetic.Evaluate(query.Replace('×', '*').Replace('÷', '/'));
             if (answer != null)
                 return new List<Item> { new Item(Kind.Answer, answer, "Copy result", "\uE8EF") };
             var route=Exact(input);
-            if (route!=null && route.Kind!=Kind.Scroll) return new List<Item> { route };
+            if (route!=null) return new List<Item> { route };
             var address=Address(input);
             if(address!=null)return new List<Item> { address };
             if(input.Length>128 || (WebRequest(query) && (query.Contains("://") || query.Contains(" dot ") || query.Contains("/"))))
@@ -281,28 +299,78 @@ namespace Batto {
 
         internal Item Scroll(string q) {
             int step;
-            return Gestures.TryGetValue(q,out step) ? new Item(Kind.Scroll,q,"Scroll","\uE8CB") { Step=step } : null;
+            if(!Gestures.TryGetValue(q,out step))return null;
+            return Gesture(q,step);
+        }
+        internal static Item Gesture(string q,int step) {
+            if(Math.Abs(step)==2 && Regex.IsMatch(q,@"\b(?:one|a) page\b|\Apage (up|down)\z"))
+                return MeasuredPage(step,false);
+            bool page=step==3 && (q=="one more page" || q=="another page");
+            return new Item(Kind.Scroll,q,"Scroll","\uE8CB") {
+                Step=step, RepeatAmount=step==3 && !page, ExplicitPage=page
+            };
+        }
+
+        internal static Item MeasuredPage(int step,bool half) {
+            string text="scroll "+(step<0?"up":"down")+(half?" half a page":" one page");
+            return new Item(Kind.Scroll,text,"Scroll","\uE8CB") {
+                Step=step, Guide=new Guided{Verb="pane",Text=text}
+            };
         }
 
         // Only a complete final turn may propose an automatic action. Search never activates a row.
         internal Item Exact(string phrase) {
-            string q = CommandText(phrase).TrimEnd('?','!','.');
+            string command=CommandText(phrase);
+            string q=command.TrimEnd('?','!','.');
             var scroll=Scroll(q);
-            if(scroll!=null) return scroll;
+            if(scroll!=null) return EnglishRequest.BareQuestion(phrase)?null:scroll;
             if(q.Length>180)return null;
             var navigation=SemanticNavigation(phrase);if(navigation!=null)return navigation;
-            var item=Known(q);
-            if(item!=null)return item;
-            return BrowserRequest(q);
+            if(EnglishRequest.BareQuestion(phrase))return null;
+            // Preserve the original question after the semantic parser declines it.
+            // A polite request already validated above retains its normal route.
+            bool question=command.TrimEnd('.','!').EndsWith("?",StringComparison.Ordinal);
+            var item=Known(q) ?? BrowserRequest(q);
+            return question && item!=null && item.Launchable ? null : item;
         }
 
+        // The first search result can have a different name and purpose from
+        // the raw input. Do not give it the authority of an explicit selection.
+        internal bool NeedsClarification(string input,Item first=null) {
+            if(String.IsNullOrWhiteSpace(input))return false;
+            string q=CommandText(input);
+            bool question=EnglishRequest.BareQuestion(input);
+            bool alternatives=q.Contains(" or ");
+            bool launch=Regex.IsMatch(q,@"\A(?:open|launch|start|visit|restore|go to|take me to) ");
+            bool collision=first!=null && q.Length<=128 && NavigationVocabulary().Ambiguous(q);
+            if(!question && !alternatives && !launch && !collision)return false;
+            if((first==null || first.Kind==Kind.Address) && Address(input)!=null)return false;
+            if((first==null || first.Kind==Kind.Control && first.Name==input) &&
+                (LiteralDraft.IsRequest(input) || Regex.IsMatch(Clean(input),@"\A(?:draft |search using )") ||
+                 Guided.Parse(input)!=null))return false;
+            // A typed launch can display fuzzy hits, but Enter must not silently
+            // pick one. With no row, an unambiguous request can still get a review.
+            if(alternatives || collision)return true;
+            var exact=Exact(input);
+            if(exact==null)return question || first!=null || AmbiguousLaunch(input);
+            return first!=null && (first.Kind!=exact.Kind || first.Name!=exact.Name ||
+                   first.Path!=exact.Path || first.Browser!=exact.Browser || first.RequiresNewTab!=exact.RequiresNewTab);
+        }
+
+        internal bool AmbiguousLaunch(string text) {
+            string q=CommandText(text).TrimEnd('?','!','.');
+            var match=Regex.Match(q,@"^(?:open|launch|start|go to|take me to) (?:the )?([a-z0-9 ]+)$");
+            return match.Success && (text.IndexOf('?')>=0 || NavigationVocabulary().Ambiguous(match.Groups[1].Value));
+        }
         Item Known(string q) {
             Item route;
-            if (Commands.TryGetValue(q,out route)) return route;
+            if(AmbiguousLaunch(q))return null;
             var match = Regex.Match(q, @"^(open|launch|start) ([a-z0-9 ]+)$");
+            if (Commands.TryGetValue(q,out route)) return route;
             if (!match.Success) return null;
             string name = match.Groups[2].Value;
-            return Items.SingleOrDefault(x => x.Launchable && (Clean(x.Name) == name || x.Alias == name));
+            var choices=Items.Where(x=>x.Launchable && (Clean(x.Name)==name || x.Alias==name)).Take(2).ToArray();
+            return choices.Length==1 ? choices[0] : null;
         }
 
         internal static int FollowUp(int request, int direction, bool samePage, long ageMs) {

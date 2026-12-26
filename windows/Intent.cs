@@ -50,7 +50,7 @@ namespace Batto {
         }
         internal static bool Eligible(string text) {
             return text!=null && Regex.IsMatch(text,@"\A[a-z][a-z0-9 ]{3,126}\z") &&
-                !Protected.IsMatch(text) && !Regex.IsMatch(text,@"\b(no|yes|not|never|dont|don|cannot|without|stop|cancel|or|and|then|instead|actually|undo|type|paste|write on screen|i mean)\b");
+                EnglishRequest.Scope(text)!=SuggestionScope.None && !Protected.IsMatch(text) && !Regex.IsMatch(text,@"\b(no|yes|not|never|dont|don|cannot|without|stop|cancel|or|and|then|instead|actually|undo|type|paste|write on screen|i mean)\b");
         }
 
         internal static string Describe(Item item) {
@@ -72,11 +72,20 @@ namespace Batto {
             return Available && Score("i need to do some math",new List<Item>{math,notes},token)==math;
         }
 
+        internal static bool Accepts(SuggestionScope scope,Kind kind) {
+            switch(kind) {
+                case Kind.App:return scope==SuggestionScope.App || scope==SuggestionScope.Named || scope==SuggestionScope.General;
+                case Kind.Website:return scope==SuggestionScope.Site || scope==SuggestionScope.Named || scope==SuggestionScope.General;
+                case Kind.Control:return scope==SuggestionScope.Control || scope==SuggestionScope.General;
+                default:return false;
+            }
+        }
         internal static Item Suggest(string request,Catalog catalog,Target target,CancellationToken token) {
             if (!Eligible(request) || !Available || token.IsCancellationRequested) return null;
             try {
-                var choices=target==null ? new List<Item>() : target.Controls();
-                choices.AddRange(catalog.Items.Where(x=>x.Launchable && x.Kind!=Kind.NewTab));
+                var scope=EnglishRequest.Scope(request);
+                var choices=target!=null && Accepts(scope,Kind.Control) ? target.Controls() : new List<Item>();
+                choices.AddRange(catalog.Items.Where(x=>x.Launchable && Accepts(scope,x.Kind) && catalog.CanOpen(x)));
                 return Score(request,choices,token);
             } catch(Exception) {return null;}
         }

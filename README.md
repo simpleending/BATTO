@@ -4,7 +4,7 @@ A local voice and keyboard launcher for Windows x64. Ask BATTO to open an instal
 
 [Download the Windows ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) · [Visit the website](https://trybatto.vercel.app/) · [Windows guide](docs/windows.md) · [License](LICENSE)
 
-[New in v0.3.8.10](https://github.com/simpleending/batto/releases/tag/v0.3.8.10): Hands-free commands wait through a short pause instead of treating “scroll” as the whole request. The existing scroll and focus controls can recognize a command when both voice engines agree on every word but place punctuation differently. A command that cannot be verified still does nothing. Real microphones, browser restoration and scrolling need testing on your setup.
+[New in v0.3.8.11](https://github.com/simpleending/batto/releases/tag/v0.3.8.11) — Ask for a full or half page, specify a website or app by name, or say “place my caret in the reply field.” BATTO asks before using a newly recognized phrasing and leaves uncertain launch matches for you to choose.
 
 ![BATTO launcher with app, site and browser actions](docs/launcher.png)
 
@@ -14,7 +14,7 @@ The Windows ZIP includes Potion, Needle and Whisper base.en. BATTO checks Potion
 
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
-3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. The v0.3.8.10 ZIP includes **Whisper base.en** for supported short English commands. It runs on your CPU without a download, API key or cloud transcription. ZIPs without that folder use the installed US English Windows Speech recognizer. Windows Speech also handles broader commands and dictation. Windows microphone permission is required only for voice; keyboard control works without it. See [offline voice capabilities and limits](windows/offline-speech/BUILDING.md).
+3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. The v0.3.8.11 ZIP includes **Whisper base.en** for supported short English commands. It runs on your CPU without a download, API key or cloud transcription. ZIPs without that folder use the installed US English Windows Speech recognizer. Windows Speech also handles broader commands and dictation. Windows microphone permission is required only for voice; keyboard control works without it. See [offline voice capabilities and limits](windows/offline-speech/BUILDING.md).
 4. For hands-free control, choose **Always listening**, enable **Auto**, then **Save and listen**. Say “open a new tab in Chrome” or “open Antigravity” if installed. To browse the list, say “open launcher”, wait for the panel, then name an app or site. Nearby speech can trigger commands. Stop with **Esc** or the tray menu. BATTO starts with the microphone off each time. Use **Alt + L** to resume the saved mode.
 5. For push to talk instead, return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. For a confirmation, hold the displayed shortcut again, say the exact answer on the bar, then release. To approve without speaking, use the confirm button or **Alt + Y** if shown. **Esc** cancels. Try “focus composer” on a page with one visible message box.
 
@@ -43,7 +43,7 @@ The Windows ZIP includes Potion, Needle and Whisper base.en. BATTO checks Potion
 | Skip routine prompts | Enable **Auto** once for clear scroll, focus, window positioning and named app or site requests. Corrections and model suggestions still ask. |
 | Use a wake word | Choose **Wake word**, enter a phrase and select **Save and listen**. Try “hello atlas scroll down”. |
 | Listen continuously | Choose **Always listening** and start explicitly. With Auto enabled, nearby voices can open known apps and sites. Ambient single-word directions and window moves still ask. |
-| Dictate | Hold **Alt + N**. Review, shorten, undo or copy. Only a verified classic Windows text field offers an explicit Insert button. |
+| Dictate | Hold **Alt + N** or say “type” followed by your text. Review the recognized words and copy them. Verified classic Windows Edit fields can also offer **Insert**. |
 | Navigate by keyboard | **Alt + J** focuses the composer, **Alt + K** focuses search and **Alt + Page Up / Down** scrolls. |
 | Change the theme | Choose System, Light or Dark in **Settings → Voice → Appearance** for the launcher, voice bar and screen notes. The translucent glass uses a local light field and leaves the desktop visible around the rounded corners. |
 

@@ -171,6 +171,7 @@ namespace Batto {
                     return;
                 }
                 if (!DiscardChanges()) { e.Cancel = true; return; }
+                voice.Trace.Stop();voice.Trace.Clear();
                 speechSetupClosed=true; ++speechSetupGeneration;voice.Offline.Dispose();
                 Intent.KeepReady(false);
                 Win.WTSUnRegisterSessionNotification(handle);
@@ -395,14 +396,15 @@ namespace Batto {
                         result.Add(new Item(Kind.Control,example,"Voice action · Enter","\uE721"));
                 }
             }
-            if((category=="All" || category=="Actions") && (Guided.Parse(query.Text)!=null || Voice.PersonalRequest(query.Text)) &&
+            if((category=="All" || category=="Actions") && (Guided.Parse(query.Text)!=null || Voice.PersonalRequest(query.Text) ||
+                EnglishRequest.Field(query.Text)!=FieldRole.None || EnglishRequest.Scroll(EnglishRequest.Body(query.Text))!=null) &&
                 Prefs.Catalog.Exact(query.Text)==null)
                 result.Insert(0,new Item(Kind.Control,query.Text,"Voice action · Enter","\uE721"));
             if (category == "Apps") result.RemoveAll(x => x.Kind != Kind.App);
             if (category == "Websites") result.RemoveAll(x => x.Kind != Kind.Website && x.Kind != Kind.Address);
             if (category == "Actions") result.RemoveAll(x => x.Launchable && x.Kind!=Kind.NewTab);
             rows.ItemsSource = result;
-            rows.SelectedIndex = result.Count > 0 ? 0 : -1;
+            rows.SelectedIndex = result.Count > 0 && !Prefs.Catalog.NeedsClarification(query.Text,result[0]) ? 0 : -1;
             if (Selected != null) rows.ScrollIntoView(Selected);
             Text("Section", String.IsNullOrWhiteSpace(query.Text) ? "" : result.Count + " found");
             Visible("NoResults", result.Count == 0);
@@ -460,6 +462,9 @@ namespace Batto {
             if (voice.Busy || !view.IsActive) return;
             ++presentationGeneration;
             if (item == null) {
+                if(Prefs.Catalog.NeedsClarification(query.Text,rows.Items.Count==0?null:rows.Items[0] as Item)) {
+                    Status("Choose a result or rephrase as a command.");return;
+                }
                 if(rows.Items.Count==0 && !Catalog.WebRequest(Catalog.Clean(query.Text)) && CanSuggest(query.Text))
                     voice.Start(0,false,query.Text);
                 return;

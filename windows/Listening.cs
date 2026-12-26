@@ -121,11 +121,16 @@ namespace Batto {
     // consonants and the recognizer's noise reference are not cut off at activation.
     // A long or interrupted utterance must reach silence before a new one can start.
     sealed class SoundGate {
-        const int Block = 640, Prefix = 14, Quiet = 25, CommandQuiet = 30, ShortQuiet = 12, Maximum = 400;
+        const int Block = 640, LegacyPrefix = 14, Prefix = 24, Quiet = 25, CommandQuiet = 30, ShortQuiet = 12, Maximum = 400;
         internal const int FullSilenceMs = Quiet * 20;
-        internal const int MaxCapturePaddingBytes = (Prefix + Quiet) * Block;
+        // Keep the original ungated wake allowance. Only explicitly captured
+        // additional onset bytes may add context to a gated wake stream.
+        internal const int MaxCapturePaddingBytes = (LegacyPrefix + Quiet) * Block;
+        internal const int MaxExtraCapturePrefixBytes = (Prefix-LegacyPrefix)*Block;
         readonly byte[] ring = new byte[Block * Prefix];
-        int index, count, frames, quiet, voiced;
+        readonly bool[] digitalSilence = new bool[Prefix];
+        int ringLimit=Prefix;
+        int index, count, frames, quiet, voiced, extraPrefixFrames;
         double floor = 35, peak, low, high;
         int steady, loudBlocks;
         bool hiss;
@@ -151,7 +156,9 @@ namespace Batto {
         internal bool TooLong { get { return frames >= Maximum; } }
         internal void Clear(bool waitForSilence) {
             Array.Clear(ring, 0, ring.Length);
-            index = count = frames = quiet = voiced = 0;
+            Array.Clear(digitalSilence,0,digitalSilence.Length);
+            ringLimit=AwaitingReply ? LegacyPrefix : Prefix;
+            index = count = frames = quiet = voiced = extraPrefixFrames = 0;
             steady=loudBlocks=0;
             peak=0;
             NoiseOnly=false;
@@ -162,6 +169,9 @@ namespace Batto {
         internal void Feed(byte[] data, Func<LiveSpeech> begin, LiveSpeech stream) {
             if (data.Length != Block) throw new ArgumentException();
             if (Finished || TooLong || NoiseOnly) return;
+            // A pending reply keeps its previous 280 ms capture policy. A mode
+            // boundary must not reuse a buffered word or a partial onset count.
+            if(!Speaking && ringLimit!=(AwaitingReply ? LegacyPrefix : Prefix))Clear(muted);
             double power = 0;
             int crossings=0;
             for (int i = 0; i < Block; i += 2) {
@@ -175,7 +185,10 @@ namespace Batto {
             bool loud = level > (AwaitingReply ? Math.Max(70, floor * 2.1) : Math.Max(115, floor * 3));
             commandTurn=stream!=null && stream.CommandCapture && !AwaitingReply;
             quiet = loud ? 0 : Math.Min(NormalQuiet, quiet + 1);
-            shortCommand = !loud && commandTurn && stream.ShortCommand && frames<97;
+            // The legacy fast-escape clock must not run out sooner merely
+            // because the same onset contains more retained context. The hard
+            // total captured-frame limit still counts every byte.
+            shortCommand = !loud && commandTurn && stream.ShortCommand && frames-extraPrefixFrames<97;
             if (!loud && !Speaking) floor = floor * .96 + level * .04;
             // Track a continuous, narrow range. A changing syllable resets the run.
             if(!loud) {
@@ -208,17 +221,38 @@ namespace Batto {
             }
             if (!Speaking) {
                 Buffer.BlockCopy(data, 0, ring, index * Block, Block);
-                index = (index + 1) % Prefix;
-                count = Math.Min(count + 1, Prefix);
+                // Mark only digital zero, NOT the live energy threshold.
+                // This is used to avoid extra history across a definite pause,
+                // never to decide whether the microphone starts or stops.
+                digitalSilence[index]=power==0;
+                index = (index + 1) % ringLimit;
+                count = Math.Min(count + 1, ringLimit);
                 voiced = loud ? voiced + 1 : 0;
                 if(!loud) { peak=0; loudBlocks=0; }
                 if (voiced < 2) return;
                 stream = begin();
                 if (stream == null) { Clear(true); return; }
-                for (int i = count; i > 0; --i)
-                    stream.Write(ring, ((index - i + Prefix) % Prefix) * Block, Block);
+                int retained=count;
+                if(count>LegacyPrefix){
+                    // Keep at least the old context, but do not extend past a
+                    // definite 100 ms quiet break into an earlier nearby sound.
+                    int run=0,lastBreak=-1;
+                    for(int i=0;i<count;i++){
+                        if(digitalSilence[(index-count+i+ringLimit)%ringLimit]){
+                            if(++run>=5)lastBreak=i;
+                        }else run=0;
+                    }
+                    if(lastBreak>=0)retained=Math.Max(LegacyPrefix,count-lastBreak-1);
+                }
+                extraPrefixFrames=Math.Max(0,retained-LegacyPrefix);
+                stream.MarkCapturedWakePrefix(extraPrefixFrames*Block);
+                var sample=stream.Diagnostics;
+                if(sample!=null && sample.Trace!=null)sample.Trace.Capture(CommandTrace.Code.GateOnset,retained*20);
+                for (int i = retained; i > 0; --i)
+                    stream.Write(ring, ((index - i + ringLimit) % ringLimit) * Block, Block);
                 Array.Clear(ring, 0, ring.Length);
-                frames = count;
+                Array.Clear(digitalSilence,0,digitalSilence.Length);
+                frames = retained;
             } else {
                 stream.Write(data, 0, Block);
                 frames++;

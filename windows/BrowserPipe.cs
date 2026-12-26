@@ -41,11 +41,12 @@ namespace Batto {
             if (browser == null || browser.Id != pid) return null;
             return new BrowserPipe();
         }
-        string Exchange(string verb, Func<bool> available) {
+        string Exchange(string verb, Func<bool> available,CommandTrace.Attempt trace=null) {
             lock (sync) {
                 try {
                     if (broken || browser.HasExited || !available()) return "";
                     long deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+650;
+                    if(trace!=null)trace.Dispatch();
                     requests.WriteLine("{0} {1} {2}", id, verb, deadline);
                     var response = replies.ReadLineAsync();
                     if (response.Wait(850) && response.Result != null && response.Result.Length<=80)
@@ -63,8 +64,8 @@ namespace Batto {
             Search = match.Groups[3].Value == "1";
             return true;
         }
-        internal bool Run(string verb, Func<bool> available) {
-            return document != null && Exchange(verb, available) == "ok";
+        internal bool Run(string verb, Func<bool> available,CommandTrace.Attempt trace=null) {
+            return document != null && Exchange(verb, available,trace) == "ok";
         }
         internal bool Same(BrowserPipe other) {
             return other != null && document != null && document == other.document;

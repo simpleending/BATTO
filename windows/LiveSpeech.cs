@@ -24,15 +24,34 @@ namespace Batto {
             return false;
         }
         internal volatile VoiceDiagnostics.Sample Diagnostics;
+        // Read after Completed on the UI thread. Only finite stage state; never
+        // retain a recognizer's raw words or target in the diagnostic record.
+        internal VoiceDiagnostics.NativeStage NativeObservation {get;private set;}
+        internal VoiceDiagnostics.FallbackStage FallbackObservation {get;private set;}
+        internal VoiceDiagnostics.ReplayStage ReplayObservation {get;private set;}
         internal readonly OfflineSpeech Offline;
         internal readonly RecoveryScope OfflineScope;
         internal readonly System.Collections.Generic.HashSet<string> OfflineRoutines;
+        int capturedWakePrefix;
+        bool capturePrefixMarked;
+        // SoundGate alone records the exact number of added pre-roll bytes
+        // before the first write. An ordinary stream cannot relax the wake cap.
+        internal void MarkCapturedWakePrefix(int extraBytes) {
+            if(OfflineScope!=RecoveryScope.Wake || extraBytes<0 || extraBytes>SoundGate.MaxExtraCapturePrefixBytes ||
+                extraBytes%640!=0)return;
+            lock(buffer){
+                if(written==0 && !sealedInput && !aborted && !capturePrefixMarked){
+                    capturedWakePrefix=extraBytes;capturePrefixMarked=true;
+                }
+            }
+        }
         byte[] BoundedReplay() {
             lock(buffer){
                 // Wake recovery only accepts a standalone phrase: allow 2.5s of speech
-                // plus the existing capture ring and normal endpoint. Do not truncate,
-                // discard the native result, or apply a second energy/silence gate.
-                int max=OfflineScope==RecoveryScope.Wake ? 80000+SoundGate.MaxCapturePaddingBytes : OfflineSpeech.WindowBytes;
+                // plus the original ring/endpoint allowance and only the known
+                // extra onset bytes captured by this turn. Direct replay has the
+                // unchanged length cap. Never truncate or retry a clipped prefix.
+                int max=OfflineScope==RecoveryScope.Wake ? 80000+SoundGate.MaxCapturePaddingBytes+capturedWakePrefix : OfflineSpeech.WindowBytes;
                 if(aborted || !sealedInput || written<4800 || written>max)return null;
                 var snapshot=new byte[written];Buffer.BlockCopy(buffer,0,snapshot,0,written);return snapshot;
             }
@@ -50,7 +69,15 @@ namespace Batto {
                 using (cancel.Register(Abort)) {
                     try {
                         var transcript = native==null ? Speech.DecodeStream(this, grammar, cancel, 29000,wake) : native(this);
+                        NativeObservation=transcript==null ? VoiceDiagnostics.NativeStage.Missing :
+                            transcript.Clear ? VoiceDiagnostics.NativeStage.Clear :
+                            transcript.ReviewApp||transcript.ReviewTab ? VoiceDiagnostics.NativeStage.Review :
+                            transcript.Guided ? VoiceDiagnostics.NativeStage.Guided : VoiceDiagnostics.NativeStage.Weak;
+                        var observed=Diagnostics;
+                        if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.NativeSettled);
                         var local=Offline;
+                        FallbackObservation=scope==RecoveryScope.None || local==null ? VoiceDiagnostics.FallbackStage.NotAvailable :
+                            transcript!=null && transcript.Clear ? VoiceDiagnostics.FallbackStage.NotNeeded : VoiceDiagnostics.FallbackStage.Withheld;
                         // An absent OS recognizer can return before the first block. The bundled
                         // decoder must see this one normally ended input, not the next microphone turn.
                         if(local!=null && local.Enabled && scope!=RecoveryScope.None){
@@ -60,8 +87,15 @@ namespace Batto {
                         }
                         if(local!=null && local.Enabled && !cancel.IsCancellationRequested && OfflineGrammar.CanTry(transcript,scope,OfflineRoutines)){
                             var pcm=BoundedReplay();
+                            FallbackObservation=pcm==null ? VoiceDiagnostics.FallbackStage.OutsideWindow : VoiceDiagnostics.FallbackStage.NoFinal;
                             if(pcm!=null)try{
+                                observed=Diagnostics;
+                                if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.LocalStarted);
                                 string text=local.Decode(pcm,pcm.Length,cancel,Diagnostics);
+                                if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.LocalSettled);
+                                if(text!=null)FallbackObservation=String.IsNullOrWhiteSpace(text) ? VoiceDiagnostics.FallbackStage.NoWords :
+                                    Diagnostics!=null && scope==RecoveryScope.Command && OfflineGrammar.DiagnosticKnownRoutine(OfflineRoutines,text) ?
+                                        VoiceDiagnostics.FallbackStage.KnownRoutine : VoiceDiagnostics.FallbackStage.OtherWords;
                                 if(text!=null && !cancel.IsCancellationRequested) {
                                     var first=transcript;
                                     transcript=OfflineGrammar.Pick(first,text,scope,OfflineRoutines,wake);
@@ -69,8 +103,14 @@ namespace Batto {
                                     // genuinely absent Windows speech. Do not silently invoke the OS behind it.
                                     if(native==null && scope==RecoveryScope.Command && (transcript==null || !transcript.Clear)) {
                                         string exact=OfflineGrammar.MissingRoutineConfirmation(first,text,OfflineRoutines);
-                                        if(exact!="" && Speech.ConfirmsRoutine(pcm,exact,OfflineRoutines,cancel,text))
+                                        ReplayObservation=exact=="" ? VoiceDiagnostics.ReplayStage.NotEligible : VoiceDiagnostics.ReplayStage.Rejected;
+                                        if(exact!="" && observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.ReplayStarted);
+                                        bool confirmed=exact!="" && Speech.ConfirmsRoutine(pcm,exact,OfflineRoutines,cancel,text);
+                                        if(exact!="" && observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.ReplaySettled);
+                                        if(confirmed){
+                                            ReplayObservation=VoiceDiagnostics.ReplayStage.Confirmed;
                                             transcript=new Transcript(exact,true,offline:true);
+                                        }
                                     }
                                     LocalWordsUnmatched=HasUnmatchedWords(scope,transcript,text);
                                 }

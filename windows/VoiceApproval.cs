@@ -79,7 +79,8 @@ namespace Batto {
 
         bool CurrentApproval(Approval expected) {
             return expected!=null && pending==expected && turn==expected.Target &&
-                expected.Age.ElapsedMilliseconds<ApprovalMs && expected.Target.Valid;
+                expected.Age.ElapsedMilliseconds<ApprovalMs && expected.Target.Valid &&
+                (!expected.Item.Launchable || turnCatalog.Matches(app.Prefs.Catalog));
         }
 
         bool BoundClose(Approval offered) {
@@ -94,11 +95,12 @@ namespace Batto {
         }
 
         void OfferApproval(Target current, Item item) {
+            TraceOperation(item);
             interruptible=false;interruption.Clear(false);
             current.ReleaseGuard();
             ClearApproval();
             if(current!=turn || !current.Valid ||
-                (item.Launchable && !app.Prefs.Catalog.CanOpen(item))) {
+                (item.Launchable && (!turnCatalog.Matches(app.Prefs.Catalog) || !app.Prefs.Catalog.CanOpen(item)))) {
                 End("Choose a known app and try again."); return;
             }
             if(item.Kind==Kind.CloseTab && (!current.HasTab ||
@@ -118,7 +120,7 @@ namespace Batto {
                 }
                 offered.ReadGrid=hints;
             }
-            pending=offered; gate.AwaitingReply=true;
+            pending=offered; gate.AwaitingReply=true;Mark(CommandTrace.Code.AwaitingApproval);
             hud.Approve=()=>AcceptApproval(offered);
             Phase(ApprovalMs);
             ShowApproval(offered);
@@ -152,8 +154,7 @@ namespace Batto {
             offered.LastCue=answer;
             hud.Show(item.Kind==Kind.Address ? (item.Name.Contains("/") ? item.Name : item.Name+"?") : item.Launchable ? "Open " + item.Name + "?" :
                 item.Kind==Kind.ReviewClose ? "Focus the Close pull request button?" :
-                item.Kind==Kind.Scroll ? ("Scroll " + (item.Step>0 ? "down" : "up") +
-                (Math.Abs(item.Step)==1 ? " a little?" : "?")) : item.Name + "?",answer,true,address:item.Kind==Kind.Address,autoReview:app.Prefs.Auto);
+                item.Kind==Kind.Scroll ? ScrollPrompt(item) : item.Name + "?",answer,true,address:item.Kind==Kind.Address,autoReview:app.Prefs.Auto);
         }
 
         internal bool ConfirmHotkey(int id,long chord) {
@@ -179,6 +180,7 @@ namespace Batto {
             if(approvalCapture && speech!=null) { speech.Audio.Abort(); speech=null; }
             gate.Clear(false);
             ClearApproval();
+            Mark(CommandTrace.Code.Approved);
             Execute(expected.Target,expected.Item,true);
         }
 
@@ -187,7 +189,7 @@ namespace Batto {
             bool close=BoundClose(offered);
             var words=close ? CloseApprovalWords : offered.Item.Kind==Kind.App ? AppApprovalWords : ConfirmPhrase(offered.Item.Kind)=="" ? ApprovalWords : GuardedWords;
             speech=NewVoiceTurn(words,offered.Target, System.Threading.Tasks.Task.FromResult(true),"",close ? RecoveryScope.ReplyBoundCloseTab : OfflineGrammar.ForProposal(offered.Item));
-            speech.Audio.Diagnostics=Diagnostics.Begin();
+            Mark(CommandTrace.Code.ReplyCapture);speech.Audio.Diagnostics=Diagnostics.Begin(traceAttempt);
             approvalCapture=true;
             return speech.Audio;
         }
@@ -198,7 +200,7 @@ namespace Batto {
             if(!Held()) return;
             var audio=BeginApprovalAudio(pending);
             if(audio==null) return;
-            mic=app.Recorder((block,size)=>{Diagnostics.Input(block,size);audio.Write(block,0,size);});
+            mic=app.Recorder((block,size)=>{Trace.InputObserved();Diagnostics.Input(block,size);audio.Write(block,0,size);});
             if(!mic.Start()) { Stop("Check microphone access in Windows."); return; }
             ShowApproval(pending);
         }
@@ -208,7 +210,7 @@ namespace Batto {
             checkingApproval=false;
             string words=result==null ? "" : Catalog.Clean(result.Text);
             if(words=="stop") { Stop("Listening stopped."); return; }
-            if(Negative(words)) { End("Canceled."); return; }
+            if(Negative(words)) { Mark(CommandTrace.Code.Cancelled);End("Canceled."); return; }
             if(ApprovesSpeech(offered.Item.Kind,result) ||
                 (result!=null && result.Clear && BoundClose(offered) && BoundCloseWord(words))) {
                 AcceptApproval(offered); return;

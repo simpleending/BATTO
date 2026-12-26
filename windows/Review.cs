@@ -9,7 +9,7 @@ using System.Windows.Interop;
 namespace Batto {
     sealed partial class Voice {
         internal static bool PersonalRequest(string text) {
-            return Regex.IsMatch(Catalog.Clean(text),@"^(?:draft (?:a reply )?(?:saying )?|use snippet |search using |run routine |rewrite this$|review my pull requests$)") ||
+            return LiteralDraft.IsRequest(text) || Regex.IsMatch(Catalog.Clean(text),@"^(?:draft (?:a reply )?(?:saying )?|use snippet |search using |run routine |rewrite this$|review my pull requests$)") ||
                 Personal.Steps(text)!=null;
         }
         Item ScrollSize(Item item,string phrase,string owner) {
@@ -24,10 +24,17 @@ namespace Batto {
             return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)*(rule[3]=="small"?1:2)};
         }
         bool PersonalAction(Target current,string raw,bool keyboard,bool clear) {
+            if(LiteralDraft.IsRequest(raw)) {
+                if(traceAttempt!=null)traceAttempt.Identify(CommandTrace.Operation.Review);
+                var exact=LiteralDraft.Payload(raw);
+                if(exact==null){End("Say type followed by your draft (1-4096 characters).");return true;}
+                ReviewFromCommand(current,exact,false,true,true);return true;
+            }
             var q=Catalog.Clean(raw);
             if(!PersonalRequest(q))return false;
             var prefs=app.Prefs;
             if(q.StartsWith("draft ") || q=="rewrite this" || q.StartsWith("use snippet ")) {
+                if(traceAttempt!=null)traceAttempt.Identify(CommandTrace.Operation.Review);
                 var body=Regex.Replace(raw,@"(?i)^draft (?:a reply )?(?:saying )?","");
                 bool literal=q.StartsWith("use snippet ");
                 if(literal && !prefs.Snippets.TryGetValue(q.Substring(12).Trim(),out body)){End("Choose a saved snippet name.");return true;}
@@ -63,6 +70,7 @@ namespace Batto {
                 var step=steps[i];
                 hud.Show(step,"Step "+(i+1)+" of "+steps.Length+" · Esc to stop"+(handsFree?" · Mic on":""));
                 if(!step.StartsWith("scroll ")) {await Navigate(current,Guided.Parse(step));return;}
+                scrollAttempt=current;
                 if(!await Task.Run(()=>current.Scroll(step=="scroll up"?-2:2))) {
                     if(current==turn)End("Stopped. No scroll movement.");return;
                 }
@@ -70,6 +78,9 @@ namespace Batto {
                 if(i==steps.Length-1){End("Routine complete.");return;}
                 if(!current.Valid){End("Stopped. The target changed.");return;}
                 var next=new Target(current.Scope);
+                // One explicit multi-step routine may dispatch more than once;
+                // retain the same receipt, do not disguise it as a single request.
+                next.TraceAttempt=current.TraceAttempt;
                 next.GuardInput();
                 bool same=await Task.Run(()=>next.Pin() && next.SameDocument(current) && current.Recheck());
                 if(turn!=current || !same || !current.Valid) {
@@ -78,12 +89,12 @@ namespace Batto {
                 turn=next;current.Dispose();current=next;
             }
         }
-        async void ReviewFromCommand(Target current,string phrase,bool rewrite,bool literal) {
-            await Review(current,phrase,rewrite,literal);
+        async void ReviewFromCommand(Target current,string phrase,bool rewrite,bool literal,bool literalEntry=false) {
+            await Review(current,phrase,rewrite,literal,literalEntry);
         }
-        async Task Review(Target current,string phrase,bool rewrite,bool literal=false) {
+        async Task Review(Target current,string phrase,bool rewrite,bool literal=false,bool literalEntry=false) {
             current.GuardInput();
-            var field=await Task.Run(()=>ReviewField.Bind(current));
+            var field=await Task.Run(()=>literalEntry && app.Prefs.ReadOnly ? null : ReviewField.Bind(current,literalEntry));
             if(current!=turn)return;
             if(!current.Valid){End("Target changed.");return;}
             if(rewrite && (field==null || field.Selection=="")) {End("Select text in a supported plain text field first.");return;}
@@ -94,7 +105,10 @@ namespace Batto {
             if(field!=null && launcher!=null) {
                 current.ReleaseGuard();turn=null;End("");
                 launcher.Preview(field,draft);
-            }else {End("");app.Library(Kind.Draft,draft);}
+            }else {
+                End("");app.Library(Kind.Draft,draft);
+                if(literalEntry && launcher!=null)launcher.LiteralPreviewOnly();
+            }
         }
     }
 
@@ -117,11 +131,19 @@ namespace Batto {
             if(!Reviewing || page!=Kind.Draft || body.Text!=draft) {origin.Target.Dispose();return;}
             source=origin;
             Visible("InsertDraft",true);
-            Text("LibraryHelp","Review before inserting into "+origin.Target.AppName+". If the selection changes, copy manually.");
+            Text("LibraryHelp",origin.Literal ? "Review before inserting into "+
+                (String.IsNullOrWhiteSpace(origin.Label)?"the unnamed focused editor":origin.Label)+" in "+origin.Target.AppName+
+                ". BATTO checks the original field and selection before inserting, then verifies the edit." :
+                "Review before inserting into "+origin.Target.AppName+". If the selection changes, copy manually.");
             if(origin.Selection!="") {Text("Before","Original · "+origin.Selection);Visible("Before",true);}
+        }
+        internal void LiteralPreviewOnly() {
+            if(Reviewing && page==Kind.Draft)
+                Text("LibraryHelp","No unique supported composer was verified. Draft only; select an ordinary text field and retry. Nothing was entered.");
         }
         void InsertDraft() {
             if(source==null || page!=Kind.Draft || !view.IsActive)return;
+            if(source.Literal && Prefs.ReadOnly){Status("Read-only mode. Draft kept.");return;}
             var field=source;
             var text=body.Text;
             if(text.Length==0 || text.Length>4096)return;

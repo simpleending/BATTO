@@ -75,6 +75,21 @@ namespace Batto {
             ApplyBundledSpeech();
             var troubleshoot=Get<CheckBox>("ShowVoiceDiagnostics");
             troubleshoot.Click+=(s,e)=>{voice.Diagnostics.Enable(troubleshoot.IsChecked==true);RefreshVoiceSetup();};
+            Click("ToggleCommandTrace",()=>{
+                if(voice.Trace.Enabled)voice.Trace.Stop();else voice.Trace.Start();
+                Text("TraceExportStatus","");
+                RefreshCommandTrace();
+            });
+            Click("ClearCommandTrace",()=>{
+                voice.Trace.Clear();
+                Text("TraceExportStatus","In-memory rows cleared. Any previous exported file is unchanged.");
+                RefreshCommandTrace();
+            });
+            Click("ExportCommandTrace",()=>{
+                try {Text("TraceExportStatus","Saved locally: "+CommandTraceExport.Save(voice.Trace));}
+                catch(Exception){Text("TraceExportStatus","Could not save on D:. Check that the local drive is available and writable.");}
+                RefreshCommandTrace();
+            });
             micCheck=new MicrophoneCheck(((IVoiceHost)this).Recorder);
             Click("TestMicrophone",()=>{
                 if(micCheck.Running) { CancelMicCheck(); return; }
@@ -145,8 +160,20 @@ namespace Batto {
             RetireModelRead();
         }
 
+        void RefreshCommandTrace(){
+            var capture=voice.Trace;
+            Get<Button>("ToggleCommandTrace").Content=capture.Enabled?"Stop trace":"Start trace";
+            Get<Button>("ClearCommandTrace").IsEnabled=capture.HasEvidence;
+            Get<Button>("ExportCommandTrace").IsEnabled=capture.HasEvidence;
+            Text("CommandTraceStatus",capture.Enabled ?
+                "Trace on. Next commands will add stage receipts. Stop tracing before exporting if you want a completed batch." :
+                "Trace off. Nothing new will be collected. Existing rows stay in memory until Clear or Quit.");
+            Text("CommandTraceRows",capture.HasEvidence ? capture.Snapshot(8)+(capture.HasRows?"":"No onset reached a command yet.") : "No recent command receipts.");
+        }
+
         void RefreshVoiceSetup() {
             if(micCheck==null) return;
+            RefreshCommandTrace();
             string status;
             switch(micCheck.Result) {
                 case MicrophoneCheck.State.Measuring: status="Mic on. Speak normally. This stops in 3 seconds."; break;
