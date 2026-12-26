@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BATTO isolated navigation</title>
+<style>body,p{margin:0}</style>
+<main id="story" role="group" aria-label="Fictional document"></main>
+<div id="measurements" role="status" aria-live="off" style="position:fixed;bottom:0"></div>
+<script>
+const story = document.getElementById('story');
+for (let k = 0; k < 68; k++) {
+  const row = document.createElement('p');
+  row.style.height = (70 + k % 4 * 13) + 'px';
+  row.textContent = 'Fictional scroll test row ' + k;
+  story.append(row);
+}
+function measure() {
+  document.getElementById('measurements').setAttribute('aria-label',
+    'Fixture ' + [Math.round(scrollY), innerHeight, document.documentElement.scrollHeight].join('/'));
+}
+addEventListener('scroll', measure);
+addEventListener('resize', measure);
+measure();
+</script>
+</html>

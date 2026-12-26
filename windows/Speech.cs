@@ -435,18 +435,23 @@ namespace Batto {
         }
 
         // Only called when the unrestricted offline recognizer has already identified a
-        // complete, explicitly named installed app or curated new-site tab. Independently
-        // corroborate that SAME destination against a closed, competing Windows grammar.
+        // complete installed app, curated new-site tab or directional scroll. Independently
+        // corroborate that SAME request against a competing Windows grammar.
         // Do not substitute this for wake detection, vague commands or any gated operation.
         internal static bool ConfirmsRoutine(byte[] pcm,string expected,HashSet<string> vocabulary,CancellationToken cancel,string observed=null){
             if(cancel.IsCancellationRequested || pcm==null || pcm.Length<12000 || pcm.Length>OfflineSpeech.WindowBytes ||
-                expected=="" || OfflineGrammar.RoutineName(vocabulary,expected)!=expected)return false;
-            var words=OfflineGrammar.VerificationWords(vocabulary);if(words.Length==0)return false;
+                String.IsNullOrEmpty(expected))return false;
+            bool scroll=OfflineGrammar.ScrollReplayName(vocabulary,expected)==expected;
+            if(scroll && OfflineGrammar.ScrollReplayName(vocabulary,observed)!=expected)return false;
+            Func<string,string> canonical=q=>scroll ? OfflineGrammar.ScrollReplayName(vocabulary,q) : OfflineGrammar.RoutineName(vocabulary,q);
+            if(canonical(expected)!=expected)return false;
+            var words=scroll ? OfflineGrammar.ScrollVerificationWords(vocabulary) : OfflineGrammar.VerificationWords(vocabulary);
+            if(words.Length==0)return false;
             // One replay-only candidate for this turn, never added to the permanent
             // vocabulary. No verifier if the independent decoder did not name a
             // registered navigation action exactly. SAPI keeps all competing choices.
             bool dynamic=false;
-            if(!String.IsNullOrWhiteSpace(observed) && observed.Length<=96 &&
+            if(!scroll && !String.IsNullOrWhiteSpace(observed) && observed.Length<=96 &&
                OfflineGrammar.RoutineName(vocabulary,observed)==expected) {
                 string surface=observed.Trim().TrimEnd('.', '!', '?').Replace(',', ' ').ToLowerInvariant();
                 if(System.Text.RegularExpressions.Regex.IsMatch(surface,@"\A[a-z0-9]+(?: +[a-z0-9]+)*\z") &&
@@ -464,6 +469,8 @@ namespace Batto {
                     e.MaxAlternates=12;
                     var names=new GrammarBuilder{Culture=info.Culture};names.Append(new Choices(words));
                     e.LoadGrammar(new Grammar(names){Name="named"});
+                    // The first pass already competed with open dictation. For scroll
+                    // replay keep both directions, all amounts and all rejection rules.
                     if(dynamic)e.LoadGrammar(new DictationGrammar());
                     var reject=new GrammarBuilder{Culture=info.Culture};
                     reject.Append(new Choices("do not","don't","never","please don't","not now","cancel","stop","no","instead","don't do that","do nothing","wait","close this tab","close it","notepad","a new tablet","I guess","yes","chess","Jess","open it","do not open chrome","do not open notepad","don't open calculator","do not open youtube"));
@@ -476,9 +483,9 @@ namespace Batto {
                         // This score alone never grants permission: the other decoder must
                         // independently have named this complete catalog destination too.
                         matched=r.Grammar.Name=="named" && r.Confidence>=.60f &&
-                            OfflineGrammar.RoutineName(vocabulary,r.Text)==expected &&
+                            canonical(r.Text)==expected &&
                             !r.Alternates.Any(a=>a.Grammar!=null && a.Confidence>=r.Confidence-.035f &&
-                                (a.Grammar.Name!="named" || OfflineGrammar.RoutineName(vocabulary,a.Text)!=expected));
+                                (a.Grammar.Name!="named" || canonical(a.Text)!=expected));
                     };
                     e.SpeechRecognitionRejected+=(o,ev)=>{heard++;matched=false;};
                     e.RecognizeCompleted+=(o,ev)=>{complete=ev.Error==null&&!ev.Cancelled&&ev.InputStreamEnded;done.Set();};

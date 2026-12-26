@@ -159,6 +159,35 @@ internal static class SyntheticScrollScopeVerify {
                     Assert(Page.ActiveScrollPane(pinned.Document,1,pf)==null,"password focus is protected");
                     Assert(Page.ActiveScrollPane(pinned.Document,-1,lf)==null,"top boundary cannot spill into peer");
                     Assert(pinned.SameDocument(Page.Read(scope,false)),"cheap scroll recheck retains exact multi-pane root");
+                    // A browser-style group is layout, never the motion witness itself.
+                    // The independent oracle is WPF's actual content offset.
+                    var original=left.Dispatcher.Invoke(new Func<object>(()=>left.Content));
+                    Func<double> offset=()=>left.Dispatcher.Invoke(new Func<double>(()=>left.VerticalOffset));
+                    left.Dispatcher.Invoke(new Action(()=>{
+                        var rows=new StackPanel();
+                        for(int i=0;i<30;i++)rows.Children.Add(new TextBlock{Text="Fictional text "+i,Height=24+(i%4)*7});
+                        left.Content=new GroupBox{Content=new GroupBox{Content=rows}};
+                        left.UpdateLayout();
+                    }));
+                    foreach(int direction in new[]{2,-2}){
+                        using(var nested=new Target(scope)){
+                            double prior=offset(),otherPos=Pos(r);
+                            Assert(nested.Pin() && nested.ScrollWithFocus(direction,null,()=>l),"nested text scroll "+direction);
+                            Assert((offset()-prior)*direction>0 && Pos(r)==otherPos,"nested content moved once in its own pane");
+                        }
+                    }
+                    left.Dispatcher.Invoke(new Action(()=>{
+                        left.Content=new GroupBox{Content=new TextBox{Height=920}};left.UpdateLayout();
+                    }));
+                    using(var locked=new Target(scope)){
+                        double prior=offset();
+                        Assert(locked.Pin() && !locked.ScrollWithFocus(2,null,()=>l) && offset()==prior,
+                            "a group containing only an editor provides no evidence");
+                    }
+                    left.Dispatcher.Invoke(new Action(()=>{
+                        left.Content=original;left.ScrollToTop();left.UpdateLayout();
+                    }));
+                    lf=Find(root,"ScrollLeftRow0");
                     double l0=Pos(l),r0=Pos(r);
                     using(var t=new Target(scope)){
                         Assert(t.Pin(),"native target pinned");

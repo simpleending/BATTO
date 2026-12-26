@@ -388,9 +388,49 @@ sealed partial class Private : IWindowScope {
             Console.WriteLine("PASS normal browser Leave/Cancel warning preserved both tabs; neither dialog option was selected");
         }
     }
+    // The fixed local page reports real scrollY through its test status. This is
+    // independent of UIA's percentage, anchor geometry and BATTO's verdict.
+    int[] Layout() {
+        if(!Active)throw new Exception("Lost private document");
+        var u=Page.Client;
+        var status=u.ElementFromHandle(Hwnd).FindFirst(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30011,"measurements"));
+        var m=System.Text.RegularExpressions.Regex.Match(status==null?"":status.CurrentName??"",@"^Fixture (\d+)/(\d+)/(\d+)$");
+        if(!m.Success)throw new Exception("Missing private page measurement");
+        return new[]{int.Parse(m.Groups[1].Value),int.Parse(m.Groups[2].Value),int.Parse(m.Groups[3].Value)};
+    }
+    async Task ScrollDocument() {
+        int[] first=null;
+        foreach(int step in new[]{2,-2,1,-1,-2}){
+            using(var target=new Target(this)){
+                if(!await Task.Run(()=>target.Pin()))throw new Exception("Unbound private browser");
+                var before=await Task.Run(()=>Layout());
+                if(first==null)first=before;
+                if(first[0]!=0 || first[1]<=0 || first[2]<first[1]*3)throw new Exception("Invalid test dimensions");
+                bool moved=await Task.Run(()=>{
+                    if(Math.Abs(step)==2)return target.Scroll(step);
+                    var page=Page.Read(this,false);
+                    if(page==null)throw new Exception("Missing document for synthetic pointer");
+                    var doc=page.Document;
+                    var r=doc.CurrentBoundingRectangle;
+                    var pt=new System.Drawing.Point(r.left+32,r.top+20);
+                    return target.ScrollWithFocus(step,null,()=>Page.PointerScrollPane(this,doc,doc,pt,Math.Sign(step)));
+                });
+                await Task.Delay(450);
+                var after=await Task.Run(()=>Layout());
+                int dy=after[0]-before[0];
+                bool boundary=step<0 && before[0]==0;
+                Console.WriteLine("step {0}, verified {1}, scrollY {2} -> {3}, viewport {4}, extent {5}",
+                    step,moved,before[0],after[0],after[1],after[2]);
+                if(moved==boundary || (boundary ? dy!=0 : Math.Sign(dy)!=Math.Sign(step)) ||
+                    after[1]!=first[1] || after[2]!=first[2] || (step<0 && after[0]!=0) ||
+                    (step==2 && Math.Abs(dy-first[1])>1) || (step==1 && dy>=first[1]))
+                    throw new Exception("Scroll disagreed with independent layout. "+target.ScrollFailure);
+            }
+        }
+    }
     async Task Run(string name) {
         desktop=name;
-        var path=Path.Combine(Root,mode=="guide"?"guide.html":mode=="tabchrome" || mode=="dirtytab"?"tabchrome.html":"page.html");
+        var path=Path.Combine(Root,mode=="scroll"?"scroll.html":mode=="guide"?"guide.html":mode=="tabchrome" || mode=="dirtytab"?"tabchrome.html":"page.html");
         var chrome=App=="msedge" ? @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" : @"C:\Program Files\Google\Chrome\Application\chrome.exe";
         if(browser=="chromium") {
             chrome=Environment.GetEnvironmentVariable("BATTO_TEST_CHROMIUM");
@@ -406,6 +446,7 @@ sealed partial class Private : IWindowScope {
         if(Directory.Exists(profile))throw new Exception("Duplicate test profile");
         if(Desk(GetCurrentThreadId())!=name || Win.GetForegroundWindow()!=IntPtr.Zero)throw new Exception("Noninteractive desktop required");
         string flags="--user-data-dir=\""+profile+"\" --no-first-run --no-default-browser-check --disable-extensions --disable-background-networking --disable-sync --disable-component-update --disable-default-apps --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-breakpad --disable-features=msEdgeFirstRunExperience,msEdgeShowFirstRunExperience --noerrdialogs --window-size=1060,840 --host-resolver-rules=\"MAP * ~NOTFOUND\" ";
+        if(mode=="scroll")flags+="--disable-background-mode "+(browser=="edge"?"--inprivate ":"--incognito ");
         var url=new Uri(path).AbsoluteUri;
         if(browser=="firefox") {
             Directory.CreateDirectory(profile);
@@ -469,20 +510,23 @@ sealed partial class Private : IWindowScope {
                 if(!Active)throw new Exception("Missing verified private test window, first process "+
                     (process.HasExited ? "exited "+process.ExitCode : "running"));
                 await Task.Delay(600);
-                if(mode=="tabchrome" || mode=="dirtytab")await NativeTabs(mode=="dirtytab");else if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
+                if(mode=="scroll")await ScrollDocument();else if(mode=="tabchrome" || mode=="dirtytab")await NativeTabs(mode=="dirtytab");else if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
             } finally {
                 Intent.KeepReady(false);
                 int pid;
                 if(Hwnd!=IntPtr.Zero && Win.GetWindowThreadProcessId(Hwnd,out pid)!=0 && pid==Pid &&
                     (!process.HasExited || (pid!=process.Id && Desk(Win.GetWindowThreadProcessId(Hwnd,out pid))==desktop)))
                     PostMessage(Hwnd,16,0,0);
-                if(!process.WaitForExit(4000)) {process.Kill();process.WaitForExit(2000);}
+                if(mode=="scroll") {
+                    if(!process.WaitForExit(15000))throw new TimeoutException("Private browser did not exit");
+                }else if(!process.WaitForExit(4000)) {process.Kill();process.WaitForExit(2000);}
             }
         }
     }
 
     [STAThread] static int Main(string[] args) {
-        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys","guide","tabchrome","dirtytab"}.Contains(args[1]) || !new[]{"chrome","edge","chromium","firefox","brave"}.Contains(args[0]))return 2;
+        if(args.Length<2 || args.Length>3 || !new[]{"scroll","speed","tabs","voice","keys","guide","tabchrome","dirtytab"}.Contains(args[1]) || !new[]{"chrome","edge","chromium","firefox","brave"}.Contains(args[0]))return 2;
+        if(args[1]=="scroll" && args[0]!="chrome" && args[0]!="edge" && args[0]!="chromium")return 2;
         browser=args[0];
         mode=args[1];
         if(args.Length==2) {

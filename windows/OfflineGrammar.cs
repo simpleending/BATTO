@@ -133,7 +133,34 @@ namespace Batto {
             if(set==null)return new string[0];
             var words=new List<string>(set.Apps.Keys);words.AddRange(set.Sites.Keys);return words.ToArray();
         }
+        // Only a complete directional request from the installed gesture catalog can
+        // nominate a scroll for acoustic replay. No inference from a bare direction.
+        internal static string ScrollReplayName(HashSet<string> vocabulary,string raw) {
+            var set=vocabulary as RoutineSet;
+            string q=PausedControl(set,raw);
+            if(!q.StartsWith("scroll up",StringComparison.Ordinal) && !q.StartsWith("scroll down",StringComparison.Ordinal))return "";
+            string[] words=q.Split(' ');
+            return words.Length==2 || (words.Length==4 && words[2]=="a" && (words[3]=="bit" || words[3]=="little")) ? q : "";
+        }
+        internal static string[] ScrollVerificationWords(HashSet<string> vocabulary) {
+            var set=vocabulary as RoutineSet;
+            return set==null ? new string[0] : new List<string>(set.PauseControls).ToArray();
+        }
+        static bool CompatibleScrollPrefix(string text,string expected) {
+            if(text=="")return true;
+            if(text.EndsWith(" the",StringComparison.Ordinal) || text.EndsWith(" that",StringComparison.Ordinal))
+                text=text.Substring(0,text.LastIndexOf(' '));
+            return text=="scroll" || text==expected;
+        }
         internal static string MissingRoutineConfirmation(Transcript first,string guess,HashSet<string> vocabulary) {
+            var scroll=ScrollReplayName(vocabulary,guess);
+            if(scroll!="") {
+                if(first==null)return scroll;
+                if(first.Clear || first.Guided || first.ReviewTab || first.ReviewApp || first.Website)return "";
+                string primary=Clean(first.Text);
+                if(primary=="" && !String.IsNullOrWhiteSpace(first.Text))return "";
+                return CompatibleScrollPrefix(primary,scroll) ? scroll : "";
+            }
             var name=RoutineName(vocabulary,guess);
             if(name=="")return "";
             if(first==null)return name;

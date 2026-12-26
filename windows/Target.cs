@@ -114,7 +114,7 @@ namespace Batto {
                 return Valid;
             }
             if (direct != null) return direct.Pin(() => Valid) && Valid;
-            page = Page.Read(owner);
+            page = Page.ReadForPin(owner,Cancellation);
             if(page!=null)return Valid;
             // A page can contain its own selected ARIA tab, multiple documents, or no
             // document at all. Bind only browser chrome in that case; never grant page access.
@@ -409,10 +409,20 @@ namespace Batto {
             if(settle<0){TraceMark(CommandTrace.Code.EffectUnverified);return false;}
             Thread.Sleep(settle);
             if(!Valid || clock.ElapsedMilliseconds>budget){TraceMark(CommandTrace.Code.EffectUnverified);return false;}
-            var finalPage=Page.Read(owner,false);
-            if(!Valid || !page.SameDocument(finalPage) || !Page.WithinDocument(pane,finalPage.Document,false)){TraceMark(CommandTrace.Code.PaneChanged);return false;}
             bool named=focused==null && focusAnchor==null;
-            if(named && !Recheck()){TraceMark(CommandTrace.Code.EffectUnverified);return false;}
+            // A named native pane requires an extra scan of the window's edit
+            // fields. First prove movement within the original deadline. Allow
+            // that scan to finish only if the already-proven offset stays fixed.
+            bool checkFields=named && !IsBrowser;
+            if(checkFields && (!geometry.Corroborates(pane,before,after) ||
+                !Valid || clock.ElapsedMilliseconds>budget)){
+                TraceMark(CommandTrace.Code.EffectUnverified);return false;
+            }
+            // Named moves need the fields as well as document identity. Compare
+            // both against one coherent snapshot inside the same proof deadline.
+            var finalPage=Page.Read(owner,named);
+            if(!Valid || !page.SameDocument(finalPage) || !Page.WithinDocument(pane,finalPage.Document,false)){TraceMark(CommandTrace.Code.PaneChanged);return false;}
+            if(named && !page.Same(finalPage)){TraceMark(CommandTrace.Code.EffectUnverified);return false;}
             // Read again after the identity checks. Rebounding or layout-only
             // movement must not yield a success or a reusable continuation.
             IUIAutomationScrollPattern sampled;double final;
@@ -421,7 +431,8 @@ namespace Batto {
                 !ScrollMeasurement.Confirmed(before,after,final,direction,goal) ||
                 !geometry.Corroborates(pane,before,final) ||
                 !ScrollMeasurement.SamePosition(final,sampled.CurrentVerticalScrollPercent) ||
-                !Valid || clock.ElapsedMilliseconds>budget){TraceMark(CommandTrace.Code.EffectUnverified);return false;}
+                (checkFields && !ScrollMeasurement.SamePosition(after,final)) ||
+                !Valid || clock.ElapsedMilliseconds>budget+(checkFields?350:0)){TraceMark(CommandTrace.Code.EffectUnverified);return false;}
             after=final;
             movedPane=pane;beforeMove=before;afterMove=after;
             verifiedGeometry=geometry;VerifiedScrollStep=step;
@@ -648,10 +659,12 @@ namespace Batto {
                 var u = Client;
                 var tab = u.CreateAndCondition(Is(Type, TabType), Is(Selected, true));
                 var visible = Is(Offscreen, false);
-                Chrome = u.CreateAndCondition(visible, u.CreateOrCondition(tab, Is(Type, DocumentType)));
+                // A bounds/visibility query can force layout on a virtualized provider.
+                // Filter out unrelated rows before asking for their geometry.
+                Chrome = u.CreateAndCondition(u.CreateOrCondition(tab, Is(Type, DocumentType)), visible);
                 const int VerticalScroll=30058;
-                Scrollable=u.CreateAndCondition(visible,u.CreateAndCondition(Is(Enabled,true),Is(VerticalScroll,true)));
-                var visibleEdits = u.CreateAndCondition(visible, Is(Type, EditType));
+                Scrollable=u.CreateAndCondition(Is(VerticalScroll,true),u.CreateAndCondition(Is(Enabled,true),visible));
+                var visibleEdits = u.CreateAndCondition(Is(Type, EditType),visible);
                 Eligible = visibleEdits;
                 foreach (var rule in new[] { Is(Password, false), Is(Enabled, true), Is(Focusable, true) })
                     Eligible = u.CreateAndCondition(Eligible, rule);
@@ -695,7 +708,31 @@ namespace Batto {
             return false;
         }
 
+        // Chromium enables its accessibility tree lazily. The selected tab can
+        // be visible before its document. Only wait while the same unique tab
+        // still has no document. Never retry an action or an ambiguous result.
+        internal static Page ReadForPin(IWindowScope owner,CancellationToken cancel) {
+            IUIAutomationElement tab;
+            var page=ReadSnapshot(owner,true,out tab);
+            if(page!=null || tab==null)return page;
+            try {
+                for(int i=0;i<3;i++) {
+                    if(cancel.WaitHandle.WaitOne(120) || !owner.Active)return null;
+                    IUIAutomationElement pending;
+                    page=ReadSnapshot(owner,true,out pending);
+                    var current=page==null ? pending : page.SelectedTab;
+                    if(current==null || Client.CompareElements(tab,current)==0 || cancel.IsCancellationRequested || !owner.Active)return null;
+                    if(page!=null)return page;
+                }
+            }catch(System.Runtime.InteropServices.COMException){return null;}
+            return null;
+        }
         internal static Page Read(IWindowScope owner, bool fields = true) {
+            IUIAutomationElement unused;
+            return ReadSnapshot(owner,fields,out unused);
+        }
+        static Page ReadSnapshot(IWindowScope owner,bool fields,out IUIAutomationElement waiting) {
+            waiting=null;
             if (!owner.Active || owner.Self) return null;
             try {
                 var q = queries.Value;
@@ -730,6 +767,7 @@ namespace Batto {
                         selected=node;
                     }
                 }
+                if(selected!=null && docs.Count==0)waiting=selected;
                 if (selected == null || docs.Count == 0) return null;
                 var doc = docs.Count == 1 ? docs[0] : FocusedDocument(docs, owner);
                 if (doc == null) return null;

@@ -1,5 +1,5 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [switch]$PrivateGuide,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
+    [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
 $fx=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
@@ -146,7 +146,7 @@ if ($Flow -or $ApprovalHud -or $AutoLoop) {
     if ($LASTEXITCODE) { throw "Flow test returned $LASTEXITCODE" }
     return
 }
-if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGuide -or $PrivateTabChrome -or $PrivateDirtyTab) {
+if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGuide -or $PrivateTabChrome -or $PrivateDirtyTab) {
     if ($Browser) {throw 'Choose one browser test mode.'}
     $resources+="/define:FIELD_FIXTURE"
     $testExe=Join-Path $out 'Batto.Private.exe'
@@ -167,6 +167,13 @@ if ($Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGui
     if($PrivateTabChrome -or $PrivateDirtyTab){
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tabchrome.html') -Destination (Join-Path $out 'tabchrome.html')
         $mode=if($PrivateDirtyTab){'dirtytab'}else{'tabchrome'}
+    }
+    if($PrivateScroll){
+        $html=Join-Path $PSScriptRoot 'scroll.html'
+        $bytes=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($html).Replace("`r`n","`n"))
+        if([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-','') -ne 'AEF855C13FD00E02082F5CBDDCC76E093304A47D85B351B1D1FAD54B1DED1F3D'){throw 'Scroll fixture mismatch'}
+        Copy-Item -LiteralPath $html -Destination (Join-Path $out 'scroll.html')
+        $mode='scroll'
     }
     & $testExe $PrivateBrowser $mode
     if ($LASTEXITCODE) { throw "Private test returned $LASTEXITCODE" }
