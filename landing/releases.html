@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <link rel="canonical" href="https://trybatto.vercel.app/releases">
+  <title>Release notes · BATTO for Windows</title>
+  <meta name="description" content="Get BATTO for Windows x64, verify the ZIP and read what changed in voice commands, app selection, scrolling and dictation.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://trybatto.vercel.app/releases">
+  <meta property="og:title" content="Release notes · BATTO for Windows">
+  <meta property="og:description" content="Get BATTO for Windows x64, verify the ZIP and read what changed in voice commands, app selection, scrolling and dictation.">
+  <meta property="og:image:alt" content="BATTO’s Windows launcher and voice bar">
+  <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
+  <link rel="icon" type="image/svg+xml" href="/crest.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="guide releases" id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="frame mast">
+    <a href="/" class="signature" aria-label="BATTO home">
+      <img src="/crest.svg" width="40" height="40" alt="">
+      <img src="/wordmark.svg" width="88" height="19" alt="BATTO">
+    </a>
+    <nav aria-label="Pages">
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases" aria-current="page">Releases</a>
+      <a href="/about">About</a>
+    </nav>
+    <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
+      <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
+      GitHub
+    </a>
+  </header>
+  <main class="frame" id="main">
+    <div class="opening">
+      <div>
+        <h1>Release notes</h1>
+        <p class="lead">Download BATTO for Windows x64. The portable ZIP includes the English speech model and runs without an account.</p>
+        <div class="get-app">
+          <a class="primary" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip">Download v0.3.8.11</a>
+          <span>Unsigned ZIP · 199.3 MB</span>
+        </div>
+        <a class="link start" href="/docs#release">Install or update</a>
+      </div>
+      <div class="wind" aria-hidden="true"></div>
+    </div>
+    <div class="reading">
+      <nav class="index" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#v0.3.8.11">v0.3.8.11</a>
+        <a href="#verify">Verify the ZIP</a>
+        <a href="#v0.3.8.10">v0.3.8.10</a>
+        <a href="#v0.3.8.9">v0.3.8.9</a>
+        <a href="#history">All releases</a>
+      </nav>
+      <div class="chapters">
+        <section id="v0.3.8.11">
+          <p class="byline"><time datetime="2026-12-26">December 26, 2026</time> · Windows x64</p>
+          <h2>v0.3.8.11</h2>
+          <p>Try <q>Could you scroll down half a page?</q> or <q>Move my caret into the reply field.</q> BATTO asks for confirmation when it recognizes one of the new ways to phrase a command.</p>
+          <ul>
+            <li><strong>Follow-up requests.</strong> BATTO checks that the same pane is still active before continuing a scroll. <a href="/blog/scrolling">See how to make a small adjustment</a>.</li>
+            <li><strong>Apps and websites.</strong> If you ask for an app or a website, BATTO keeps that distinction. An ambiguous or incomplete match can leave the list unselected. Use the arrow keys to choose a result.</li>
+            <li><strong>Drafts.</strong> Start with <q>type</q> or <q>dictate</q> to put the following words into a draft for review. Browser drafts are copy-only. <a href="/blog/dictation">Learn when Insert is available</a>.</li>
+            <li><strong>Hands-free voice.</strong> BATTO keeps a little more audio in memory from just before it detects speech to help preserve the first word.</li>
+          </ul>
+          <h3>What we tested</h3>
+          <p>The offline checks passed for 163 English intent cases, 508 routing cases and 121 navigation cases. In a separate set of 31 text requests, 28 matched and three misspellings left the selection empty.</p>
+          <p>The speech detector found an endpoint in 120 synthetic clips. That test stopped before transcription. We haven’t tested complete spoken commands with independent checks of the resulting Windows actions on this build. Check the active window and the result before repeating a command.</p>
+          <p><a href="https://github.com/simpleending/batto/releases/tag/v0.3.8.11">View this release on GitHub</a></p>
+        </section>
+        <section id="verify">
+          <h2>Verify the ZIP</h2>
+          <p>For <strong>v0.3.8.11</strong>, compare the SHA-256 of <code>BATTO-Windows-x64.zip</code> with the value below. If they differ, don’t run the file.</p>
+          <code class="command digest">00803463b7faed286b01f014ad069ebc9e4a295b757873623d4eec03a8b2a4c0</code>
+          <p><a class="release-checksum" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.zip.sha256">Download SHA-256</a> · <a class="release-manifest" href="https://github.com/simpleending/batto/releases/download/v0.3.8.11/BATTO-Windows-x64.manifest.json">File manifest</a> · <a href="/docs#release">PowerShell instructions</a></p>
+        </section>
+        <section id="v0.3.8.10">
+          <p class="byline"><time datetime="2026-12-23">December 23, 2026</time></p>
+          <h2>v0.3.8.10</h2>
+          <p>Hands-free mode waits through a short pause between <q>scroll</q> and <q>down</q>. The local recognizers can agree on a supported command when the only difference is a comma or period. Voice feedback distinguishes silence from words that didn’t match a verified command.</p>
+          <p><a href="https://github.com/simpleending/batto/releases/tag/v0.3.8.10">Read the v0.3.8.10 notes on GitHub</a></p>
+        </section>
+        <section id="v0.3.8.9">
+          <p class="byline"><time datetime="2026-12-22">December 22, 2026</time></p>
+          <h2>v0.3.8.9</h2>
+          <p><q>New YouTube tab</q> and <q>new tab YouTube</q> started requesting the same action. Voice troubleshooting gained a way to distinguish a quiet microphone from a missing audio stream. This version had known issues opening sites with the browser closed or minimized.</p>
+          <p><a href="https://github.com/simpleending/batto/releases/tag/v0.3.8.9">Read the v0.3.8.9 notes on GitHub</a></p>
+        </section>
+        <section id="history">
+          <h2>All releases</h2>
+          <p>Find <a href="https://github.com/simpleending/batto/releases">earlier builds and their checksums</a> on GitHub. Always compare the ZIP and checksum from the same release.</p>
+        </section>
+        <a class="link" href="#top">Back to top ↑</a>
+      </div>
+    </div>
+  </main>
+  <footer class="frame">
+    <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
+    <nav aria-label="Footer">
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases" aria-current="page">Releases</a>
+      <a href="/about">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+    </nav>
+    <span>Windows x64 · Open source</span>
+  </footer>
+</body>
+</html>

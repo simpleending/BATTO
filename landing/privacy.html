@@ -8,6 +8,11 @@
   <link rel="canonical" href="https://trybatto.vercel.app/privacy">
   <title>Privacy · BATTO for Windows</title>
   <meta name="description" content="Learn when BATTO uses the microphone, what the Windows app stores, how to clear copy history and what happens when you open a website.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://trybatto.vercel.app/privacy">
+  <meta property="og:title" content="Privacy · BATTO for Windows">
+  <meta property="og:description" content="Learn when BATTO uses the microphone, what the Windows app stores, how to clear copy history and what happens when you open a website.">
+  <meta property="og:image:alt" content="BATTO’s Windows launcher and voice bar">
   <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
   <link rel="icon" type="image/svg+xml" href="/crest.svg">
   <link rel="stylesheet" href="/style.css">
@@ -20,11 +25,11 @@
       <img src="/wordmark.svg" width="88" height="19" alt="BATTO">
     </a>
     <nav aria-label="Pages">
-        <a href="/about">About</a>
-        <a href="/docs">Docs</a>
-        <a href="/terms">Terms</a>
-        <a href="/privacy" aria-current="page">Privacy</a>
-      </nav>
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+    </nav>
     <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
       <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
       GitHub
@@ -35,7 +40,7 @@
       <div>
         <h1>Privacy</h1>
         <p class="lead">Speech stays on your PC. BATTO doesn’t save recordings. <a href="#web">Web searches</a> send your query to Google.</p>
-        <p class="date">Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+        <p class="date">Updated <time datetime="2026-12-26">December 26, 2026</time></p>
       </div>
       <div class="wind" aria-hidden="true"></div>
     </div>
@@ -53,8 +58,8 @@
         <section id="microphone">
           <h2>Microphone and speech</h2>
           <p>The Windows app starts with the microphone off. Push to talk captures audio during a hold. Wake word and Always listening keep the microphone open until you stop the session, even if you minimize the launcher. A visible voice bar shows when the microphone is on.</p>
-          <p>In hands-free modes, a short rolling audio buffer stays in memory so BATTO can hear the beginning of a command. While a wake-word session is active, nearby speech may be processed locally to check for the wake phrase; recognition does not start only after the phrase.</p>
-          <p>BATTO uses the installed US English Windows recognizer when available. Windows ZIPs that include <code>Speech/ggml-base.en.bin</code> also include Whisper base.en: it processes short English command audio on your CPU when Windows Speech is uncertain or unavailable. Older ZIPs without the model do not use it. BATTO does not upload microphone audio, save recordings, or keep a transcript log. A draft you choose to copy or insert is separate.</p>
+          <p>In hands-free modes, a short rolling audio buffer stays in memory so BATTO can hear the beginning of a command. In a wake-word session, BATTO can process nearby speech locally as it listens for the phrase.</p>
+          <p>BATTO uses the installed US English Windows recognizer when available. The current ZIP includes Whisper base.en in <code>Speech/ggml-base.en.bin</code>. This model processes short English commands on your CPU when Windows Speech is uncertain or unavailable. BATTO does not upload microphone audio, save recordings, or keep a transcript log. A draft you choose to copy or insert is separate.</p>
           <p>To turn off the fallback, clear <strong>Use the included offline English speech model</strong> in Voice settings and save. That does not change Windows microphone permission. To stop capture, end the listening session.</p>
           <p>A wake phrase cannot identify who spoke. Nearby voices can trigger commands or answer a prompt. Press <kbd>Esc</kbd> or choose <strong>Stop</strong> in the tray to turn off listening.</p>
         </section>
@@ -73,7 +78,7 @@
         <section id="clipboard">
           <h2>Drafts and clipboard</h2>
           <p>Dictation produces a draft for you to review. Copying puts plain text on the Windows clipboard, where other apps may read it. BATTO does not watch what you copy in other apps.</p>
-          <p>In supported Windows text fields, <q>rewrite this</q> reads the selection into a draft. Choosing <strong>Insert</strong> applies the reviewed edit to the original field. BATTO never sends a message.</p>
+          <p>In supported Windows text fields, <q>rewrite this</q> reads the selection into a draft. Choosing <strong>Insert</strong> applies the reviewed edit to the verified original field. In a browser, you copy and paste the draft yourself. BATTO never sends a message.</p>
           <p>Copy history starts off. If enabled, it keeps up to ten texts copied through BATTO in memory. Entries expire from the list after 15 minutes. In <strong>Settings → Privacy</strong>, select <strong>Clear copy history</strong> or turn history off and save. Quitting BATTO also clears the list.</p>
           <p>Clearing BATTO’s list leaves the Windows clipboard unchanged. Keep passwords and private links out of drafts and snippets.</p>
         </section>
@@ -95,11 +100,13 @@
   <footer class="frame">
     <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
     <nav aria-label="Footer">
-        <a href="/about">About</a>
-        <a href="/docs">Docs</a>
-        <a href="/terms">Terms</a>
-        <a href="/privacy" aria-current="page">Privacy</a>
-      </nav>
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy" aria-current="page">Privacy</a>
+    </nav>
     <span>Windows x64 · Open source</span>
   </footer>
 </body>

@@ -8,6 +8,11 @@
   <link rel="canonical" href="https://trybatto.vercel.app/about">
   <title>About · BATTO for Windows</title>
   <meta name="description" content="BATTO is a free, open-source voice and keyboard launcher for Windows. Open apps, find a field or move through a page while your work stays in view.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://trybatto.vercel.app/about">
+  <meta property="og:title" content="About · BATTO for Windows">
+  <meta property="og:description" content="BATTO is a free, open-source voice and keyboard launcher for Windows. Open apps, find a field or move through a page while your work stays in view.">
+  <meta property="og:image:alt" content="BATTO’s Windows launcher and voice bar">
   <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
   <link rel="icon" type="image/svg+xml" href="/crest.svg">
   <link rel="stylesheet" href="/style.css">
@@ -20,11 +25,11 @@
       <img src="/wordmark.svg" width="88" height="19" alt="BATTO">
     </a>
     <nav aria-label="Pages">
-        <a href="/about" aria-current="page">About</a>
-        <a href="/docs">Docs</a>
-        <a href="/terms">Terms</a>
-        <a href="/privacy">Privacy</a>
-      </nav>
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about" aria-current="page">About</a>
+    </nav>
     <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
       <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
       GitHub
@@ -34,7 +39,7 @@
     <div class="opening">
       <div>
         <h1>About</h1>
-        <p class="lead">Say <q>scroll down</q>. Too far? Say <q>scroll up</q>. BATTO lets you steer Windows by voice, one small movement at a time.</p>
+        <p class="lead">BATTO is a free, open-source launcher for Windows. Use your voice or a shortcut to get back to the part of the page you were working on.</p>
         <a class="link start" href="/docs#start">Try your first command</a>
       </div>
       <div class="wind" aria-hidden="true"></div>
@@ -50,7 +55,7 @@
       <div class="chapters">
         <section id="idea">
           <h2>One small correction</h2>
-          <p>You’re reading a long thread. A reply slips just past the edge of the screen. Say <q>a little more</q> after scrolling and BATTO moves the page a shorter distance in the same direction.</p>
+          <p>You’re reading a long thread. A reply slips just past the edge of the screen. After a verified scroll, try <a href="/blog/scrolling"><q>a little more</q></a>. BATTO checks that the same pane is still active before asking it to move a shorter distance.</p>
           <figure class="capture">
             <img src="/scroll.png" width="956" height="148" alt="BATTO’s voice bar shows the microphone is on and suggests saying “a little more” after a scroll.">
             <figcaption>The bar shows what just happened and what you can say next.</figcaption>
@@ -64,12 +69,13 @@
         </section>
         <section id="windows">
           <h2>Inside the Windows app</h2>
-          <p>Windows Speech handles recognition on your PC. BATTO uses Windows accessibility tools to find controls in the active window. You can manage tabs in Chrome, Edge, Firefox and Brave without an extension.</p>
-          <p>A page needs to expose its controls for BATTO to find them. If two fields look alike, you may need to pick one yourself. BATTO can focus a reply box or prepare a draft. You decide what to post.</p>
+          <p>Windows Speech and the bundled Whisper model handle speech on your PC. The keyboard launcher works without microphone access. BATTO uses Windows accessibility tools to find controls in the active window. You can manage tabs in Chrome, Edge, Firefox and Brave without an extension.</p>
+          <p>A page needs to expose its controls for BATTO to find them. If two fields look alike, you may need to pick one yourself. BATTO can focus a reply box or <a href="/blog/dictation">prepare a draft</a>. In a browser you paste the text and decide when to post.</p>
         </section>
         <section id="source">
           <h2>Open source</h2>
           <p>BATTO is free to use. The Windows interface is written in C# with WPF. The project also includes Rust tools for local matching and testing. You can inspect the code, build it yourself or suggest a change.</p>
+          <p>The <a href="/releases">release notes</a> explain what changed and link to the matching Windows downloads on GitHub. If a request goes wrong, report the BATTO version, the app, a made-up example and what happened instead. Issues are public. Leave out recordings, private links and personal text.</p>
           <p><a href="https://github.com/simpleending/batto">Browse the source</a> · <a href="https://github.com/simpleending/batto/issues">Report an issue</a> · <a href="/terms">Read the license terms</a></p>
         </section>
         <a class="link" href="#top">Back to top ↑</a>
@@ -79,11 +85,13 @@
   <footer class="frame">
     <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
     <nav aria-label="Footer">
-        <a href="/about" aria-current="page">About</a>
-        <a href="/docs">Docs</a>
-        <a href="/terms">Terms</a>
-        <a href="/privacy">Privacy</a>
-      </nav>
+      <a href="/docs">Docs</a>
+      <a href="/blog">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about" aria-current="page">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+    </nav>
     <span>Windows x64 · Open source</span>
   </footer>
 </body>

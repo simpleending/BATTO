@@ -4,9 +4,17 @@ Run `node preview.mjs` here, then open [the local preview](http://127.0.0.1:4278
 
 ## Reading pages
 
-The homepage footer links to [About](https://trybatto.vercel.app/about), [Docs](https://trybatto.vercel.app/docs), [Terms](https://trybatto.vercel.app/terms) and [Privacy](https://trybatto.vercel.app/privacy). Each page is static, with its own heading, topic links and canonical URL. Use the preview server for local testing so paths like `/docs` resolve. The pages work with JavaScript disabled.
+Use the preview server to test clean URLs. The header links to [Docs](https://trybatto.vercel.app/docs), [Blog](https://trybatto.vercel.app/blog), [Releases](https://trybatto.vercel.app/releases) and [About](https://trybatto.vercel.app/about). The footer also links to Terms and Privacy. All pages work with JavaScript disabled. Add each new article to the blog index, `readingPages` in `preview.mjs` and `sitemap.xml`. Use root-relative paths for assets and links in nested articles.
 
 Keep the setup guide and privacy notice in sync with the Windows release, including microphone modes, copy history and browser behavior. Review third-party terms when changing the models or host. The privacy page lists the public issue tracker for general questions. Do not post private details there.
+
+## Publishing a Windows release
+
+The homepage download uses GitHub’s latest stable release and the fixed asset name `BATTO-Windows-x64.zip`. The Docs and Release notes pages pair a specific ZIP with its checksum and file manifest. Keep all three links on the same tag.
+
+1. Confirm the published tag and asset names against `windows/RELEASE_VERSION`. Check that the latest URL and the versioned URL resolve to the same archive.
+2. Update the version badge in `index.html`, the package links and size in `docs.html`, and the notes, date, version, package size and SHA-256 in `releases.html`. Keep historical sections linked to their own tags. Use GitHub’s release date in UTC.
+3. Run the landing checks. Compare the visible digest to the published checksum. Verify both downloads and test a direct article URL after deploying.
 
 ## Preview film
 
@@ -16,6 +24,6 @@ The silent film can buffer as you scroll toward it and starts when most of it is
 
 The optional background check uses Playwright Core and its matching Chromium. Set NODE_PATH to the browser/node_modules folder after installing the lab dependencies. Run `node check.mjs v7` with a fresh numeric label. Set BATTO_AXE to 1 to include a locally installed axe-core. Only a temporary loopback server is used. Screenshots and a JSON report go into .qa. No build or external asset service is necessary to view the page.
 
-To deploy the static site, stage the HTML files, `style.css`, `example.js`, `wind.svg`, `voice.png`, `scroll.png`, `crest.svg`, `wordmark.svg`, `shakuhachi.webp`, `launcher.jpg`, `launcher-start.jpg`, `launcher.mp4`, `portrait.mp4`, `portrait-start.jpg`, `portrait.jpg`, `sitemap.xml`, `robots.txt` and `vercel.json`. The Vercel configuration serves clean URLs. Keep test output, preview scripts and development notes out of the public directory. Verify the four canonical paths, missing-page response and current release download after deployment.
+Stage the HTML pages including `blog/`, plus `style.css`, `example.js`, `wind.svg`, `voice.png`, `scroll.png`, `crest.svg`, `wordmark.svg`, the four WebP illustrations, both MP4 files, the four JPEG posters, `sitemap.xml`, `robots.txt` and `vercel.json`. Keep the directory layout intact. The Vercel configuration serves clean URLs. Keep test output, preview scripts and development notes out of the public directory. Verify every path in the sitemap and the missing-page response after deployment.
 
 See the [design notes](DESIGN.md) for the artwork and design references.

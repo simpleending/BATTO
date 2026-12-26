@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <link rel="canonical" href="https://trybatto.vercel.app/blog/dictation">
+  <title>When “open Calculator” belongs in a draft · BATTO for Windows</title>
+  <meta name="description" content="Use Alt + N or an explicit dictation request to draft a sentence in BATTO. Learn how focus, copy and reviewed insertion work in Windows.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://trybatto.vercel.app/blog/dictation">
+  <meta property="og:title" content="When “open Calculator” belongs in a draft · BATTO for Windows">
+  <meta property="og:description" content="Use Alt + N or an explicit dictation request to draft a sentence in BATTO. Learn how focus, copy and reviewed insertion work in Windows.">
+  <meta property="og:image:alt" content="BATTO’s Windows launcher and voice bar">
+  <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
+  <link rel="icon" type="image/svg+xml" href="/crest.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="guide post" id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="frame mast">
+    <a href="/" class="signature" aria-label="BATTO home">
+      <img src="/crest.svg" width="40" height="40" alt="">
+      <img src="/wordmark.svg" width="88" height="19" alt="BATTO">
+    </a>
+    <nav aria-label="Pages">
+      <a href="/docs">Docs</a>
+      <a href="/blog" aria-current="location">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+    </nav>
+    <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
+      <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
+      GitHub
+    </a>
+  </header>
+  <main class="frame" id="main">
+    <div class="opening">
+      <div>
+        <a class="crumb link" href="/blog">← Blog</a>
+        <h1>When “open Calculator” belongs in a draft</h1>
+        <p class="lead">Suppose you’re writing instructions for a friend. The first step is “open Calculator.” How do you put those words in a reply without launching the app?</p>
+        <p class="date"><time datetime="2026-12-26">December 26, 2026</time> · BATTO for Windows</p>
+      </div>
+      <div class="wind" aria-hidden="true"></div>
+    </div>
+    <div class="reading">
+      <nav class="index" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#draft">Start a draft</a>
+        <a href="#review">Review the words</a>
+        <a href="#place">Choose where it goes</a>
+      </nav>
+      <article class="chapters" aria-label="When “open Calculator” belongs in a draft">
+        <section id="draft">
+          <h2>Start a draft</h2>
+          <p>On its own, <q>open Calculator</q> is a request to launch an app. To write the words instead, hold <kbd>Alt</kbd> + <kbd>N</kbd>, say <q>open Calculator</q> and release. This is the dictation shortcut. The command shortcut is <kbd>Alt</kbd> + <kbd>B</kbd>.</p>
+          <p>If you already have a listening session open, start with <q>type</q> or <q>dictate</q>. Try <q>dictate open Calculator and enter twenty four</q>. The opening word tells BATTO to treat the rest as text.</p>
+          <p>Free-form dictation uses Windows Speech. The bundled Whisper fallback handles short commands. If you can open apps but can’t dictate, check the <a href="/docs#start">US English speech setup</a>.</p>
+        </section>
+        <section id="review">
+          <h2>Review the words</h2>
+          <p>Look at the draft before using it. Did the recognizer write “twenty four” or “24”? Check names, numbers and punctuation, then edit the text. If the bar proposes launching an app, cancel and use the dictation shortcut for a fresh draft.</p>
+        </section>
+        <section id="place">
+          <h2>Choose where it goes</h2>
+          <p><strong>In a browser,</strong> copy the reviewed draft. Return to the right tab and click the reply box or say <q>focus composer</q> when there’s one clearly labeled field. Check the caret before you paste. You decide when to send.</p>
+          <p><strong>In a classic Windows Edit field,</strong> BATTO can offer <strong>Insert</strong> if it can verify the original field and selection. It checks them again when you choose Insert. If you’ve switched windows, review the destination before using Copy and Paste.</p>
+          <p>Copying places the text on the Windows clipboard. See <a href="/privacy#clipboard">how draft and clipboard history work</a> before using sensitive text.</p>
+        </section>
+        <a class="link" href="#top">Back to top ↑</a>
+      </article>
+    </div>
+  </main>
+  <footer class="frame">
+    <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
+    <nav aria-label="Footer">
+      <a href="/docs">Docs</a>
+      <a href="/blog" aria-current="location">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+    </nav>
+    <span>Windows x64 · Open source</span>
+  </footer>
+</body>
+</html>

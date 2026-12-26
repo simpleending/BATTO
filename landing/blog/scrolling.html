@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <link rel="canonical" href="https://trybatto.vercel.app/blog/scrolling">
+  <title>What does “a little more” mean? · BATTO for Windows</title>
+  <meta name="description" content="Learn when to ask BATTO for a smaller scroll, how the active pane matters, and what to do when a page moves without a verified result.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://trybatto.vercel.app/blog/scrolling">
+  <meta property="og:title" content="What does “a little more” mean? · BATTO for Windows">
+  <meta property="og:description" content="Learn when to ask BATTO for a smaller scroll, how the active pane matters, and what to do when a page moves without a verified result.">
+  <meta property="og:image:alt" content="BATTO’s Windows launcher and voice bar">
+  <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
+  <link rel="icon" type="image/svg+xml" href="/crest.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="guide post" id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="frame mast">
+    <a href="/" class="signature" aria-label="BATTO home">
+      <img src="/crest.svg" width="40" height="40" alt="">
+      <img src="/wordmark.svg" width="88" height="19" alt="BATTO">
+    </a>
+    <nav aria-label="Pages">
+      <a href="/docs">Docs</a>
+      <a href="/blog" aria-current="location">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+    </nav>
+    <a class="repo-link" href="https://github.com/simpleending/batto" aria-label="GitHub repository for BATTO">
+      <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>
+      GitHub
+    </a>
+  </header>
+  <main class="frame" id="main">
+    <div class="opening">
+      <div>
+        <a class="crumb link" href="/blog">← Blog</a>
+        <h1>What does “a little more” mean?</h1>
+        <p class="lead">You’re reading a thread. The first line of the next reply peeks out at the bottom of the window. You want another line or two, and you want to keep your place.</p>
+        <p class="date"><time datetime="2026-12-26">December 26, 2026</time> · BATTO for Windows</p>
+      </div>
+      <div class="wind" aria-hidden="true"></div>
+    </div>
+    <div class="reading">
+      <nav class="index" aria-label="On this page">
+        <p>On this page</p>
+        <a href="#distance">Choose a distance</a>
+        <a href="#pane">Stay in the same pane</a>
+        <a href="#check">Check what moved</a>
+      </nav>
+      <article class="chapters" aria-label="What does “a little more” mean?">
+        <section id="distance">
+          <h2>Choose a distance</h2>
+          <p>Start with a direction. Say <q>scroll down</q> and watch the page. If you want a shorter first move, try <q>Could you scroll down half a page?</q> Review the proposed direction and amount if BATTO asks you to confirm.</p>
+          <p>If the reply is still just out of view, say <q>a little more</q> within ten seconds of a verified scroll. BATTO reuses the direction. After an upward scroll, those same words mean up.</p>
+          <figure class="capture">
+            <img src="/scroll.png" width="956" height="148" alt="The BATTO voice bar suggests saying “a little more” after a scroll.">
+            <figcaption>The voice bar suggests a shorter move. How far that takes you depends on the app.</figcaption>
+          </figure>
+        </section>
+        <section id="pane">
+          <h2>Stay in the same pane</h2>
+          <p>Imagine a window with a list of threads on the left and the conversation on the right. Both sides can scroll. <q>A little more</q> only makes sense if it still refers to the conversation you were reading.</p>
+          <p>BATTO checks the pane it moved before using that earlier direction. If you switch tabs or move to another document, bring the one you want to the front and give a fresh direction. Do the same if you’ve paused to read for more than ten seconds.</p>
+        </section>
+        <section id="check">
+          <h2>Check what moved</h2>
+          <p>Some apps show the page moving before Windows reports the new position. Others expose too little information to verify a change. When BATTO can’t confirm a scroll, check the first visible line before trying again. Repeating the request immediately can take you past the reply.</p>
+          <p>If the words themselves came through incorrectly, try <a href="/docs#help">voice troubleshooting</a>. Once you’ve found the reply, <a href="/blog/dictation">prepare a draft</a> without sending it.</p>
+        </section>
+        <a class="link" href="#top">Back to top ↑</a>
+      </article>
+    </div>
+  </main>
+  <footer class="frame">
+    <a class="home" href="/" aria-label="BATTO home"><img width="79" height="17" src="/wordmark.svg" alt="BATTO"></a>
+    <nav aria-label="Footer">
+      <a href="/docs">Docs</a>
+      <a href="/blog" aria-current="location">Blog</a>
+      <a href="/releases">Releases</a>
+      <a href="/about">About</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+    </nav>
+    <span>Windows x64 · Open source</span>
+  </footer>
+</body>
+</html>
