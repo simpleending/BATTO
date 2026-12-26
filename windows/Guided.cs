@@ -5,9 +5,50 @@ using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace Batto {
+    // Keep the operation outside the label. "support", "desktop" and
+    // "halfway" must never supply a direction, endpoint or distance.
+    internal sealed class PaneRequest {
+        const string NamedPattern=@"\Ascroll (?:(?<dir>up|down) in (?:the )?(?<name>[a-z][a-z ]{0,32}[a-z])|(?:the )?(?<name>[a-z][a-z ]{0,32}[a-z]) (?<dir>up|down))\z";
+        const string Reserved=@"\b(and|then|or|not|don|never|no|except|little|bit|more|scroll|to|in|up|down|top|bottom|half|back|cancel|stop|send|submit|delete)\b";
+        internal readonly string Name;
+        internal readonly int Direction;
+        internal readonly bool Back,Endpoint,WholePage;
+        PaneRequest(string name,int direction,bool endpoint=false,bool back=false,bool wholePage=false) {
+            Name=name;Direction=direction;Endpoint=endpoint;Back=back;WholePage=wholePage;
+        }
+        internal static PaneRequest Parse(string text) {
+            if(String.IsNullOrEmpty(text) || text.Length>180)return null;
+            switch(text) {
+                case "scroll up one page":return new PaneRequest("",-1,wholePage:true);
+                case "scroll down one page":return new PaneRequest("",1,wholePage:true);
+                case "scroll back":return new PaneRequest("",0,back:true);
+                case "scroll to top":case "scroll to the top":return new PaneRequest("",-1,true);
+                case "scroll to bottom":case "scroll to the bottom":return new PaneRequest("",1,true);
+            }
+            var half=Regex.Match(text,@"\Ascroll (up|down) half (?:a |the )?page\z");
+            if(half.Success)return new PaneRequest("",half.Groups[1].Value=="up"?-1:1);
+            var match=Regex.Match(text,NamedPattern);
+            if(!match.Success)return null;
+            string name=match.Groups["name"].Value;
+            if(Regex.IsMatch(name,Reserved))return null;
+            return new PaneRequest(name,match.Groups["dir"].Value=="up"?-1:1);
+        }
+        internal static double PageGoal(double before,double view,int direction,bool half) {
+            if(!(before>=0 && before<=100 && view>0 && view<100) || (direction!=1 && direction!=-1))return double.NaN;
+            double delta=(half ? 50 : 100)*view/(100-view);
+            return Math.Max(0,Math.Min(100,before+direction*delta));
+        }
+        internal double Goal(double before,double view) {
+            if(Endpoint)return Direction<0 ? 0 : 100;
+            return PageGoal(before,view,Direction,Name=="" && !WholePage);
+        }
+    }
+
     // A target description contains no executable text. Keep "show" distinct from activation.
     sealed class Guided {
-        internal static readonly string[] Words=Read();
+        // Parsing a supplied command does not require loading the speech grammar.
+        static readonly Lazy<string[]> vocabulary=new Lazy<string[]>(Read);
+        internal static string[] Words { get { return vocabulary.Value; } }
         static string[] Read() {
             using(var r=new StreamReader(typeof(Guided).Assembly.GetManifestResourceStream("Guided")))
                 return r.ReadToEnd().Split('\n');
@@ -31,11 +72,14 @@ namespace Batto {
             var a=new Guided{Text=q};
             switch(q) {
                 case "what can i say":case "what can i say here":case "help here":a.Verb="help";return a;
+                case "what does this do":case "what is that":a.Verb="describe";a.Reference=true;return a;
+            }
+            if(EnglishRequest.BareQuestion(value))return null;
+            switch(q) {
                 case "practice commands":a.Verb="practice";return a;
                 case "show timings":a.Verb="timing";return a;
                 case "show numbers":case "show all numbers":a.Verb="show";return a;
                 case "clear numbers":case "hide numbers":case "hide grid":a.Verb="clear";return a;
-                case "what does this do":case "what is that":a.Verb="describe";a.Reference=true;return a;
                 case "circle it":case "mark that":a.Verb="mark";a.Reference=true;return a;
                 case "more numbers":a.Verb="more";return a;
                 case "show grid":a.Verb="grid";return a;
@@ -50,8 +94,7 @@ namespace Batto {
                 case "voice preferences":a.Verb="preferences";return a;
                 case "find on page":a.Verb="help";return a;
             }
-            if(Regex.IsMatch(q,@"\Ascroll (?:to (?:the )?(?:top|bottom)|back|(?:up|down) half (?:a |the )?page|(?:(?:up|down) (?:in )?)?(?:the )?[a-z ]{2,34} (?:up|down)|(?:up|down) in (?:the )?[a-z ]{2,34})\z") &&
-                !Regex.IsMatch(q,@"\b(and|then|or|not|don't|except|little|bit|more)\b")) {
+            if(PaneRequest.Parse(q)!=null) {
                 a.Verb="pane";return a;
             }
             if(q.EndsWith(" in a new tab"))q=q.Substring(0,q.Length-" in a new tab".Length);

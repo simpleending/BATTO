@@ -71,13 +71,36 @@ namespace Batto {
                 Start(0,false,(hints.Grid.IsEmpty ? "focus " : "grid ")+n);
             return true;
         }
-        bool TryGuide(Target current,string input,bool keyboard,bool clear) {
+        bool TryGuide(Target current,string input,bool keyboard,bool clear,bool final=true) {
             if(String.IsNullOrWhiteSpace(input))return false;
             var phrase=Catalog.Clean(input);
             if(PersonalAction(current,input,keyboard,clear))return true;
             var exact=app.Prefs.Catalog.Exact(phrase);
             if(exact!=null && !(exact.Kind==Kind.Focus && (!current.HasEditor || app.Prefs.PreviewTargets)) &&
                 !(exact.Kind==Kind.SearchField && (!current.HasSearch || app.Prefs.PreviewTargets)))return false;
+            // Inferred fields and amounts get a review. Existing exact controls keep
+            // their current confirmation policy, including the half-page shortcut.
+            if(exact==null) {
+                var field=EnglishRequest.Field(input);
+                if(field!=FieldRole.None) {
+                    if(!final || !clear){End("Please repeat the field request.");return true;}
+                    var choice=FieldReview(field,current.HasEditor,current.HasSearch);
+                    if(choice==null) {
+                        Mark(CommandTrace.Code.FieldMissingOrAmbiguous);
+                        End(field==FieldRole.Search?"Use a window with one search box.":"Use a window with one message composer.");
+                    } else OfferApproval(current,choice);
+                    return true;
+                }
+                var motion=EnglishRequest.Scroll(EnglishRequest.Body(input));
+                if(motion!=null) {
+                    var pane=PaneRequest.Parse(Catalog.CommandText(phrase).TrimEnd('.','!'));
+                    bool legacyHalf=pane!=null && pane.Name=="" && !pane.Endpoint && !pane.Back && !pane.WholePage;
+                    if(!legacyHalf) {
+                        if(!final || !clear){End("Please repeat the scroll request.");return true;}
+                        ReviewMovement(current,motion);return true;
+                    }
+                }
+            }
             var a=Guided.Parse(input);
             if(a==null)return false;
             a.ExactLocal=clear || keyboard;
@@ -101,8 +124,9 @@ namespace Batto {
                 End("");app.Library(a.Verb=="practice" ? Kind.Practice : Kind.Profile);return true;
             }
             if(a.Verb=="again") {
-                if(!current.SameDocument(lastScroll) || sinceScroll.ElapsedMilliseconds>10000 || direction==0)End("Scroll once first.");
-                else Route(current,new Item(Kind.Scroll,"Repeat scroll","",""){Step=direction},clear);
+                var repeat=RepeatScroll(current,lastScroll,direction,sinceScroll.ElapsedMilliseconds);
+                if(repeat==null){Mark(CommandTrace.Code.PreviousScrollMismatch);Forget();End("Scroll once first.");}
+                else Route(current,repeat,clear);
                 return true;
             }
             var item=new Item(Kind.Control,a.Text,"Voice action",""){Guide=a};
@@ -114,6 +138,15 @@ namespace Batto {
             return true;
         }
 
+        // “Repeat that” is a continuation of the exact verified previous scroll,
+        // not a new command for whichever pane happens to have focus now.
+        internal static Item RepeatScroll(Target current,Target previous,int direction,long ageMs) {
+            if(current==null || previous==null || (direction!=1 && direction!=-1) ||
+                ageMs<0 || ageMs>10000 || !current.SameDocument(previous))return null;
+            int step=previous.VerifiedScrollStep;
+            if(Math.Sign(step)!=direction)return null;
+            return new Item(Kind.Scroll,"Repeat scroll","",""){Step=step,ScrollSource=previous};
+        }
         internal static bool SafeZoom(string text){return text=="zoom in" || text=="zoom out" || text=="reset zoom";}
         static Box Cell(Box area,int n) {
             int x=(n-1)%3,y=(n-1)/3;
@@ -135,12 +168,13 @@ namespace Batto {
                     return;
                 }
                 if(a.Verb=="pane") {
-                    bool moved=await Task.Run(()=>current.MovePane(a.Text,lastScroll));
+                    scrollAttempt=current;
+                    var scrollPoint=System.Windows.Forms.Cursor.Position;
+                    bool moved=await Task.Run(()=>current.MovePaneAtPointer(a.Text,lastScroll,scrollPoint));
                     if(current!=turn)return;
-                    if(!moved){End("Check the pane name or scroll position.");return;}
-                    Forget();current.ReleaseGuard();lastScroll=current;turn=null;sinceScroll.Restart();
-                    if(a.Text.StartsWith("scroll down",StringComparison.Ordinal))direction=1;
-                    else if(a.Text.StartsWith("scroll up",StringComparison.Ordinal))direction=-1;
+                    if(!moved){End(current.ScrollFailure ?? "Check the pane name or scroll position.");return;}
+                    scrollAttempt=null;Forget();current.ReleaseGuard();lastScroll=current;turn=null;sinceScroll.Restart();
+                    direction=current.VerifiedScrollDirection;
                     End("Scrolled · Say “scroll back”",true);return;
                 }
                 if(a.Verb=="monitor" || a.Verb=="grid" || a.Verb=="read" || a.Verb=="point" ||

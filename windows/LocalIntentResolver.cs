@@ -10,6 +10,7 @@ namespace Batto {
     internal enum LocalOperation { None, Open, Scroll, Close }
     internal enum IntentAdvice { None, Clarify, Review }
     internal enum NamedRole { App, Site }
+    internal enum ScrollSpan { Default, Small, Half, Page }
     internal sealed class NamedChoice {
         internal readonly string Id, Label, Alias, Description;
         internal readonly NamedRole Role;
@@ -22,19 +23,17 @@ namespace Batto {
         internal readonly IntentAdvice Advice;
         internal readonly string Id;
         internal readonly int ScrollStep;
+        internal readonly ScrollSpan Span;
         internal readonly bool FromRanker;
-        internal LocalIntentFrame(LocalOperation op,IntentAdvice advice,string id="",int step=0,bool ranked=false) {
-            Operation=op;Advice=advice;Id=id;ScrollStep=step;FromRanker=ranked;
+        internal LocalIntentFrame(LocalOperation op,IntentAdvice advice,string id="",int step=0,bool ranked=false,ScrollSpan span=ScrollSpan.Default) {
+            Operation=op;Advice=advice;Id=id;ScrollStep=step;FromRanker=ranked;Span=span;
         }
     }
 
     internal static class LocalIntentResolver {
         internal delegate int Rank(string query,string[] labels,CancellationToken cancel);
-        static readonly Regex surface=new Regex(@"\A[a-zA-Z][a-zA-Z0-9 '?!,.-]{0,150}\z",RegexOptions.CultureInvariant);
         static readonly Regex veto=new Regex(@"\b(no|not|never|without|dont|don't|cannot|instead|actually|if|when|unless|before|after|until|and|or|then|plus|except|cancel|stop|undo|all|anything|everything|nothing|other|wrong|delete|erase|force|kill|send|submit|confirm|pay|buy|install|run|restart|paste|type|write|credential|password)\b",RegexOptions.CultureInvariant);
         static readonly Regex words=new Regex(@"[a-z0-9]+",RegexOptions.CultureInvariant);
-        static readonly HashSet<string> structural=new HashSet<string>(new[]{"a","an","the","my","me","to","at","up","please","app","application","site","website"});
-        static readonly string[] lead={"would you please ","could you please ","can you please ","would you ","could you ","can you ","please "};
         static readonly string[] opening={"bring up ","pull up ","take me to ","switch to ","go to ","show me ","open ","launch ","start ","visit ","restore ","bring ","show "};
         static LocalIntentFrame Empty(){return new LocalIntentFrame(LocalOperation.None,IntentAdvice.None);}
         static string[] Tokens(string s){return words.Matches((s??"").ToLowerInvariant()).Cast<Match>().Select(x=>x.Value).ToArray();}
@@ -52,6 +51,7 @@ namespace Batto {
         }
         static int Cover(string[] a,string[] b) {
             if(a.Length==0||b.Length==0)return 0;
+            if(a.SequenceEqual(b))return 4;
             if(Bag(a)==Bag(b))return 3;
             if(a.Length+b.Length<=7&&String.Concat(a)==String.Concat(b))return 2;
             if(a.Length!=b.Length||a.Length>6)return 0;
@@ -64,40 +64,54 @@ namespace Batto {
             }
             return fuzzy==1?1:0;
         }
-        static string[] Names(string s){return Tokens(s).Where(t=>!structural.Contains(t)).ToArray();}
+        // A qualifier may frame a target, but deleting words inside a name
+        // changes its identity. A complete registered name is always a rival.
+        static readonly Regex article=new Regex(@"\A(?:an?|the|my) ",RegexOptions.CultureInvariant);
+        static readonly Regex qualifier=new Regex(@"\A(?:app|application|website|site) | (?:app|application|website|site)\z",RegexOptions.CultureInvariant);
+        static bool Registered(NamedChoice[] rows,string span) {
+            var key=String.Concat(Tokens(qualifier.Replace(span,"")));
+            return key.Length!=0 && rows.Any(x=>String.Concat(Tokens(x.Label))==key || String.Concat(Tokens(x.Alias))==key);
+        }
+        static int Score(string[] raw,string[] terms,string label) {
+            var name=Tokens(label);
+            if(name.Length==0)return 0;
+            return raw.SequenceEqual(name)?4:Cover(terms,name);
+        }
         static bool Prefix(string value,string p){return value.StartsWith(p,StringComparison.Ordinal);}
         static bool Has(string[] a,params string[] needles){return needles.Any(a.Contains);}
         static readonly Regex purpose=new Regex(@"\A(?:the |an? )?(?:app|application|site|website) (?:for |to |about |that helps me |that lets me )(?<meaning>[a-z0-9 ]{3,75})\z",RegexOptions.CultureInvariant);
         static string[] ModelLabels(NamedChoice[] candidates) {
             return candidates.Select(x=>String.Join(" ",new[]{x.Label,x.Alias,x.Description}.Where(s=>!String.IsNullOrWhiteSpace(s)).Distinct())).ToArray();
         }
-        static LocalIntentFrame Scroll(string[] terms) {
-            var up=Has(terms,"up","upward","upwards","higher");var down=Has(terms,"down","downward","downwards","lower");
-            var ok=new HashSet<string>(new[]{"up","upward","upwards","higher","down","downward","downwards","lower","the","this","page","a","bit","little","slightly","some","further","please"});
-            if(terms.Any(x=>!ok.Contains(x)) || (up&&down))return Empty();
-            if(!up&&!down)return new LocalIntentFrame(LocalOperation.Scroll,IntentAdvice.Clarify);
-            return new LocalIntentFrame(LocalOperation.Scroll,IntentAdvice.Review,"",(up?-1:1)*(Has(terms,"bit","little","slightly")?1:2));
-        }
         // Return no plan for mixed or ungrounded language. Names/aliases are supplied
         // by a frozen catalog snapshot. Never learn an alias or URL from the utterance.
         internal static LocalIntentFrame Resolve(string phrase,IEnumerable<NamedChoice> snapshot,Rank rank,CancellationToken cancel) {
-            if(cancel.IsCancellationRequested || snapshot==null || String.IsNullOrWhiteSpace(phrase) || !surface.IsMatch(phrase))return Empty();
-            string q=Regex.Replace(phrase.Trim().ToLowerInvariant(),@"\s+"," ");
-            if(veto.IsMatch(q) || q.IndexOf(',')>=0)return Empty();
-            q=q.TrimEnd('.','!','?',' ');if(q.IndexOfAny(new[]{'.','!','?'})>=0)return Empty();
-            foreach(string pre in lead)if(Prefix(q,pre)){q=q.Substring(pre.Length);break;}
+            if(cancel.IsCancellationRequested || snapshot==null)return Empty();
+            var q=EnglishRequest.Body(phrase);
+            if(q==null || veto.IsMatch(q))return Empty();
             LocalOperation op=LocalOperation.Open;string tail="";
-            if(Prefix(q,"scroll "))return Scroll(Tokens(q.Substring(7)));
+            var motion=EnglishRequest.Scroll(q);
+            if(motion!=null)return motion;
             if(Prefix(q,"close ")){op=LocalOperation.Close;tail=q.Substring(6);}
             else {foreach(string pre in opening)if(Prefix(q,pre)){tail=q.Substring(pre.Length);break;}}
             if(tail.Length==0)return Empty();
-            var all=Tokens(tail);bool app=Has(all,"app","application"),site=Has(all,"website","site");
-            if(site&&(app||op==LocalOperation.Close))return Empty();
-            var terms=Names(tail);if(terms.Length==0||terms.Length>8)return Empty();
+            // A web-directed verb is a constraint even if the words are reordered
+            // or only an app has a similar label. A restore request needs a local app.
+            var all=Tokens(tail);
+            bool app=Has(all,"app","application") || Prefix(q,"restore ") || op==LocalOperation.Close;
+            bool site=Has(all,"website","site") || Prefix(q,"go to ") || Prefix(q,"take me to ") || Prefix(q,"visit ");
+            if(site&&app)return Empty();
             var lookup=snapshot.Where(x=>x!=null && !String.IsNullOrEmpty(x.Id)).Take(101).ToArray();
             if(lookup.Length==0||lookup.Length>100||lookup.Select(x=>x.Id).Distinct(StringComparer.Ordinal).Count()!=lookup.Length)return Empty();
-            var list=lookup.Where(x=>!(x.Role==NamedRole.Site&&(app||op==LocalOperation.Close)) && !(x.Role==NamedRole.App&&site))
-                .Select(x=>new {Row=x,Score=Math.Max(Cover(terms,Names(x.Label)),Cover(terms,Names(x.Alias)))})
+            string span=tail;
+            if(Prefix(q,"open up ") && !Registered(lookup,span))span=span.Substring(3);
+            if(article.IsMatch(span) && !Registered(lookup,span))span=article.Replace(span,"");
+            if(Prefix(q,"bring ") && span.EndsWith(" up",StringComparison.Ordinal) && !Registered(lookup,span))
+                span=span.Substring(0,span.Length-3);
+            var terms=Tokens(qualifier.Replace(span,""));
+            if(terms.Length==0||terms.Length>8)return Empty();
+            var eligible=lookup.Where(x=>!app&&!site || x.Role==(app?NamedRole.App:NamedRole.Site)).ToArray();
+            var list=eligible.Select(x=>new {Row=x,Score=Math.Max(Score(all,terms,x.Label),Score(all,terms,x.Alias))})
                 .Where(x=>x.Score>0).ToArray();
             if(list.Length==0) {
                 // With an explicitly requested role and stated purpose, semantic
@@ -105,7 +119,7 @@ namespace Batto {
                 // It can only populate a review, never Auto, never a close.
                 var m=purpose.Match(tail);
                 if(op!=LocalOperation.Open || !m.Success)return Empty();
-                var legal=lookup.Where(x=>app ? x.Role==NamedRole.App : site && x.Role==NamedRole.Site).ToArray();
+                var legal=eligible;
                 if(rank==null||legal.Length<2)return new LocalIntentFrame(op,IntentAdvice.Clarify);
                 int hit=rank(m.Groups["meaning"].Value,ModelLabels(legal),cancel);
                 if(cancel.IsCancellationRequested||hit<0||hit>=legal.Length)return new LocalIntentFrame(op,IntentAdvice.Clarify);
@@ -114,11 +128,17 @@ namespace Batto {
             var best=list.Max(x=>x.Score);var matches=list.Where(x=>x.Score==best).ToArray();
             if(matches.Length!=1)return new LocalIntentFrame(op,IntentAdvice.Clarify);
             var choice=matches[0].Row;
+            if(op==LocalOperation.Close) {
+                string name=Regex.Replace(tail,@"\A(?:the|my) | (?:app|application)\z","");
+                if(!String.Equals(name,choice.Label,StringComparison.OrdinalIgnoreCase) &&
+                    !String.Equals(name,choice.Alias,StringComparison.OrdinalIgnoreCase))
+                    return new LocalIntentFrame(op,IntentAdvice.Clarify);
+            }
             if(best>=2)return new LocalIntentFrame(op,IntentAdvice.Review,choice.Id);
             if(op==LocalOperation.Close||rank==null)return new LocalIntentFrame(op,IntentAdvice.Clarify);
             // A fuzzy correction needs actual independent semantic agreement across
             // ALL eligible rival rows; a one-row model contest cannot corroborate it.
-            var alternatives=lookup.Where(x=>!(x.Role==NamedRole.Site&&app) && !(x.Role==NamedRole.App&&site)).ToArray();
+            var alternatives=eligible;
             if(alternatives.Length<2)return new LocalIntentFrame(op,IntentAdvice.Clarify);
             string[] labels=ModelLabels(alternatives);
             int pick=rank(String.Join(" ",terms),labels,cancel);

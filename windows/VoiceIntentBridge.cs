@@ -4,6 +4,36 @@ using System.Threading.Tasks;
 
 namespace Batto {
     sealed partial class Voice {
+        internal static Item FieldReview(FieldRole role,bool editor,bool search) {
+            if(role==FieldRole.Search && search)return new Item(Kind.SearchField,"Focus search","","");
+            if(role==FieldRole.Composer && editor)return new Item(Kind.Focus,"Focus composer","","");
+            return null;
+        }
+        internal static Item MovementItem(LocalIntentFrame frame) {
+            if(frame==null || frame.Operation!=LocalOperation.Scroll || frame.Advice!=IntentAdvice.Review ||
+               frame.FromRanker || frame.Id!="" || frame.ScrollStep==0)return null;
+            int step=frame.ScrollStep;
+            if(Math.Abs(step)!=(frame.Span==ScrollSpan.Small?1:2))return null;
+            if(frame.Span==ScrollSpan.Half || frame.Span==ScrollSpan.Page)
+                return Catalog.MeasuredPage(step,frame.Span==ScrollSpan.Half);
+            string label=(step<0?"Scroll up":"Scroll down")+(frame.Span==ScrollSpan.Small?" a little":"");
+            return new Item(Kind.Scroll,label,"Scroll",""){Step=step};
+        }
+        internal static string ScrollPrompt(Item item) {
+            bool half=Math.Abs(item.Step)==Target.HalfStep ||
+                (item.Guide!=null && item.Guide.Text.EndsWith(" half a page",StringComparison.Ordinal));
+            bool page=item.ExplicitPage || (item.Guide!=null && item.Guide.Text.EndsWith(" one page",StringComparison.Ordinal));
+            return "Scroll "+(item.Step>0?"down":"up")+
+                (half?" half a page?":page?" one page?":Math.Abs(item.Step)==1?" a little?":"?");
+        }
+        void ReviewMovement(Target current,LocalIntentFrame frame) {
+            var item=MovementItem(frame);
+            if(item==null){End("Which way? Say up or down.");return;}
+            if(!current.HasPage || current.IsLauncher){End("Choose the page you want to scroll.");return;}
+            if(frame.Span==ScrollSpan.Default)item=ScrollSize(item,Catalog.Clean(item.Name),current.AppName);
+            OfferApproval(current,item);
+        }
+
         // A fully finalized, wake-qualified utterance can ask for a review. The
         // model never gets a command line, window handle, transcript history or
         // page content. An unclear/partial utterance never enters this bridge.
@@ -12,22 +42,27 @@ namespace Batto {
                String.IsNullOrWhiteSpace(words) || words.Length>150)return false;
             var catalog=app.Prefs.Catalog;
             if(catalog.Exact(words)!=null)return false; // preserve established verified fast path
+            if(catalog.AmbiguousLaunch(words)) {
+                End("Which app or site did you mean? Choose it in the launcher.");return true;
+            }
             var rows=catalog.Items.Where(i=>(i.Kind==Kind.App||i.Kind==Kind.Website)&&catalog.CanOpen(i)).Take(101).ToArray();
             if(rows.Length==0 || rows.Length>100)return false;
             int revision=catalog.AliasRevision;
             var names=rows.Select((item,id)=>new NamedChoice(id.ToString(System.Globalization.CultureInfo.InvariantCulture),item.Kind==Kind.App?NamedRole.App:NamedRole.Site,item.Name,item.Alias,Intent.Describe(item))).ToArray();
             var token=current.Cancellation;
             LocalIntentResolver.Rank rank=app.Prefs.CanMatch ? (LocalIntentResolver.Rank)Intent.RankLabels : null;
+            long responsePhase=phaseVersion; int responseLimit=limit;
             var frame=await Task.Run(()=>LocalIntentResolver.Resolve(words,names,rank,token));
-            if(current!=turn)return true;
-            if(!current.Valid || token.IsCancellationRequested || revision!=catalog.AliasRevision){End("The target changed. Nothing was opened.");return true;}
+            if(current!=turn || responsePhase!=phaseVersion)return true;
+            if(!current.Valid || token.IsCancellationRequested || !Object.ReferenceEquals(catalog,app.Prefs.Catalog) ||
+               revision!=catalog.AliasRevision){End("The target changed. Nothing was opened.");return true;}
+            if(!RecognitionBudget.Within(elapsed.ElapsedMilliseconds,responseLimit)){Mark(CommandTrace.Code.BudgetExpired);Diagnostics.TurnBudgetEnded();End("Voice target expired or changed. Try again.");return true;}
             if(frame.Advice==IntentAdvice.None)return false;
             if(frame.Advice==IntentAdvice.Clarify) {
                 End(frame.Operation==LocalOperation.Scroll ? "Which direction: up or down?" : "Which app or site did you mean? Choose it in the launcher.");return true;
             }
             if(frame.Operation==LocalOperation.Scroll) {
-                if(!current.HasPage || current.IsLauncher){End("Choose the page you want to scroll.");return true;}
-                OfferApproval(current,new Item(Kind.Scroll,frame.ScrollStep<0?"Scroll up":"Scroll down","Verified page",""){Step=frame.ScrollStep});return true;
+                ReviewMovement(current,frame);return true;
             }
             int index;
             if(!Int32.TryParse(frame.Id,out index)||index<0||index>=rows.Length ||

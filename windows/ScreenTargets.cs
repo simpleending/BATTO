@@ -16,6 +16,16 @@ namespace Batto {
             return other!=null && other.Role==Role && Label==other.Label && Box==other.Box &&
                 Page.Client.CompareElements(Node,other.Node)!=0;
         }
+        // A numbered follow-up reuses the original query, including a "show" query.
+        internal static bool ComposerQuery(Guided a) {
+            return a!=null && a.Role==Page.EditType && a.Label=="reply";
+        }
+        internal static bool ReplyLabel(string name) {
+            return LiteralDraft.Composer(name,false) && (Matches(name,"reply") || Catalog.Clean(name)=="composer");
+        }
+        internal static bool WritableComposer(string name,object readOnly,bool focusable) {
+            return focusable && false.Equals(readOnly) && ReplyLabel(name);
+        }
         internal static bool Matches(string name,string label) {
             if(label=="")return true;
             var words=Catalog.Clean(name);
@@ -57,6 +67,10 @@ namespace Batto {
             foreach(var condition in new[]{Is(Enabled,true),Is(Password,false),Is(Offscreen,false)})
                 types=Client.CreateAndCondition(types,condition);
             var cache=Client.CreateCacheRequest();
+            bool composer=Hit.ComposerQuery(a);
+            // Check existence only. Never request a name or value from a protected edit.
+            if(composer && root.FindFirst(Descendants,queries.Value.UnavailableEdit)!=null)return null;
+            if(composer)cache.AddProperty(ReadOnly);
             foreach(int property in new[]{Name,Type,30001,Focusable,30173})cache.AddProperty(property);
             // Browser tab commands enumerate the native strip once, in provider order.
             var entries=root.FindAllBuildCache(tabs ? TreeScope.TreeScope_Children : Descendants,types,cache);
@@ -66,12 +80,28 @@ namespace Batto {
                 stop.ThrowIfCancellationRequested();
                 var node=entries.GetElement(i);
                 int role=node.CachedControlType;
-                string name=(node.CachedName??"").Trim();
-                if(!Hit.Safe(name) || !Hit.Matches(name,a.Label))continue;
+                string name=node.CachedName??"";
+                if(!composer)name=name.Trim();
+                if(!Hit.Safe(name)) {
+                    if(composer && InScope(node,root,a.Scope))return null;
+                    continue;
+                }
+                if(composer) {
+                    name=name.Trim();
+                    if(!Hit.Matches(name,a.Label) && !LiteralDraft.UnclearComposer(name) && !LiteralDraft.Composer(name,false))continue;
+                    if(!InScope(node,root,a.Scope))continue;
+                    // Never drop an in-scope peer and move a later field into its position.
+                    if(!Hit.WritableComposer(name,node.GetCachedPropertyValueEx(ReadOnly, 1),
+                        node.CachedIsKeyboardFocusable!=0))return null;
+                } else if(!Hit.Matches(name,a.Label))continue;
                 if(a.Role==50020 && Convert.ToInt32(node.GetCachedPropertyValue(30173))<=80050)continue;
                 if(!text && a.Role!=50020 && !tabs && role!=50005 && node.CachedIsKeyboardFocusable==0)continue;
                 var r=node.CachedBoundingRectangle;
-                if(r.right<=r.left || r.bottom<=r.top || (!tabs && !InScope(node,root,a.Scope)))continue;
+                if(r.right<=r.left || r.bottom<=r.top) {
+                    if(composer)return null;
+                    continue;
+                }
+                if(!tabs && !composer && !InScope(node,root,a.Scope))continue;
                 hits.Add(new Hit{Node=node,Role=role,Label=name,Box=Rectangle.FromLTRB(r.left,r.top,r.right,r.bottom)});
             }
             if(tabs) {
@@ -119,13 +149,13 @@ namespace Batto {
             if(!IsBrowser || hit.Role!=50019 || !Recheck())return false;
             var tab=hit.Node.GetCurrentPattern(10010) as IUIAutomationSelectionItemPattern;
             if(tab==null || tab.CurrentIsSelected!=0 || !Claim())return false;
-            tab.Select();
+            TraceDispatch();tab.Select();
             // A deliberate tab change retires our old watcher. Only read the expected tab.
             for(int i=0;i<15 && owner.Active;i++) {
-                if(tab.CurrentIsSelected!=0)return true;
+                if(tab.CurrentIsSelected!=0){TraceMark(CommandTrace.Code.EffectVerified);return true;}
                 Thread.Sleep(20);
             }
-            return false;
+            TraceMark(CommandTrace.Code.EffectUnverified);return false;
         }
         internal string BrowserMove(string action) {
             if(!IsBrowser || page==null || !Recheck())return "Choose an active browser tab.";
@@ -135,20 +165,24 @@ namespace Batto {
                 double before=z.CurrentZoomLevel;
                 double level=action=="reset zoom" ? 100 : before+(action=="zoom in" ? 10 : -10);
                 if(!Claim())return "Tab changed.";
-                z.Zoom(Math.Max(z.CurrentZoomMinimum,Math.Min(z.CurrentZoomMaximum,level)));
-                return Recheck() && z.CurrentZoomLevel!=before ? "Zoom "+z.CurrentZoomLevel+"%" : "Zoom unchanged.";
+                TraceDispatch();z.Zoom(Math.Max(z.CurrentZoomMinimum,Math.Min(z.CurrentZoomMaximum,level)));
+                bool changed=TraceResult(Recheck() && z.CurrentZoomLevel!=before,CommandTrace.Code.EffectVerified,CommandTrace.Code.EffectUnverified);
+                return changed ? "Zoom "+z.CurrentZoomLevel+"%" : "Zoom unchanged.";
             }
             // WM_APPCOMMAND targets this HWND only. Never invoke a webpage button called Back.
             IntPtr result;
             int command=action=="go back" ? 1 : 2;
-            if(!Claim() || SendMessageTimeout(owner.Hwnd,0x319,owner.Hwnd,new IntPtr(command<<16),2,300,out result)==IntPtr.Zero)
-                return "History unavailable.";
+            if(!Claim())return "History unavailable.";
+            TraceDispatch();
+            if(SendMessageTimeout(owner.Hwnd,0x319,owner.Hwnd,new IntPtr(command<<16),2,300,out result)==IntPtr.Zero){
+                TraceMark(CommandTrace.Code.EffectUnverified);return "History unavailable.";
+            }
             for(int i=0;i<15 && owner.Active;i++) {
                 var after=Page.Read(owner,false);
-                if(after!=null && !page.SameDocument(after))return "Page changed.";
+                if(after!=null && !page.SameDocument(after)){TraceMark(CommandTrace.Code.EffectVerified);return "Page changed.";}
                 Thread.Sleep(25);
             }
-            return "History change unverified.";
+            TraceMark(CommandTrace.Code.EffectUnverified);return "History change unverified.";
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         static extern IntPtr SendMessageTimeout(IntPtr h,int msg,IntPtr w,IntPtr l,int flags,int wait,out IntPtr result);
@@ -156,30 +190,81 @@ namespace Batto {
         IUIAutomationElement movedPane;
         double beforeMove,afterMove;
         internal bool MovePane(string text,Target last) {
-            if(page==null || !Recheck())return false;
-            bool back=text=="scroll back";
-            string name=Regex.Replace(text,@"\b(scroll|to|the|in|up|down|top|bottom|half|a|page|back)\b","").Trim();
-            var root=owner.Browser || name=="" ? page.Document : Page.Client.ElementFromHandle(owner.Hwnd);
-            if(back && (!SameDocument(last) || last.movedPane==null))return false;
-            var node=back ? last.movedPane : Page.ScrollPane(root,name);
-            if(node==null)return false;
-            var p=node.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
-            if(p==null || p.CurrentVerticallyScrollable==0)return false;
-            double before=p.CurrentVerticalScrollPercent,view=p.CurrentVerticalViewSize;
-            if(before<0 || view>=100 || (back && Math.Abs(last.afterMove-before)>.1))return false;
-            double delta=(text.Contains("half") ? .5 : 1)*100*view/(100-view);
-            double goal=back ? last.beforeMove : text.EndsWith("top") ? 0 : text.EndsWith("bottom") ? 100 :
-                Math.Max(0,Math.Min(100,before+(text.Contains("up") ? -delta : delta)));
-            if(goal==before || !Recheck() || !Claim())return false;
-            p.SetScrollPercent(-1,goal);
-            for(int i=0;i<15 && Valid;i++) {
-                double now=p.CurrentVerticalScrollPercent;
-                if((now-before)*(goal-before)>0 && (!back || Math.Abs(now-goal)<.2)) {
-                    movedPane=node;beforeMove=before;afterMove=now;return Recheck();
-                }
-                Thread.Sleep(15);
+            TraceMark(CommandTrace.Code.FocusRoute);
+            var request=PaneRequest.Parse(text);
+            return request!=null && MovePaneCore(request,last,
+                ()=>Page.OwnerScrollAnchor(owner,page==null?null:page.Document,request.Direction,TraceAttempt));
+        }
+        internal bool MovePaneAtPointer(string text,Target last,Point point) {
+            var request=PaneRequest.Parse(text);
+            return request!=null && MovePaneCore(request,last,()=>PointerScrollAnchor(point,request.Direction));
+        }
+        // Unnamed half-page/top/bottom requests must resolve the very same
+        // focused scroll owner as ordinary scrolling, not a non-scrollable window root.
+        bool MoveFocusedPane(PaneRequest request,Func<IUIAutomationElement> focused) {
+            if(focused==null || page==null || !Valid){TraceMark(CommandTrace.Code.ScopeFailed);return false;}
+            int direction=request.Direction;
+            var pane=Page.ActiveScrollPane(page.Document,direction,focused(),TraceAttempt);
+            if(pane==null)return false;
+            TraceMark(CommandTrace.Code.PaneSelected);
+            var fresh=Page.Read(owner,false);
+            if(!Valid || !page.SameDocument(fresh)){TraceMark(CommandTrace.Code.TargetChanged);return false;}
+            var focusAnchor=focused();
+            var check=Page.ActiveScrollPane(fresh.Document,direction,focusAnchor,TraceAttempt);
+            if(check==null || Page.Client.CompareElements(check,pane)==0 ||
+                !Page.WithinDocument(check,fresh.Document,false)){TraceMark(CommandTrace.Code.PaneChanged);return false;}
+            IUIAutomationScrollPattern p;double before;
+            if(!Page.CurrentScrollPosition(check,out p,out before) || !ScrollMeasurement.CanMove(before,direction))return false;
+            var geometry=new ScrollGeometry(check,p);
+            if(!geometry.Matches(check,p))return false;
+            double view=geometry.View;
+            double goal=request.Goal(before,view);
+            if(!ScrollMeasurement.Progressed(before,goal,direction))return false;
+            uint inputStamp;bool observe=CaptureScrollInput(out inputStamp);
+            if(!ClaimScroll(check,geometry,before,null,out p))return false;
+            TraceDispatch();p.SetScrollPercent(-1,goal);
+            int step=request.Endpoint?0:direction*(request.WholePage?2:HalfStep);
+            return CompleteScroll(check,geometry,before,direction,step,
+                focusAnchor,focused,observe,inputStamp,goal);
+        }
+        internal bool MovePaneWithFocus(string text,Target last,Func<IUIAutomationElement> focused) {
+            var request=PaneRequest.Parse(text);
+            return request!=null && MovePaneCore(request,last,focused);
+        }
+        bool MovePaneCore(PaneRequest request,Target last,Func<IUIAutomationElement> focused) {
+            try { return MovePaneBound(request,last,focused); }
+            catch(System.Runtime.InteropServices.COMException) {
+                TraceMark(CommandTrace.Code.ProviderFault);
+                ScrollFailure="The pane could not confirm movement. Check before repeating.";
+                return false;
             }
-            return false;
+        }
+        bool MovePaneBound(PaneRequest request,Target last,Func<IUIAutomationElement> focused) {
+            if(page==null || !Recheck())return false;
+            bool back=request.Back;
+            string name=request.Name;
+            if(!back && name=="")return MoveFocusedPane(request,focused);
+            double prior=-1;
+            if(back && (last==null || !SameDocument(last) || last.movedPane==null || !PreviousScrollOffset(last,out prior)))return false;
+            var root=owner.Browser || back ? page.Document : Page.Client.ElementFromHandle(owner.Hwnd);
+            var node=back ? last.movedPane : Page.ScrollPane(root,name);
+            IUIAutomationScrollPattern p;double before;
+            if(!Page.CurrentScrollPosition(node,out p,out before) || !ScrollMeasurement.Usable(before) ||
+                !Page.WithinDocument(node,page.Document,false))return false;
+            var geometry=new ScrollGeometry(node,p);
+            if(!geometry.Matches(node,p) || (back && (!ScrollMeasurement.SamePosition(prior,before) || !last.verifiedGeometry.Matches(node,p))))return false;
+            double view=geometry.View;
+            double goal=back ? last.beforeMove : request.Goal(before,view);
+            int direction=back ? Math.Sign(goal-before) : request.Direction;
+            if(!ScrollMeasurement.Progressed(before,goal,direction) || !Recheck())return false;
+            var same=back ? last.movedPane : Page.ScrollPane(root,name);
+            if(same==null || Page.Client.CompareElements(node,same)==0 || !Page.WithinDocument(same,page.Document,false) ||
+                (back && !last.Valid))return false;
+            uint stamp;bool observe=CaptureScrollInput(out stamp);
+            if(!ClaimScroll(same,geometry,before,back ? last : null,out p))return false;
+            TraceDispatch();p.SetScrollPercent(-1,goal);
+            return CompleteScroll(same,geometry,before,direction,back ? 0 : 2*direction,
+                null,null,observe,stamp,goal);
         }
     }
 }

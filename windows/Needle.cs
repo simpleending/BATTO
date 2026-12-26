@@ -22,25 +22,22 @@ namespace Batto {
         internal static bool Available { get { return Pin.Length == 64 && File.Exists(Runner) && File.Exists(Model); } }
 
         internal static bool Eligible(string text) {
-            return text.Length >= 6 && text.Length <= 128 && Regex.IsMatch(text,@"\A[a-z ]+\z") &&
-                Regex.IsMatch(text,@"\b(scroll|page|cursor|search|composer|chat|reply|message|field|bar|box)\b") &&
+            return text!=null && text.Length >= 6 && text.Length <= 128 && Regex.IsMatch(text,@"\A[a-z ]+\z") &&
+                EnglishRequest.NavigationCandidate(text) && Regex.IsMatch(text,@"\b(scroll|page|cursor|search|composer|chat|reply|message|field|bar|box)\b") &&
                 !Regex.IsMatch(text,@"\b(no|not|never|dont|don|cannot|without|stop|cancel|or|and|then|instead|actually|mean|yes|confirm|pay|password|send|submit|delete|buy|remove|execute|open|start|launch|type|enter|paste|click|run)\b");
         }
 
         internal static string Match(string text, string name) {
             if (!Eligible(text)) return null;
-            bool up=Regex.IsMatch(text,@"\b(up|higher|upward|upwards)\b");
-            bool down=Regex.IsMatch(text,@"\b(down|lower|downward|downwards)\b");
-            bool reply=Regex.IsMatch(text,@"\b(message|composer|chat|reply)\b");
-            bool search=Regex.IsMatch(text,@"\b(search|find)\b");
-            if ((up?1:0)+(down?1:0)+(reply?1:0)+(search?1:0)!=1) return null;
-            if (reply && name=="reply_box") return "focus composer";
-            if (search && name=="search_field") return "focus search";
-            if ((up && name=="scroll_up") || (down && name=="scroll_down")) {
-                bool small=Regex.IsMatch(text,@"\b(a bit|little|slightly|tiny|small|tad)\b");
-                return (up ? "scroll up" : "scroll down") + (small ? " a little" : "");
-            }
-            return null;
+            var field=EnglishRequest.Field(text);
+            if(field==FieldRole.Composer && name=="reply_box")return "focus composer";
+            if(field==FieldRole.Search && name=="search_field")return "focus search";
+            var motion=EnglishRequest.Scroll(EnglishRequest.Body(text));
+            if(motion==null || motion.Advice!=IntentAdvice.Review ||
+               (motion.Span!=ScrollSpan.Small && motion.Span!=ScrollSpan.Default))return null;
+            bool up=motion.ScrollStep<0;
+            if(name!=(up?"scroll_up":"scroll_down"))return null;
+            return (up?"scroll up":"scroll down")+(motion.Span==ScrollSpan.Small?" a little":"");
         }
 
         internal static bool Verified(FileStream file,string expected) {

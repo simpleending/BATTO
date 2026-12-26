@@ -53,6 +53,14 @@ class CatalogIntegration {
   foreach(var s in new[]{"close all tabs","close the window","don't close this tab","should I close this tab?","close this tab in Firefox","close tab and open Chrome","close tab in Chrome in Firefox","close it"})
    Check(c.SelectedTabToClose(s,"chrome")==null,"excluded ambiguous/destructive close: "+s);
   Check(c.SelectedTabToClose("close tab","notepad")==null,"never close outside vetted browser");
+  var preferredFire=c.BrowserApp("firefox");
+  Check(BrowserLaunchPlan.Host(c,"",()=>preferredFire.Path)==preferredFire,"verified default instead of fixed browser order");
+  Check(BrowserLaunchPlan.Host(c,"notepad",()=>preferredFire.Path)==preferredFire,"non-browser origin uses default");
+  Check(BrowserLaunchPlan.Host(c,"chrome",()=>{throw new Exception("unexpected lookup");})==c.BrowserApp("chrome"),"explicit host wins");
+  Check(BrowserLaunchPlan.Host(c,"",()=>null)==null &&
+        BrowserLaunchPlan.Host(c,"",()=>@"X:\inert\unregistered\firefox.exe")==null,"absent or mismatched handler refuses");
+  Check(RecognitionBudget.Within(4500,4500) && !RecognitionBudget.Within(4501,4500) &&
+        !RecognitionBudget.Within(-1,4500),"late local advice cannot restart expired phase");
   int warm=RecognitionBudget.Command(true,false);
   Check(RecognitionBudget.MayDeliver(true,true,true,false,18000,warm),"slow warm CPU result stays eligible only with fresh target binding");
   Check(!RecognitionBudget.MayDeliver(false,true,true,false,1,warm),"prior turn completion dropped");

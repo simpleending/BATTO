@@ -14,7 +14,7 @@ namespace Batto {
                 bool site=item.Kind==Kind.Website;
                 string id=(site?"s:":"a:")+Clean(item.Name);
                 next.Add(id,item.Name,site);
-                next.Add(id,item.Alias,site);
+                next.AddAlias(id,item.Alias,site);
                 if(site) {
                     Uri root;
                     if(Uri.TryCreate(item.Path,UriKind.Absolute,out root) && root.Scheme==Uri.UriSchemeHttps &&
@@ -23,7 +23,7 @@ namespace Batto {
                         // guess. A nested path sharing the same domain cannot claim it.
                         string host=root.IdnHost;
                         if(host.StartsWith("www.",StringComparison.Ordinal))host=host.Substring(4);
-                        next.Add(id,host.Replace("."," dot "),true);
+                        next.AddAlias(id,host.Replace("."," dot "),true);
                     }
                 }
                 if(!site) {
@@ -33,7 +33,7 @@ namespace Batto {
                     string full=browser=="chrome"?"Google Chrome":browser=="msedge"?"Microsoft Edge":
                         browser=="firefox"?"Mozilla Firefox":"Brave Browser";
                     next.Browser(browser,full);
-                    next.Add(id,full,false);
+                    next.AddAlias(id,full,false);
                 }
             }
             navigationRevision=AliasRevision;
@@ -44,7 +44,8 @@ namespace Batto {
             if(r==null)return "";
             string scope=r.Browser==""?"":" in "+Clean(BrowserLabel(r.Browser));
             if(r.Id=="")return "open a new tab"+scope;
-            return (r.NewTab?"open a new ":"open ")+r.Id.Substring(2)+(r.NewTab?" tab":"")+scope;
+            string qualifier=r.QualifySite && !r.NewTab && scope=="" ? " website" : "";
+            return (r.NewTab?"open a new ":"open ")+r.Id.Substring(2)+qualifier+(r.NewTab?" tab":"")+scope;
         }
         Item SemanticNavigation(string phrase) {
             var r=NavigationVocabulary().Parse(phrase);if(r==null)return null;
@@ -52,13 +53,16 @@ namespace Batto {
                 foreach(var i in Items)if(i.Kind==Kind.NewTab&&i.Path==r.Browser)return i;
                 return null;
             }
+            Item selected=null;
             foreach(var i in Items) {
                 if(i.Kind!=(r.Site?Kind.Website:Kind.App)||Clean(i.Name)!=r.Id.Substring(2))continue;
-                var item=r.Browser==""?i:i.InBrowser(r.Browser);
-                if(r.Site&&r.NewTab)item=item.InNewTab();
-                return CanOpen(item)?item:null;
+                if(selected!=null)return null;
+                selected=i;
             }
-            return null;
+            if(selected==null)return null;
+            var item=r.Browser==""?selected:selected.InBrowser(r.Browser);
+            if(r.Site&&r.NewTab)item=item.InNewTab();
+            return CanOpen(item)?item:null;
         }
     }
 }

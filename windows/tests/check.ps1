@@ -1,4 +1,4 @@
-param([switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
+param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$PrivateGuide,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 $windows=Split-Path -Parent $PSScriptRoot
@@ -31,6 +31,50 @@ foreach($surface in 'Panel','Dialog','Pill','Note'){
         $resource="$surface$theme"
         $resources+="/resource:$out\$resource.deflate,$resource"
     }
+}
+if ($CommandTrace) {
+    # Pure fake capture / local receipt lifecycle; no actual recorder or browser.
+    $check=Join-Path $out 'Batto.CommandTrace.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Batto.CommandTraceVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\CommandTraceVerify.cs"
+    if ($LASTEXITCODE) { throw "Command trace fixture build failed: $LASTEXITCODE" }
+    & $check
+    if ($LASTEXITCODE) { throw "Command trace regression failed: $LASTEXITCODE" }
+    return
+}
+if ($RecognitionStages) {
+    # Pure opt-in diagnostics test. No current desktop or microphone access.
+    $check=Join-Path $out 'Batto.RecognitionStages.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:Batto.RecognitionStageVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\RecognitionStageVerify.cs"
+    if ($LASTEXITCODE) { throw "Recognition stage fixture build failed: $LASTEXITCODE" }
+    & $check
+    if ($LASTEXITCODE) { throw "Recognition stage regression failed: $LASTEXITCODE" }
+    return
+}
+if ($CapturePreRoll) {
+    # Pure, synthetic PCM regression. No microphone or desktop fixture.
+    $check=Join-Path $out 'Batto.CapturePreRoll.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:CapturePreRollVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\CapturePreRollVerify.cs"
+    if ($LASTEXITCODE) { throw "Capture pre-roll test build failed: $LASTEXITCODE" }
+    & $check
+    if ($LASTEXITCODE) { throw "Capture pre-roll regression failed: $LASTEXITCODE" }
+    return
+}
+if ($ScrollScope) {
+    # Explicit opt-in only. Fixture creates a private desktop and never switches to it.
+    $check=Join-Path $out 'Batto.ScrollScope.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:SyntheticScrollScopeVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll,UIAutomationProvider.dll,UIAutomationTypes.dll' @resources "$windows\*.cs" "$PSScriptRoot\SyntheticScrollScopeVerify.cs"
+    if ($LASTEXITCODE) { throw "Scroll fixture build returned $LASTEXITCODE" }
+    python -B "$PSScriptRoot\run-scroll-private.py" $check
+    if ($LASTEXITCODE) { throw "Private scroll fixture returned $LASTEXITCODE" }
+    return
+}
+if ($LiteralDictation) {
+    $check=Join-Path $out 'Batto.LiteralDictation.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:LiteralDictationVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\LiteralDictationVerify.cs"
+    if ($LASTEXITCODE) { throw "Literal dictation build failed: $LASTEXITCODE" }
+    & $check
+    if ($LASTEXITCODE) { throw "Literal dictation verification failed: $LASTEXITCODE" }
+    return
 }
 if ($Endpointing) {
     $check=Join-Path $out 'Batto.EndpointVerify.exe'

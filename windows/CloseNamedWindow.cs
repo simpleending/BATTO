@@ -33,8 +33,8 @@ namespace Batto {
                 if(node==null||node.CurrentProcessId!=owner.Pid||node.CurrentNativeWindowHandle!=owner.Hwnd||node.CurrentIsEnabled==0||node.CurrentIsOffscreen!=0)return false;
                 var pattern=node.GetCurrentPattern(10009) as IUIAutomationWindowPattern;
                 if(pattern==null || pattern.CurrentIsModal!=0 || !Recheck() || !MatchesNamedWindow(named) || !Claim())return false;
-                pattern.Close();return true;
-            }catch(Exception){return false;}
+                TraceDispatch();pattern.Close();TraceMark(CommandTrace.Code.RequestedNotVerified);return true;
+            }catch(Exception){TraceMark(CommandTrace.Code.ProviderFault);return false;}
         }
     }
 }

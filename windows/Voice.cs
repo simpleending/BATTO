@@ -9,6 +9,42 @@ namespace Batto {
     sealed partial class Voice {
         readonly IVoiceHost app;
         internal readonly VoiceDiagnostics Diagnostics=new VoiceDiagnostics();
+        internal readonly CommandTrace Trace=new CommandTrace();
+        CommandTrace.Attempt traceAttempt;
+        void TraceBegin(CommandTrace.Input input){
+            traceAttempt=Trace.Begin(input);
+        }
+        void Mark(CommandTrace.Code code){if(traceAttempt!=null)traceAttempt.Mark(code);}
+        void TraceEnd(CommandTrace.Code reason){
+            Trace.End(traceAttempt,reason);traceAttempt=null;
+        }
+        void TraceTarget(Target current){
+            if(current!=null)current.TraceAttempt=traceAttempt;
+            Mark(CommandTrace.Code.OwnerCaptured);
+        }
+        void TraceOperation(Item item){
+            if(traceAttempt==null || item==null)return;
+            CommandTrace.Operation category;
+            if(item.Guide!=null)category=item.Guide.Verb=="pane" ? CommandTrace.Operation.ScrollPosition :
+                item.Guide.Verb=="browser" || item.Guide.Verb=="switch" ? CommandTrace.Operation.BrowserNavigation :
+                item.Guide.Verb=="focus" ? CommandTrace.Operation.ControlFocus :
+                item.Guide.Verb=="routine" ? CommandTrace.Operation.ExplicitRoutine : CommandTrace.Operation.Review;
+            else switch(item.Kind){
+                case Kind.Scroll:category=CommandTrace.Operation.Scroll;break;
+                case Kind.Focus:category=CommandTrace.Operation.ComposerFocus;break;
+                case Kind.SearchField:category=CommandTrace.Operation.SearchFocus;break;
+                case Kind.Control:case Kind.ReviewClose:category=CommandTrace.Operation.ControlFocus;break;
+                case Kind.App:category=CommandTrace.Operation.AppOpen;break;
+                case Kind.Website:case Kind.Address:category=CommandTrace.Operation.SiteOpen;break;
+                case Kind.NewTab:category=CommandTrace.Operation.TabOpen;break;
+                case Kind.CloseTab:category=CommandTrace.Operation.TabClose;break;
+                case Kind.CloseNamedWindow:category=CommandTrace.Operation.WindowClose;break;
+                case Kind.Left:case Kind.Right:case Kind.Restore:category=CommandTrace.Operation.WindowMove;break;
+                case Kind.Launcher:case Kind.Sites:category=CommandTrace.Operation.LocalUi;break;
+                default:category=CommandTrace.Operation.Other;break;
+            }
+            traceAttempt.Identify(category);
+        }
         internal readonly OfflineSpeech Offline=new OfflineSpeech();
         Catalog recoveryCatalog;
         int recoveryRevision=-1;
@@ -17,12 +53,22 @@ namespace Batto {
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(12) };
         readonly Stopwatch elapsed = new Stopwatch();
         Target turn;
+        CatalogStamp turnCatalog;
         Target lastScroll;
+        // A new scroll owns the pending receipt until its result is verified.
+        // Any cancellation, timeout, or failed result retires the older ticket.
+        // A completed old worker cannot recreate a ticket for a newer turn.
+        Target scrollAttempt;
+        void RetireScrollAttempt(){
+            if(scrollAttempt==null)return;
+            scrollAttempt=null;if(lastScroll!=null)Mark(CommandTrace.Code.PreviousScrollRevoked);Forget();
+        }
         readonly Stopwatch sinceScroll = new Stopwatch();
         int direction;
         ICapture mic;
         SpeechTurn speech;
         int limit;
+        long phaseVersion; // A restarted phase must not grant time to an older completion.
         BindingKey trigger;
         bool dictation;
         long decodedMs;
@@ -56,6 +102,8 @@ namespace Batto {
         internal void Stop(string message = "", bool keepDirection = false) {
             ++PresentationGeneration;
             Diagnostics.TurnEnded();
+            RetireScrollAttempt();
+            TraceEnd(CommandTrace.Code.AttemptRetired);
             interruptible=false;interruption.Clear(false);
             if(!keepDirection) ClearHints();
             ClearMark();
@@ -87,7 +135,7 @@ namespace Batto {
         }
 
         void Phase(int milliseconds) {
-            limit = milliseconds; elapsed.Restart(); tick.Start();
+            phaseVersion++; limit = milliseconds; elapsed.Restart(); tick.Start();
         }
 
         bool Held() {
@@ -105,51 +153,59 @@ namespace Batto {
                 }
                 return;
             }
-            if (app.Down(27)) { Stop(); return; }
-            if (turn!=null && turn.TakenOver) { End("Input changed. Paused."); return; }
+            if (app.Down(27)) { Mark(CommandTrace.Code.Cancelled);Stop(); return; }
+            if (turn!=null && turn.TakenOver) { Mark(CommandTrace.Code.TargetChanged);End("Input changed. Paused."); return; }
             if (pending!=null && !CurrentApproval(pending)) {
-                End("Confirmation expired or the target changed."); return;
+                Mark(CommandTrace.Code.BindingDenied);End("Confirmation expired or the target changed."); return;
             }
             if (handsFree) { PumpHandsFree(); return; }
             if (turn.Cancellation.IsCancellationRequested || (mic != null && (!turn.Valid || !hud.Visible))) {
-                Stop("The target changed. Try again."); return;
+                Mark(CommandTrace.Code.TargetChanged);Stop("The target changed. Try again."); return;
             }
-            if (elapsed.ElapsedMilliseconds > limit) { Diagnostics.TurnBudgetEnded(); Stop("Time’s up. Hold to try again."); return; }
+            if (elapsed.ElapsedMilliseconds > limit) { Mark(CommandTrace.Code.BudgetExpired);Diagnostics.TurnBudgetEnded(); Stop("Time’s up. Hold to try again."); return; }
             if (mic == null) return;
-            if (speech.Binding.IsCompleted && !speech.Binding.Result) { Stop("Can’t verify this window. Try again."); return; }
-            if (speech.Audio.Failed) { Stop("Local speech unavailable. Try again or type."); return; }
+            if (speech.Binding.IsCompleted && !speech.Binding.Result) { Mark(CommandTrace.Code.BindingDenied);Stop("Can’t verify this window. Try again."); return; }
+            if (speech.Audio.Failed) { Mark(CommandTrace.Code.CaptureUnavailable);Stop("Local speech unavailable. Try again or type."); return; }
             if (!Held()) { Release(); return; }
-            if (!mic.Pump()) { Stop("Audio interrupted. Hold to try again."); return; }
+            if (!mic.Pump()) { Mark(CommandTrace.Code.CaptureUnavailable);Stop("Audio interrupted. Hold to try again."); return; }
             if (!approvalCapture) hud.Show(dictation ? (speech.Audio.Partial=="" ? "Listening for a draft" : speech.Audio.Partial) : "Listening for a command",
                 String.Format("Release to finish   ·   {0}s left", 20 - elapsed.ElapsedMilliseconds / 1000));
         }
 
         internal async void Start(int heldKey, bool draft, string keyboardAction = null) {
             ++PresentationGeneration;
+            if(keyboardAction!=null && app.Prefs.Catalog.NeedsClarification(keyboardAction)) {
+                app.Status("Rephrase as a command.");return;
+            }
+            var capturedCatalog=new CatalogStamp(app.Prefs.Catalog);
             var address=keyboardAction==null ? null : Catalog.Address(keyboardAction);
             var action=keyboardAction==null || keyboardAction.Length>128 ? null : app.Prefs.Catalog.Exact(keyboardAction);
             bool keepListening=handsFree && keyboardAction!=null && (address!=null || Guided.Parse(keyboardAction)!=null ||
+                EnglishRequest.Field(keyboardAction)!=FieldRole.None || EnglishRequest.Scroll(EnglishRequest.Body(keyboardAction))!=null ||
                 (action!=null && (action.Kind==Kind.NewTab || action.Kind==Kind.CloseTab || action.Kind==Kind.Scroll)));
-            if (keepListening && Busy) return;
+            if (keepListening && Busy){Mark(CommandTrace.Code.ActivationBusy);return;}
             if (pending!=null) {
                 // A second activation never retires the proposal or the ambient capture.
                 if (!handsFree && !draft && keyboardAction==null) HoldApproval(heldKey);
                 return;
             }
             if (handsFree && !keepListening) Stop("",true);
-            if (Active && !keepListening) return;
+            if (Active && !keepListening){Mark(CommandTrace.Code.ActivationBusy);return;}
             bool keyboardOnly = keyboardAction != null;
             if(!keepListening)Stop("", true);
             if (!keyboardOnly && !app.Prefs.Voice) { app.Settings(); return; }
             trigger = heldKey == 1 || keyboardOnly ? new BindingKey(heldKey) : app.Prefs.Keys[draft ? 3 : 2];
             dictation = draft;
             if (!keyboardOnly && !Held()) return;
+            if(!draft)TraceBegin(keyboardOnly?CommandTrace.Input.Typed:CommandTrace.Input.Hold);
+            if(keyboardOnly)TraceOperation(action??address);
             var owner = app.Foreground();
-            if (owner == null) { Stop("Choose an app and try again."); return; }
+            if (owner == null) { Mark(CommandTrace.Code.OwnerMissing);Stop("Choose an app and try again."); return; }
             var saved = owner.Self && !draft ? app.TakeBrowser() : null;
             if((saved==null && !Allowed(owner,keyboardAction)) ||
                 (saved!=null && !Allowed(saved.Scope,keyboardAction))) {
                 if(saved!=null)saved.Dispose();
+                Mark(CommandTrace.Code.OwnerRestricted);
                 Stop("Restricted to "+lockedApp+".");return;
             }
             if (!keepListening && !app.Register(10, 0x4000, 27)) {
@@ -158,17 +214,28 @@ namespace Batto {
             }
             pointer=System.Windows.Forms.Cursor.Position;
             var current = turn = saved ?? new Target(owner);
+            turnCatalog=capturedCatalog;
+            TraceTarget(current);
+            if(saved!=null)Mark(saved.ManagedScroll?CommandTrace.Code.ScopeManaged:saved.HasPage?
+                CommandTrace.Code.ScopeBrowser:CommandTrace.Code.ScopeChromeOnly);
             if (keyboardOnly) {
                 Phase(3200);
                 hud.Show("Checking the active window…", keepListening ? "Mic on" : "Microphone off");
                 bool bound = saved != null || await Task.Run(() => current.Pin());
                 if (current != turn) return;
+                Mark(bound&&current.Valid?CommandTrace.Code.BindingAccepted:CommandTrace.Code.BindingDenied);
                 if (!bound || !current.Valid) { Stop("Can’t verify this window. Try again."); return; }
                 if(TryGuide(current,keyboardAction,true,true))return;
                 if(action!=null && action.Kind==Kind.CloseTab) OfferApproval(current,action);
                 else if(address!=null) OfferApproval(current,address);
                 else if(action==null) await Suggest(current,keyboardAction);
-                else Execute(current,action.Kind==Kind.Scroll ? ScrollSize(action,Catalog.Clean(keyboardAction),current.AppName) : action,action.Kind==Kind.NewTab);
+                else {
+                    var selected=action.Kind==Kind.Scroll ? ScrollSize(action,Catalog.Clean(keyboardAction),current.AppName) : action;
+                    if(!BindScrollFollowUp(selected,current,lastScroll,direction,sinceScroll.ElapsedMilliseconds)){
+                        Mark(CommandTrace.Code.PreviousScrollMismatch);Forget();End("Which way? Say up or down.");return;
+                    }
+                    Execute(current,selected,action.Kind==Kind.NewTab);
+                }
                 return;
             }
             hud.Show(draft ? "Listening for a draft" : "Listening for a command", "Release to finish");
@@ -176,9 +243,9 @@ namespace Batto {
             if(!draft && Offline.Enabled) StartLocalPreparation();
             speech = NewVoiceTurn(draft ? new string[0] : Speech.Commands(app.Prefs.Catalog,true,current.IsLauncher),current,
                 saved == null ? null : Task.FromResult(true),"",draft?RecoveryScope.None:RecoveryScope.Command);
-            if(!draft)speech.Audio.Diagnostics=Diagnostics.Begin();
-            mic = app.Recorder((block, size) => {if(!draft)Diagnostics.Input(block,size);speech.Audio.Write(block,0,size);});
-            if (!mic.Start()) { Stop("Check microphone access in Windows."); return; }
+            if(!draft){speech.Audio.Diagnostics=Diagnostics.Begin(traceAttempt);Mark(CommandTrace.Code.HoldCapture);}
+            mic = app.Recorder((block, size) => {if(!draft){Trace.InputObserved();Diagnostics.Input(block,size);}speech.Audio.Write(block,0,size);});
+            if (!mic.Start()) { Mark(CommandTrace.Code.CaptureUnavailable);Stop("Check microphone access in Windows."); return; }
             Phase(19800);
             Tick();
         }
@@ -191,7 +258,7 @@ namespace Batto {
             try { captured = mic.Finish(true); }
             catch (System.IO.IOException) { Stop(); Application.Current.Shutdown(1); return; }
             mic = null;
-            if (!captured) { Stop("Try holding a little longer."); return; }
+            if (!captured) { Mark(CommandTrace.Code.CaptureUnavailable);Stop("Try holding a little longer."); return; }
             if (!approvalCapture) Phase(Offline.CommandWait(9500));
             // Do not remove then re-create a pending prompt while checking the same reply.
             if(!approvalCapture)hud.Show(Offline.Enabled && !Offline.Ready ? "Preparing local speech." : "Recognizing locally.", "Microphone off");
@@ -232,23 +299,25 @@ namespace Batto {
                     result.ReviewTab ? VoiceDiagnostics.Outcome.ReviewTab :
                     result.Clear ? VoiceDiagnostics.Outcome.Matched :
                     offered!=null ? VoiceDiagnostics.Outcome.ReviewReply : VoiceDiagnostics.Outcome.Unclear;
-                Diagnostics.Report(sample,reason,result!=null && result.Offline);
+                Diagnostics.Report(sample,reason,result!=null && result.Offline,
+                    capturedTurn.Audio.NativeObservation,capturedTurn.Audio.FallbackObservation,capturedTurn.Audio.ReplayObservation);
             }
             decodedMs=completionClock.ElapsedMilliseconds;
             if (offered!=null) {
                 if (pending==offered) ApprovalResult(offered,result);
                 return;
             }
-            if (!current.Valid) { End("The target changed. Try again."); return; }
+            if (!current.Valid) { Mark(CommandTrace.Code.TargetChanged);End("The target changed. Try again."); return; }
             if(!dictation && result!=null) {
                 var isolated=Catalog.Clean(result.Text);
                 if(Speech.Affirms(isolated) || isolated=="no thanks") {End("Nothing is waiting for confirmation.");return;}
             }
             bool bound=await capturedTurn.Binding;
             if(!RecognitionBudget.MayDeliver(current==turn,current.Valid,bound,current.Cancellation.IsCancellationRequested,elapsed.ElapsedMilliseconds,limit)) {
-                if(current==turn) End(bound ? "Voice target expired or changed. Try again." : "Couldn't verify this window. Try BATTO's launcher.");
+                if(current==turn) { Mark(CommandTrace.Code.BindingDenied);End(bound ? "Voice target expired or changed. Try again." : "Couldn't verify this window. Try BATTO's launcher."); }
                 return;
             }
+            Mark(CommandTrace.Code.BindingAccepted);
             if(handsFree && endpoint>0 && endpoint<SoundGate.FullSilenceMs && result!=null) {
                 if(!SoundGate.FastFinal(result,afterWake ? "" : Wake)){End("Try the full command again.");return;}
             }
@@ -286,7 +355,7 @@ namespace Batto {
                     if(!spoken.StartsWith(Wake+" ",StringComparison.OrdinalIgnoreCase))spoken="";
                     else spoken=spoken.Substring(Wake.Length+1);
                 }
-                if(TryGuide(current,spoken,false,result.Clear || result.Guided))return;
+                if(TryGuide(current,spoken,false,result.Clear || result.Guided,result.Clear))return;
             }
             if(!dictation && !approvalCapture && pending==null && result!=null && result.Clear) {
                 string utterance=Listening.Match(result,handsFree && !afterWake ? Wake : "");
@@ -359,8 +428,11 @@ namespace Batto {
             }
             bool same=await Task.Run(()=>current.Recheck());
             if (current!=turn) return;
-            if (!same || !current.Valid) { Stop("The target changed. Try again."); return; }
-            if (dictation) { await Review(current,phrase,false);return; }
+            if (!same || !current.Valid) { Mark(CommandTrace.Code.TargetChanged);Stop("The target changed. Try again."); return; }
+            if (dictation) {
+                if(!LiteralDraft.Valid(result.Text)){End("Keep the dictated text to 1-4096 characters.");return;}
+                await Review(current,result.Text,false,true,true);return;
+            }
             Stop();
             app.ShowResults(intent.Decision==SpokenDecision.Preview ? intent.Query : intent.Item.Name,true);
         }
@@ -369,12 +441,13 @@ namespace Batto {
             interruptible=handsFree;
             current.GuardInput();
             string request=Catalog.Clean(phrase).TrimEnd('.', '?','!');
-            if(!current.Valid || !Intent.Eligible(request)) { End("Try one action at a time."); return; }
+            if(!current.Valid || EnglishRequest.BareQuestion(phrase) || !Intent.Eligible(request)) { Mark(CommandTrace.Code.NoMatch);End("Try one action at a time."); return; }
             if(!app.Prefs.CanMatch && !(current.IsBrowser && app.Prefs.CanNavigate && Needle.Eligible(request))) {
-                End("No match. Check Voice → Models."); return;
+                Mark(CommandTrace.Code.NoMatch);End("No match. Check Voice → Models."); return;
             }
             hud.Show("Finding a match…",handsFree ? "Local model · Mic on" : "Local model · Mic off");
             Phase(4500);
+            long responsePhase=phaseVersion; int responseLimit=limit;
             var item=await Task.Run(()=>{
                 if(!current.Recheck()) return null;
                 var match=app.Prefs.CanMatch ? Intent.Suggest(request,app.Prefs.Catalog,current,current.Cancellation) : null;
@@ -382,8 +455,9 @@ namespace Batto {
                 var action=Needle.Suggest(request,current.Cancellation);
                 return action==null ? null : app.Prefs.Catalog.Exact(action);
             });
-            if(current!=turn) return;
-            if(item==null || !current.Valid) { End("No clear match. Name the app or control."); return; }
+            if(current!=turn || responsePhase!=phaseVersion) return;
+            if(item==null || !current.Valid) { Mark(item==null?CommandTrace.Code.NoMatch:CommandTrace.Code.TargetChanged);End("No clear match. Name the app or control."); return; }
+            if(!RecognitionBudget.Within(elapsed.ElapsedMilliseconds,responseLimit)) { Mark(CommandTrace.Code.BudgetExpired);Diagnostics.TurnBudgetEnded();End("Voice target expired or changed. Try again."); return; }
             Route(current,item,item.DirectFocus);
         }
 
@@ -410,35 +484,48 @@ namespace Batto {
             // Leave listening armed for a fresh, complete request; don't queue an app.
             if(app.Prefs.Auto && (item.Kind==Kind.App || item.Kind==Kind.Website || item.Kind==Kind.NewTab)){
                 Diagnostics.Route(VoiceDiagnostics.Routing.Unclear);
+                Mark(CommandTrace.Code.Unclear);
                 string label=item.Kind==Kind.App ? "app" : "tab";
                 End("No "+label+" opened. Say 'open "+item.Name+"'.");return;
             }
             OfferApproval(current,item);
         }
+        // Both typed and final spoken routes use the same previous verified
+        // document/time predicate. Target still checks exact pane, settled
+        // offset, focus and one-shot claim before any request.
+        internal static bool BindScrollFollowUp(Item item,Target current,Target previous,int priorDirection,long ageMs){
+            if(item==null || item.Kind!=Kind.Scroll || (item.Step!=0 && item.Step!=3))return true;
+            int step=Catalog.FollowUp(item.Step,priorDirection,current!=null && current.SameDocument(previous),ageMs);
+            if(step==0 || previous==null)return false;
+            if(item.RepeatAmount) {
+                step=previous.VerifiedScrollStep;
+                if(Math.Sign(step)!=priorDirection)return false;
+            }
+            item.Step=step;item.ScrollSource=previous;return true;
+        }
         void Route(Target current, Item item, bool clear) {
+            TraceOperation(item);
             if(item.OpensPanel) {
                 if(current!=turn || !current.Claim()) { End(""); return; }
                 End("");
                 app.ShowResults("",true,item.Kind==Kind.Sites);
                 return;
             }
-            if (item.Kind == Kind.Scroll && (item.Step == 0 || item.Step == 3)) {
-                item.Step = Catalog.FollowUp(item.Step, direction, current.SameDocument(lastScroll), sinceScroll.ElapsedMilliseconds);
-                item.ScrollSource=lastScroll;
-                if (item.Step == 0) {
-                    End("Which way? Say “up” or “down”."); return;
-                }
+            if(!BindScrollFollowUp(item,current,lastScroll,direction,sinceScroll.ElapsedMilliseconds)){
+                Mark(CommandTrace.Code.PreviousScrollMismatch);Forget();End("Which way? Say “up” or “down”.");return;
             }
-            if (app.Prefs.Auto && AutoCanRun(item.Kind,clear)) { Diagnostics.Route(VoiceDiagnostics.Routing.AutoVerified); Execute(current,item,true); return; }
-            Diagnostics.Route(VoiceDiagnostics.Routing.AwaitingApproval);
+            if (app.Prefs.Auto && AutoCanRun(item.Kind,clear)) { Mark(CommandTrace.Code.AutoAccepted);Diagnostics.Route(VoiceDiagnostics.Routing.AutoVerified); Execute(current,item,true); return; }
+            Mark(CommandTrace.Code.ReviewRequired);Diagnostics.Route(VoiceDiagnostics.Routing.AwaitingApproval);
             current.ReleaseGuard();
             OfferApproval(current,item);
         }
 
         async void Execute(Target current,Item item,bool approved=false) {
+            TraceOperation(item);
             current.GuardInput();
             if(item!=null && item.Guide!=null) { await Navigate(current,item.Guide);return; }
-            if (item==null || (item.Launchable && (!approved || !app.Prefs.Catalog.CanOpen(item)))) {
+            if (item==null || (item.Launchable && (!approved || !turnCatalog.Matches(app.Prefs.Catalog) ||
+                !app.Prefs.Catalog.CanOpen(item)))) {
                 End("Choose a known action first."); return;
             }
             Phase(3000);
@@ -473,18 +560,25 @@ namespace Batto {
                 return;
             }
             if (item.Kind == Kind.Scroll) {
-                bool moved = await Task.Run(() => current.Scroll(item.Step,item.ScrollSource));
+                scrollAttempt=current;
+                if(current.IsBrowser && !current.ManagedScroll)Phase(4500);
+                if(current.ManagedScroll && item.ScrollSource!=null) {
+                    Mark(CommandTrace.Code.PreviousScrollMismatch);End("Say scroll up or scroll down for another step.");return;
+                }
+                var scrollPoint=System.Windows.Forms.Cursor.Position;
+                bool moved = await Task.Run(() => current.ScrollAtPointer(item.Step,item.ScrollSource,scrollPoint,item.ExplicitPage));
                 if (current != turn) return;
-                if (!moved) { End("Scroll unverified. Check the page."); return; }
-                Forget(); current.ReleaseGuard(); lastScroll = current; turn = null;
+                if (!moved) { End(current.ScrollFailure ?? "Scroll unverified. Check the page."); return; }
+                scrollAttempt=null;Forget(); current.ReleaseGuard(); lastScroll = current; turn = null;
                 direction = Math.Sign(item.Step); sinceScroll.Restart();
-                End("Scrolled. Try “a little more”.", true);
+                End(current.ManagedScroll ? "Scrolled. Say scroll up or scroll down for another step." :
+                    "Scrolled. Try “a little more”.", true);
                 return;
             }
             if (item.Kind == Kind.Focus || item.Kind == Kind.SearchField) {
                 bool search = item.Kind == Kind.SearchField;
                 if (!(search ? current.HasSearch : current.HasEditor)) {
-                    End(search ? "Use a window with one search box." : "Use a window with one message composer."); return;
+                    Mark(CommandTrace.Code.FieldMissingOrAmbiguous);End(search ? "Use a window with one search box." : "Use a window with one message composer."); return;
                 }
                 bool verified = await Task.Run(() => current.Focus(search));
                 if (current == turn) End(verified ? (search ? "Search focused." : "Composer focused.") : "Focus unverified. Check the window.");
@@ -492,8 +586,13 @@ namespace Batto {
             }
             bool same = await Task.Run(() => current.Recheck() && (item.Guard==null || item.Guard()));
             if (current != turn) return;
-            if ((!item.MovesWindow && !item.Launchable) || !same || !current.Claim()) { Diagnostics.Route(VoiceDiagnostics.Routing.TargetChanged); End("Target changed. Try again."); return; }
-            if (item.MovesWindow) { End(moves.Apply(current.Window,item.Kind)); return; }
+            if ((!item.MovesWindow && !item.Launchable) || !same ||
+                (item.Launchable && (!turnCatalog.Matches(app.Prefs.Catalog) || !app.Prefs.Catalog.CanOpen(item))) ||
+                !current.Claim()) { Mark(CommandTrace.Code.TargetChanged);Diagnostics.Route(VoiceDiagnostics.Routing.TargetChanged); End("Target changed. Try again."); return; }
+            if (item.MovesWindow) {
+                current.TraceDispatch();
+                var result=moves.Apply(current.Window,item.Kind);
+                Mark(CommandTrace.Code.RequestedNotVerified);End(result);return; }
             if(lockedApp!="") {
                 var launcher=app as Launcher;
                 var start=Launcher.Destination(app.Prefs.Catalog,item,launcher==null ? current.AppName : launcher.Preferred(current.AppName));
@@ -501,6 +600,7 @@ namespace Batto {
                     End("Restricted to "+lockedApp+".");return;
                 }
             }
+            current.TraceDispatch();Mark(CommandTrace.Code.RequestedNotVerified);
             End("");
             Diagnostics.Route(VoiceDiagnostics.Routing.Started);
             app.OpenApp(item,current.AppName);

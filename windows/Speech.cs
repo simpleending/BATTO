@@ -305,7 +305,7 @@ namespace Batto {
                         if(wake!="")slot.Append(wake);
                         slot.Append(new Choices("where is","show the","focus the","find the","switch to","switch over to","find on page",
                             "the one under","actually the one","open the first","open the second","draft a reply saying",
-                            "use snippet","make that","search using","spell it","scroll down in","scroll up in"));
+                            "use snippet","make that","search using","spell it","scroll down in","scroll up in","type","dictate","please type","please dictate"));
                         slot.AppendDictation();
                         engine.LoadGrammar(new Grammar(slot){Name="guided"});
                     }

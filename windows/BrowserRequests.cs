@@ -68,7 +68,7 @@ namespace Batto {
             if(String.IsNullOrWhiteSpace(raw)||raw.Length>160||BrowserLabel(activeBrowser)=="")return null;
             string q=Clean(raw);
             bool ask=q.StartsWith("could you ",StringComparison.Ordinal)||q.StartsWith("would you ",StringComparison.Ordinal)||q.StartsWith("can you ",StringComparison.Ordinal);
-            if(q.EndsWith("?",StringComparison.Ordinal)&&!ask)return null;
+            if(q.IndexOf('?')>=0 && (!ask || EnglishRequest.BareQuestion(raw)))return null;
             if(ask)q=q.Substring(q.IndexOf("you ",StringComparison.Ordinal)+4);
             q=q.TrimEnd('.','!','?');
             var m=Regex.Match(q,@"\A(?:please )?close (?:out )?(?:(?:(?:my|the|this) )?(?:(?:active|selected|current) )?(?:"+BrowserWord+@" )?tab|the tab i(?:'m| am) on)(?: "+InBrowser+@")?(?: please)?\z");

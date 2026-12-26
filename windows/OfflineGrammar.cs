@@ -66,7 +66,9 @@ namespace Batto {
             foreach(string phrase in words){
                 if(!(phrase.StartsWith("open ",StringComparison.Ordinal)||phrase.StartsWith("start ",StringComparison.Ordinal)||phrase.StartsWith("launch ",StringComparison.Ordinal)))continue;
                 var item=catalog.Exact(phrase);
-                if(item!=null && item.Kind==Kind.App && catalog.CanOpen(item))words.Apps[phrase]="open "+Catalog.Clean(item.Name);
+                if(item==null || item.Kind!=Kind.App || !catalog.CanOpen(item))continue;
+                string canonical="open "+Catalog.Clean(item.Name);
+                if(Object.ReferenceEquals(catalog.Exact(canonical),item))words.Apps[phrase]=canonical;
             }
             foreach(var pair in catalog.Gestures)if(pair.Key.StartsWith("scroll ",StringComparison.Ordinal)){
                 words.Add(pair.Key);
@@ -112,9 +114,19 @@ namespace Batto {
             var set=vocabulary as RoutineSet;
             if(set!=null && !Blocks(text)) {
                 var intent=set.Navigation.Parse(text);
-                if(intent!=null)return Catalog.NavigationKey(intent);
+                if(intent!=null) {
+                    string key=Catalog.NavigationKey(intent);
+                    return intent.SameDestination(set.Navigation.Parse(key)) ? key : "";
+                }
             }
             return NamedSite(vocabulary,text);
+        }
+        // Observation only, used for the opt-in session diagnostics. It never promotes
+        // Transcript.Clear, supplies a target or changes an execution decision.
+        internal static bool DiagnosticKnownRoutine(HashSet<string> vocabulary,string raw) {
+            string words=Clean(raw);
+            return vocabulary!=null && words!="" && !Blocks(words) &&
+                (vocabulary.Contains(words) || RoutineName(vocabulary,words)!="");
         }
         internal static string[] VerificationWords(HashSet<string> vocabulary){
             var set=vocabulary as RoutineSet;
@@ -212,8 +224,11 @@ namespace Batto {
                 var primary=lex.Navigation.Parse(before);
                 if(primary!=null && heard!="") {
                     string expected=Catalog.NavigationKey(primary);
+                    if(!primary.SameDestination(lex.Navigation.Parse(expected)))return null;
                     var other=lex.Navigation.Parse(heard);
-                    if(other==null || Catalog.NavigationKey(other)!=expected)return null;
+                    if(other==null || other.Id!=primary.Id || other.Site!=primary.Site ||
+                       other.Browser!=primary.Browser || other.NewTab!=primary.NewTab ||
+                       Catalog.NavigationKey(other)!=expected)return null;
                     return new Transcript(expected,true,offline:true);
                 }
             }

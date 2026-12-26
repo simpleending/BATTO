@@ -1,0 +1,417 @@
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using NativeUI;
+using Page = Batto.Page;
+using Batto;
+
+internal static class SyntheticScrollScopeVerify {
+    static int total;
+    static void Assert(bool condition,string label) {
+        if(!condition) throw new InvalidOperationException(label);
+        total++; Console.WriteLine("PASS " + label);
+    }
+    sealed class Scope : IWindowScope {
+        public IntPtr Hwnd { get; set; }
+        public int Pid {get {return 0;}} // never route through a real browser pipe
+        public string App {get {return "synthetic-scroll-fixture";}}
+        public bool Active {get;set;}
+        public bool Browser {get {return false;}}
+        public bool Self {get {return false;}}
+        public bool Focused(IUIAutomationElement root,IUIAutomationElement node) {return false;}
+    }
+    sealed class DelayedViewer : ScrollViewer {
+        internal int Requests, SetRequests;
+        internal volatile bool ReflowOnly,DelaySet;
+        internal double LayoutPercent=-1;
+        internal int CompletedPages;
+        protected override AutomationPeer OnCreateAutomationPeer() { return new DelayedPeer(this); }
+        sealed class DelayedPeer : ScrollViewerAutomationPeer, IScrollProvider {
+            readonly DelayedViewer viewer;
+            internal DelayedPeer(DelayedViewer v):base(v) { viewer=v; }
+            public override object GetPattern(PatternInterface p) {
+                return p==PatternInterface.Scroll ? this : base.GetPattern(p);
+            }
+            bool IScrollProvider.HorizontallyScrollable {get{return false;}}
+            bool IScrollProvider.VerticallyScrollable {get{return viewer.ScrollableHeight>0;}}
+            double IScrollProvider.HorizontalScrollPercent {get{return -1;}}
+            double IScrollProvider.HorizontalViewSize {get{return 100;}}
+            double IScrollProvider.VerticalScrollPercent {get{return viewer.LayoutPercent>=0 ? viewer.LayoutPercent : viewer.ScrollableHeight==0?-1:100*viewer.VerticalOffset/viewer.ScrollableHeight;}}
+            double IScrollProvider.VerticalViewSize {get{return viewer.ExtentHeight==0?100:100*viewer.ViewportHeight/viewer.ExtentHeight;}}
+            void IScrollProvider.Scroll(System.Windows.Automation.ScrollAmount h,System.Windows.Automation.ScrollAmount v) {
+                System.Threading.Interlocked.Increment(ref viewer.Requests);
+                if(viewer.ReflowOnly){
+                    var stack=(StackPanel)viewer.Content;
+                    stack.Children.RemoveAt(stack.Children.Count-1);
+                    viewer.UpdateLayout();
+                    return;
+                }
+                var timer=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
+                timer.Interval=TimeSpan.FromMilliseconds(260);
+                timer.Tick+=(s,e)=>{
+                    timer.Stop();
+                    if(v==System.Windows.Automation.ScrollAmount.LargeIncrement ||
+                        v==System.Windows.Automation.ScrollAmount.LargeDecrement) {
+                        // A real provider may expose a partial offset before delayed
+                        // animation settles. One request deliberately produces two stages.
+                        if(v==System.Windows.Automation.ScrollAmount.LargeIncrement)viewer.LineDown();else viewer.LineUp();
+                        var stage=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
+                        stage.Interval=TimeSpan.FromMilliseconds(320);
+                        stage.Tick+=(a,b)=>{stage.Stop();if(v==System.Windows.Automation.ScrollAmount.LargeIncrement)viewer.PageDown();else viewer.PageUp();
+                        viewer.UpdateLayout();System.Threading.Interlocked.Increment(ref viewer.CompletedPages);};
+                        stage.Start();
+                    }
+                    else if(v==System.Windows.Automation.ScrollAmount.SmallIncrement)viewer.LineDown();
+                    else if(v==System.Windows.Automation.ScrollAmount.SmallDecrement)viewer.LineUp();
+                };
+                timer.Start();
+            }
+            void IScrollProvider.SetScrollPercent(double h,double v) {
+                System.Threading.Interlocked.Increment(ref viewer.SetRequests);
+                if(viewer.LayoutPercent>=0){viewer.LayoutPercent=v;return;}
+                if(viewer.DelaySet){
+                    var delay=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
+                    delay.Interval=TimeSpan.FromMilliseconds(260);
+                    delay.Tick+=(s,e)=>{delay.Stop();viewer.ScrollToVerticalOffset(viewer.ScrollableHeight*v/100);};
+                    delay.Start();return;
+                }
+                // Adversarial endpoint: partial 60% progress must not verify a bottom request.
+                viewer.ScrollToVerticalOffset(viewer.ScrollableHeight*(v>=99.8?.6:v/100));
+            }
+        }
+    }
+    static ScrollViewer Pane(string id,bool delayed) {
+        var content=new StackPanel();
+        for(int i=0;i<75;i++){
+            var b=new Button{Content="Fictional row "+i,Height=26};
+            AutomationProperties.SetAutomationId(b,id+"Row"+i);content.Children.Add(b);
+        }
+        ScrollViewer pane=delayed ? (ScrollViewer)new DelayedViewer() : new ScrollViewer();
+        pane.Height=144;pane.Width=178;pane.Content=content;
+        if(!delayed){
+            pane.BorderThickness=new Thickness(4);
+            pane.HorizontalScrollBarVisibility=ScrollBarVisibility.Visible;
+        }
+        pane.VerticalScrollBarVisibility=ScrollBarVisibility.Visible;
+        AutomationProperties.SetAutomationId(pane,id);return pane;
+    }
+    // A replacement peer or a second topology mutation is inconclusive for an X-only probe.
+    static IUIAutomationElement SoleVertical(IUIAutomationElement pane) {
+        var bars=pane.FindAll(NativeUI.TreeScope.TreeScope_Children,Page.Client.CreatePropertyCondition(30003,50014));
+        IUIAutomationElement found=null;
+        for(int i=0;i<bars.Length;i++){
+            var bar=bars.GetElement(i);
+            if(bar.CurrentIsOffscreen!=0 || bar.CurrentIsControlElement==0)continue;
+            var bounds=bar.CurrentBoundingRectangle;
+            Assert(found==null && bounds.bottom-bounds.top>bounds.right-bounds.left,
+                "X-only probe needs exactly one visible vertical bar and no horizontal bar");
+            found=bar;
+        }
+        Assert(found!=null,"visible vertical bar before and after flip");
+        return found;
+    }
+    static bool SameRuntime(int[] before,int[] after) {
+        if(before==null || after==null || before.Length==0 || before.Length!=after.Length)return false;
+        for(int i=0;i<before.Length;i++)if(before[i]!=after[i])return false;
+        return true;
+    }
+    static IUIAutomationElement Find(IUIAutomationElement root,string id) {
+        return root.FindFirst(NativeUI.TreeScope.TreeScope_Descendants,Page.Client.CreatePropertyCondition(30011,id));
+    }
+    static double Pos(IUIAutomationElement pane) {
+        return ((IUIAutomationScrollPattern)pane.GetCurrentPattern(10004)).CurrentVerticalScrollPercent;
+    }
+    [STAThread] static int Main() {
+        if(Win.GetForegroundWindow()!=IntPtr.Zero){Console.Error.WriteLine("An empty private fixture desktop is required.");return 4;}
+        var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+        var content=new StackPanel();
+        var host=new StackPanel{Orientation=Orientation.Horizontal};
+        var left=Pane("ScrollLeft",false);var right=Pane("ScrollRight",true);
+        AutomationProperties.SetName(left,"support");AutomationProperties.SetName(right,"updates");
+        host.Children.Add(left);host.Children.Add(right);content.Children.Add(host);
+        var outside=new Button{Content="Outside both panes",Height=32};
+        AutomationProperties.SetAutomationId(outside,"FixtureOutside");content.Children.Add(outside);
+        var password=new PasswordBox{Height=22};
+        AutomationProperties.SetAutomationId(password,"FixtureSecret");content.Children.Add(password);
+        var window=new Window{Title="Fictional private scroll witness",Width=445,Height=295,Content=content,ShowInTaskbar=false};
+        app.Dispatcher.BeginInvoke(new Action(async ()=>{
+            try{
+                window.Show(); Console.WriteLine("Private fixture shown."); var scope=new Scope{Hwnd=new WindowInteropHelper(window).Handle,Active=true};
+                await Task.Delay(130);
+                await Task.Run(()=>{
+                    var u=Page.Client;var root=u.ElementFromHandle(scope.Hwnd);
+                    var l=Find(root,"ScrollLeft");var r=Find(root,"ScrollRight");
+                    var lf=Find(root,"ScrollLeftRow0");var rf=Find(root,"ScrollRightRow0");
+                    var of=Find(root,"FixtureOutside");var pf=Find(root,"FixtureSecret");
+                    Assert(l!=null&&r!=null&&lf!=null&&rf!=null&&of!=null&&pf!=null,"real WPF UIA peers for both panes, outside focus and password");
+                    var pinned=Page.Read(scope);
+                    Assert(pinned!=null&&u.CompareElements(pinned.Document,root)!=0,"multi-pane native window pins exact root");
+                    Assert(u.CompareElements(Page.ActiveScrollPane(pinned.Document,1,lf),l)!=0,"focused left identifies exact pane");
+                    Assert(u.CompareElements(Page.ActiveScrollPane(pinned.Document,1,rf),r)!=0,"focused right identifies exact pane");
+                    Assert(Page.ActiveScrollPane(pinned.Document,1,of)==null,"outside focus cannot guess among peers");
+                    Assert(Page.ActiveScrollPane(pinned.Document,1,pf)==null,"password focus is protected");
+                    Assert(Page.ActiveScrollPane(pinned.Document,-1,lf)==null,"top boundary cannot spill into peer");
+                    Assert(pinned.SameDocument(Page.Read(scope,false)),"cheap scroll recheck retains exact multi-pane root");
+                    double l0=Pos(l),r0=Pos(r);
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin(),"native target pinned");
+                        Assert(t.ScrollWithFocus(2,null,()=>lf),"production scrolling proves focused left");
+                        Assert(Pos(l)>l0&&Pos(r)==r0,"only left pane moved");
+                    }
+                    double l1=Pos(l);
+                    using(var last=new Target(scope)){
+                        Assert(last.Pin(),"delayed pane turn pinned");
+                        var watch=Stopwatch.StartNew();
+                        Assert(last.ScrollWithFocus(2,null,()=>rf),"production scrolling verifies delayed provider movement");
+                        Assert(watch.ElapsedMilliseconds>=200&&Pos(r)>r0&&Pos(l)==l1,"late movement on pinned right only");
+                        Assert(((DelayedViewer)right).Requests==1&&((DelayedViewer)right).SetRequests==0,"one UIA request only; no retry");
+                        double initialProof=Pos(r);
+                        System.Threading.Thread.Sleep(395);
+                        Assert(Pos(r)>initialProof&&Pos(l)==l1&&((DelayedViewer)right).Requests==1,
+                            "first action returned before second stage; same provider later settled with no second request");
+                        using(var follow=new Target(scope)){
+                            Assert(follow.Pin(),"follow-on turn pinned");
+                            var little=new Item(Kind.Scroll,"a little more","",""){Step=0};
+                            var more=new Item(Kind.Scroll,"more","",""){Step=3};
+                            var noPrior=new Item(Kind.Scroll,"a little more","",""){Step=0};
+                            Assert(!Voice.BindScrollFollowUp(noPrior,follow,null,1,100) && noPrior.Step==0 && noPrior.ScrollSource==null,"no prior typed/spoken continuation refuses");
+                            Assert(!Voice.BindScrollFollowUp(noPrior,follow,last,1,10001) && noPrior.ScrollSource==null,"expired typed/spoken continuation refuses");
+                            Assert(Voice.BindScrollFollowUp(little,follow,last,1,100) && little.Step==1 && little.ScrollSource==last,"typed/spoken small follow-up binds exact verified prior");
+                            Assert(Voice.BindScrollFollowUp(more,follow,last,1,100) && more.Step==2 && more.ScrollSource==last,"typed/spoken large follow-up binds exact verified prior");
+                            var explicitStep=new Item(Kind.Scroll,"scroll down","",""){Step=2};
+                            Assert(Voice.BindScrollFollowUp(explicitStep,follow,null,0,100) && explicitStep.Step==2 && explicitStep.ScrollSource==null,"independent explicit scroll remains unbound");
+                            double before=Pos(r);
+                            Assert(Guided.Parse("repeat that").Verb=="again","repeat-that reaches Guided repeat path");
+                            Assert(Voice.RepeatScroll(follow,last,1,10001)==null,"expired repeat refuses");
+                            var repeat=Voice.RepeatScroll(follow,last,1,100);
+                            Assert(repeat!=null&&repeat.ScrollSource==last&&repeat.Step==2,"repeat-that retains previous owner and large amount");
+                            Assert(!follow.ScrollWithFocus(repeat.Step,repeat.ScrollSource,()=>lf),"follow-on refuses different pane");
+                            Assert(Pos(r)==before&&Pos(l)==l1,"different pane caused no movement");
+                            Assert(follow.ScrollWithFocus(repeat.Step,repeat.ScrollSource,()=>rf),"same-pane follow-on succeeds");
+                            Assert(Pos(r)>before&&Pos(l)==l1&&((DelayedViewer)right).Requests==2,"one request and correct pane for verified follow-on");
+                        }
+                    }
+                    // The repeat must preserve the second stage, not just its first line.
+                    Assert(System.Threading.SpinWait.SpinUntil(
+                        ()=>System.Threading.Volatile.Read(ref ((DelayedViewer)right).CompletedPages)==2,1000),
+                        "both large requests completed their second stage");
+                    double ra=Pos(r), priorLeft=Pos(l);
+                    var lp=l.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
+                    double view=lp.CurrentVerticalViewSize;
+                    double half=Math.Min(100,priorLeft+50*view/(100-view));
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin(),"half-page target pinned native root");
+                        Assert(t.MovePaneWithFocus("scroll down half a page",null,()=>lf),"half-page selects focused child");
+                        Assert(Math.Abs(Pos(l)-half)<=.2&&Pos(r)==ra&&t.VerifiedScrollDirection==1,
+                            "half-page down measured half viewport in exact left pane");
+                    }
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin(),"reverse half-page target pinned");
+                        Assert(t.MovePaneWithFocus("scroll up half a page",null,()=>lf),"reverse half-page selects same child");
+                        Assert(Math.Abs(Pos(l)-priorLeft)<=.25&&Pos(r)==ra&&t.VerifiedScrollDirection==-1,
+                            "half-page up returns measured prior offset and reversed direction");
+                    }
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin()&&t.MovePaneWithFocus("scroll to bottom",null,()=>lf),"bottom requires actual endpoint");
+                        Assert(Pos(l)>=99.8&&Pos(r)==ra&&t.VerifiedScrollDirection==1,"bottom real proof and direction");
+                    }
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin()&&t.MovePaneWithFocus("scroll to top",null,()=>lf),"top requires actual endpoint");
+                        Assert(Pos(l)<=.2&&Pos(r)==ra&&t.VerifiedScrollDirection==-1,"top real proof and direction");
+                    }
+                    // Independent WPF offsets. The provider percent is deliberately not the oracle.
+                    Func<ScrollViewer,double[]> geometry=v=>v.Dispatcher.Invoke(new Func<double[]>(
+                        ()=>new[]{v.VerticalOffset,v.ViewportHeight,v.ExtentHeight}));
+                    var startLayout=geometry(left);var peerLayout=geometry(right);
+                    Assert(startLayout[1]<144*.95,"border and horizontal scrollbar reduce the usable viewport");
+                    using(var named=new Target(scope)){
+                        Assert(named.Pin()&&named.MovePaneWithFocus("scroll down in support",null,()=>lf),"down in support");
+                        var observedLayout=geometry(left);
+                        Assert(Math.Abs(observedLayout[0]-startLayout[0]-startLayout[1])<=1 &&
+                            observedLayout[2]==startLayout[2] && geometry(right)[0]==peerLayout[0],"actual named pane viewport and untouched peer");
+                    }
+                    using(var small=new Target(scope))using(var next=new Target(scope)){
+                        Assert(small.Pin()&&small.ScrollWithFocus(1,null,()=>lf)&&next.Pin(),"small verified before repeat");
+                        var again=Voice.RepeatScroll(next,small,1,100);
+                        double here=geometry(left)[0];
+                        Assert(again!=null && again.Step==1 && again.ScrollSource==small &&
+                            next.ScrollWithFocus(again.Step,again.ScrollSource,()=>lf),"repeat small stays small");
+                        double moved=geometry(left)[0]-here;
+                        Assert(moved>0 && moved<startLayout[1]*.5 && geometry(right)[0]==peerLayout[0],"actual repeated small movement");
+                    }
+                    using(var halfFirst=new Target(scope))using(var halfNext=new Target(scope)){
+                        Assert(halfFirst.Pin()&&halfFirst.MovePaneWithFocus("scroll down half a page",null,()=>lf)&&halfNext.Pin(),"half verified before repeat");
+                        var again=new Item(Kind.Scroll,"again","",""){Step=3,RepeatAmount=true};
+                        double here=geometry(left)[0];
+                        Assert(Voice.BindScrollFollowUp(again,halfNext,halfFirst,1,100) &&
+                            halfNext.ScrollWithFocus(again.Step,again.ScrollSource,()=>lf) &&
+                            Math.Abs(geometry(left)[0]-here-startLayout[1]*.5)<=1,"half-page repeat actually moves half viewport");
+                    }
+                    using(var priorHalf=new Target(scope))using(var fullPage=new Target(scope)){
+                        Assert(priorHalf.Pin()&&priorHalf.MovePaneWithFocus("scroll down half a page",null,()=>lf)&&fullPage.Pin(),"half before explicit page");
+                        var onePage=new Item(Kind.Scroll,"one more page","",""){Step=3,ExplicitPage=true};
+                        double startPage=geometry(left)[0];
+                        Assert(Voice.BindScrollFollowUp(onePage,fullPage,priorHalf,1,100) &&
+                            fullPage.ScrollWithFocus(onePage.Step,onePage.ScrollSource,()=>lf,onePage.ExplicitPage) &&
+                            Math.Abs(geometry(left)[0]-startPage-startLayout[1])<=1,"one more page overrides half by a measured viewport");
+                    }
+                    double la=Pos(l),rightBeforeClamp=Pos(r);
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin(),"truncated endpoint target pinned");
+                        Assert(!t.MovePaneWithFocus("scroll to bottom",null,()=>rf),"partial progress does not verify requested bottom");
+                        Assert(Pos(r)>rightBeforeClamp&&Pos(r)<99.8&&Pos(l)==la&&((DelayedViewer)right).SetRequests==1,
+                            "unverified partial endpoint did not retry or affect peer");
+                    }
+                    ra=Pos(r);
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin(),"new stale focus test target bound");
+                        int visits=0;
+                        Assert(!t.ScrollWithFocus(2,null,()=>++visits==1?lf:rf),"focus change between selection and dispatch refuses");
+                        Assert(Pos(l)==la&&Pos(r)==ra,"changed focus no movement");
+                    }
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin(),"new canceled test target bound");
+                        t.Interrupt();
+                        Assert(!t.ScrollWithFocus(2,null,()=>lf),"cancellation prevents movement");
+                        Assert(Pos(l)==la&&Pos(r)==ra,"cancel leaves both panes alone");
+                    }
+                    using(var t=new Target(scope)){
+                        Assert(t.Pin(),"new target identity test bound");
+                        scope.Active=false;
+                        Assert(!t.ScrollWithFocus(2,null,()=>lf),"invalid scope prevents action");
+                        Assert(Pos(l)==la&&Pos(r)==ra,"inactive scope leaves both panes alone");
+                        scope.Active=true;
+                    }
+                    var delayed=(DelayedViewer)right;
+                    delayed.DelaySet=true;
+                    int previousSets=delayed.SetRequests,previousLines=delayed.Requests;
+                    double baseOffset=geometry(right)[0],pageSize=geometry(right)[1],other=geometry(left)[0];
+                    using(var firstNamed=new Target(scope))using(var againNamed=new Target(scope))using(var backNamed=new Target(scope)){
+                        Assert(firstNamed.Pin()&&firstNamed.MovePaneWithFocus("scroll down in updates",null,()=>lf),
+                            "delayed named SetScrollPercent observed at 260ms");
+                        // Explicit naming does not transfer focus. A generic repeat
+                        // with the active pane still elsewhere must not retarget.
+                        using(var peerFocus=new Target(scope)){
+                            Assert(peerFocus.Pin(),"peer focus pinned");
+                            var peerRepeat=Voice.RepeatScroll(peerFocus,firstNamed,1,100);
+                            double priorRight=geometry(right)[0];
+                            Assert(peerRepeat!=null&&!peerFocus.ScrollWithFocus(peerRepeat.Step,peerRepeat.ScrollSource,()=>lf) &&
+                                geometry(right)[0]==priorRight && geometry(left)[0]==other && delayed.SetRequests==previousSets+1 &&
+                                delayed.Requests==previousLines,"unresolved peer focus refuses without a request or ticket consumption");
+                        }
+                        Assert(againNamed.Pin(),"repeat target pinned");
+                        var repeatNamed=Voice.RepeatScroll(againNamed,firstNamed,1,100);
+                        Assert(repeatNamed!=null&&againNamed.ScrollWithFocus(repeatNamed.Step,repeatNamed.ScrollSource,()=>rf),
+                            "repeat exact named step on same pane");
+                        Assert(Math.Abs(geometry(right)[0]-baseOffset-2*pageSize)<=1 && geometry(left)[0]==other &&
+                            delayed.SetRequests==previousSets+2 && delayed.Requests==previousLines,"two exact viewport effects, no provider large increment");
+                        using(var stale=new Target(scope)){
+                            Assert(stale.Pin()&&!stale.ScrollWithFocus(repeatNamed.Step,firstNamed,()=>rf) &&
+                                delayed.SetRequests==previousSets+2,"prior continuation cannot dispatch a second time");
+                        }
+                        Assert(backNamed.Pin()&&backNamed.MovePaneWithFocus("scroll back",againNamed,()=>rf) &&
+                            Math.Abs(geometry(right)[0]-baseOffset-pageSize)<=1 && delayed.SetRequests==previousSets+3,
+                            "delayed back restores prior offset once");
+                    }
+                    delayed.DelaySet=false;
+                    var held=geometry(right);
+                    right.Dispatcher.Invoke(new Action(()=>delayed.LayoutPercent=100*held[0]/(held[2]-held[1])));
+                    using(var alias=new Target(scope)){
+                        Assert(alias.Pin()&&!alias.MovePaneWithFocus("scroll down in updates",null,()=>rf) &&
+                            geometry(right)[0]==held[0] && delayed.SetRequests==previousSets+4,
+                            "reported goal, unchanged actual content anchor and unchanged view fraction cannot verify");
+                    }
+                    right.Dispatcher.Invoke(new Action(()=>delayed.LayoutPercent=-1));
+                    // Shrink only below the viewport during a downward request. No physical motion.
+                    using(var reflow=new Target(scope)){
+                        ((DelayedViewer)right).ReflowOnly=true;
+                        var beforeLayout=geometry(right);var leftBefore=geometry(left);
+                        int oldRequests=((DelayedViewer)right).Requests;
+                        Assert(reflow.Pin()&&!reflow.ScrollWithFocus(2,null,()=>rf),"ratio-only reflow cannot verify");
+                        var afterLayout=geometry(right);
+                        Assert(afterLayout[0]==beforeLayout[0] && afterLayout[2]<beforeLayout[2] &&
+                            afterLayout[1]==beforeLayout[1] && geometry(left)[0]==leftBefore[0] &&
+                            ((DelayedViewer)right).Requests==oldRequests+1,"extent changed with no offset change or retry");
+                    }
+                    // Change the track side only. The outer bounds and the
+                    // vertical span need not change. No provider request here.
+                    Func<double> renderedBarX=()=>right.Dispatcher.Invoke(new Func<double>(()=>{
+                        var bar=right.Template.FindName("PART_VerticalScrollBar",right) as FrameworkElement;
+                        if(bar==null || !bar.IsVisible || bar.ActualWidth<=0)
+                            throw new InvalidOperationException("fixture vertical track unavailable");
+                        return bar.TranslatePoint(new System.Windows.Point(bar.ActualWidth/2,0),window).X;
+                    }));
+                    double initialBarX=renderedBarX();
+                    var patternBeforeFlip=r.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
+                    var geometryBeforeFlip=new ScrollGeometry(r,patternBeforeFlip);
+                    Assert(geometryBeforeFlip.HasAnchor && geometryBeforeFlip.Matches(r),
+                        "stable visible row and track before changing layout");
+                    int beforeFlipRequests=delayed.Requests+delayed.SetRequests;
+                    var paneId=r.GetRuntimeId();
+                    var paneBox=r.CurrentBoundingRectangle;
+                    var barBefore=SoleVertical(r);
+                    var barId=barBefore.GetRuntimeId();
+                    var barBox=barBefore.CurrentBoundingRectangle;
+                    var orientationBefore=barBefore.CurrentOrientation;
+                    var layoutBefore=geometry(right);
+                    var beforeFlipOffset=geometry(right)[0];
+                    right.Dispatcher.Invoke(new Action(()=>{
+                        right.FlowDirection=FlowDirection.RightToLeft;right.UpdateLayout();
+                    }));
+                    Assert(Math.Abs(renderedBarX()-initialBarX)>1,"fixture independently observed the rendered track move");
+                    var currentPane=Find(root,"ScrollRight");
+                    Assert(currentPane!=null && u.CompareElements(currentPane,r)!=0 &&
+                        SameRuntime(paneId,currentPane.GetRuntimeId()),"X-only probe needs the same pane");
+                    var currentBox=currentPane.CurrentBoundingRectangle;
+                    var currentBar=SoleVertical(currentPane);
+                    var movedBar=currentBar.CurrentBoundingRectangle;
+                    var currentPattern=currentPane.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
+                    var layoutAfter=geometry(right);
+                    Assert(currentPattern!=null && currentPattern.CurrentVerticalViewSize==geometryBeforeFlip.View &&
+                        currentBox.left==paneBox.left && currentBox.right==paneBox.right &&
+                        currentBox.top==paneBox.top && currentBox.bottom==paneBox.bottom &&
+                        layoutBefore[1]==layoutAfter[1] && layoutBefore[2]==layoutAfter[2] &&
+                        u.CompareElements(barBefore,currentBar)!=0 && SameRuntime(barId,currentBar.GetRuntimeId()) &&
+                        orientationBefore==currentBar.CurrentOrientation && movedBar.top==barBox.top &&
+                        movedBar.bottom==barBox.bottom && movedBar.left!=barBox.left &&
+                        movedBar.right-barBox.right==movedBar.left-barBox.left,
+                        "inconclusive X-only probe if pane, view, extent, bar identity or span changed");
+                    Assert(!geometryBeforeFlip.Matches(r) && beforeFlipRequests==delayed.Requests+delayed.SetRequests &&
+                        beforeFlipOffset==geometry(right)[0],"horizontal track relocation invalidates geometry without dispatch");
+                    right.Dispatcher.Invoke(new Action(()=>{
+                        right.FlowDirection=FlowDirection.LeftToRight;right.UpdateLayout();
+                    }));
+                    // A scrolling surface with no exposed content controls
+                    // must report the observation gap before touching the provider.
+                    right.Dispatcher.Invoke(new Action(()=>{
+                        delayed.ReflowOnly=false;
+                        delayed.Content=new Border{Height=1950};
+                        delayed.ScrollToTop();
+                        delayed.UpdateLayout();
+                    }));
+                    int noRowSets=delayed.SetRequests,noRowLines=delayed.Requests;
+                    using(var childless=new Target(scope)){
+                        double unchanged=geometry(right)[0];
+                        Assert(childless.Pin()&&!childless.MovePaneWithFocus("scroll down in updates",null,()=>lf) &&
+                            !String.IsNullOrEmpty(childless.ScrollFailure) && geometry(right)[0]==unchanged &&
+                            delayed.SetRequests==noRowSets && delayed.Requests==noRowLines,"childless pane explicitly unverified, no dispatch");
+                    }
+                    Assert(!ScrollMeasurement.Progressed(30,-1,-1)&&!ScrollMeasurement.Progressed(30,double.NaN,1)&&
+                        !ScrollMeasurement.Progressed(30,101,1),"unavailable and invalid readback percentages are not proof");
+                    Assert(ScrollMeasurement.Progressed(50,49,-1)&&ScrollMeasurement.Progressed(49,50,1)&&
+                        !ScrollMeasurement.Progressed(50,49,1),"proof requires requested direction");
+                });
+                Console.WriteLine(total+" private native/UIA scroll assertions passed");
+                window.Close();app.Shutdown(0);
+            }catch(Exception ex){Console.Error.WriteLine(ex);window.Close();app.Shutdown(1);}
+        }));
+        return app.Run();
+    }
+}

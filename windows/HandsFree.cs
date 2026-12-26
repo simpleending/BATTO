@@ -49,24 +49,26 @@ namespace Batto {
             interruption.Reset();
             var hum=new RoomTone();
             mic = app.Recorder((block, size) => {
-                Diagnostics.Input(block,size);
+                Trace.InputObserved();Diagnostics.Input(block,size);
                 if (size != 640) { badBlock = true; return; }
                 hum.Filter(block);
                 if(interruptible && turn!=null && pending==null) {
                     // New speech interrupts uncommitted work without queuing a second action.
                     interruption.UseRoom(gate);
-                    interruption.Feed(block,()=>{turn.Interrupt();return null;},null);
+                    interruption.Feed(block,()=>{Mark(CommandTrace.Code.Interrupted);turn.Interrupt();return null;},null);
                     return;
                 }
                 if (!checkingApproval && (turn==null || gate.Speaking || armed || pending!=null))
                     gate.Feed(block, BeginSegment, speech == null ? null : speech.Audio);
             });
             if(mic.Start())return true;
+            TraceBegin(CommandTrace.Input.Ambient);Mark(CommandTrace.Code.CaptureUnavailable);
             Stop("Check microphone access in Windows.");
             return false;
         }
 
         void RecoverAmbientInput() {
+            Mark(CommandTrace.Code.CaptureUnavailable);
             if(!handsFree || !hud.Visible || !app.SessionEvents || !app.Prefs.Voice ||
                 app.Prefs.Mode==ListenMode.Hold || (recovered.IsRunning && recovered.ElapsedMilliseconds<10000)) {
                 Stop("Microphone interrupted. Start listening again.");return;
@@ -91,20 +93,24 @@ namespace Batto {
         LiveSpeech BeginSegment() {
             ++PresentationGeneration;
             if (pending!=null) return BeginApprovalAudio(pending);
+            TraceBegin(CommandTrace.Input.Ambient);
             if (turn == null) {
                 var owner = app.Foreground();
-                if(owner!=null && !Allowed(owner,null))return null;
+                if(owner!=null && !Allowed(owner,null)){Mark(CommandTrace.Code.OwnerRestricted);TraceEnd(CommandTrace.Code.Finished);return null;}
                 if (owner == null || (owner.Self && (panel==null || !panel.IsVisible ||
-                    owner.Hwnd!=new System.Windows.Interop.WindowInteropHelper(panel).Handle))) return null;
+                    owner.Hwnd!=new System.Windows.Interop.WindowInteropHelper(panel).Handle))){Mark(CommandTrace.Code.OwnerMissing);TraceEnd(CommandTrace.Code.Finished);return null;}
                 pointer=System.Windows.Forms.Cursor.Position;
                 turn = new Target(owner);
+                // Keep this binding through wake follow-up and approval capture.
+                turnCatalog=new CatalogStamp(app.Prefs.Catalog);
             }
-            if (!turn.Valid || (armed && elapsed.ElapsedMilliseconds > limit)) return null;
+            if (!turn.Valid || (armed && elapsed.ElapsedMilliseconds > limit)){Mark(CommandTrace.Code.BindingDenied);TraceEnd(CommandTrace.Code.Finished);return null;}
             var current = turn;
+            TraceTarget(current);
             var grammar=current.IsLauncher ? (armed ? launcherCommands : launcherWake) :
                 (armed ? localCommands : wakeCommands);
             speech = NewVoiceTurn(grammar,current,armed ? wakeBinding : null,armed ? "" : Wake,armed || Wake=="" ? RecoveryScope.Command : RecoveryScope.Wake);
-            speech.Audio.Diagnostics=Diagnostics.Begin();
+            speech.Audio.Diagnostics=Diagnostics.Begin(traceAttempt);
             afterWake = armed;
             armed = false;
             Phase(9300);
@@ -120,9 +126,9 @@ namespace Batto {
                 return;
             }
             bool valid=turn.Valid;
-            if (!valid || elapsed.ElapsedMilliseconds > limit) { if(valid)Diagnostics.TurnBudgetEnded(); End(completionClock.IsRunning ? "Voice target expired or changed. Try again." : ""); return; }
+            if (!valid || elapsed.ElapsedMilliseconds > limit) { Mark(valid ? CommandTrace.Code.BudgetExpired : CommandTrace.Code.TargetChanged);if(valid)Diagnostics.TurnBudgetEnded(); End(completionClock.IsRunning ? "Voice target expired or changed. Try again." : ""); return; }
             if (speech == null) return;
-            if (speech.Binding.IsCompleted && !speech.Binding.Result) { End("Can’t verify this window. Try another."); return; }
+            if (speech.Binding.IsCompleted && !speech.Binding.Result) { Mark(CommandTrace.Code.BindingDenied);End("Can’t verify this window. Try another."); return; }
             if (gate.NoiseOnly || gate.TooLong) {
                 Diagnostics.Report(speech.Audio.Diagnostics,gate.NoiseOnly ? VoiceDiagnostics.Outcome.Noise : VoiceDiagnostics.Outcome.Overlong);
                 if(approvalCapture && pending!=null && CurrentApproval(pending)) {
@@ -131,7 +137,7 @@ namespace Batto {
                 } else End("");
                 return;
             }
-            if (speech.Audio.Failed) { Stop("Speech unavailable. Try again."); return; }
+            if (speech.Audio.Failed) { Mark(CommandTrace.Code.CaptureUnavailable);Stop("Speech unavailable. Try again."); return; }
             if (gate.Finished) FinishSegment();
         }
 
@@ -155,7 +161,7 @@ namespace Batto {
         void AmbientResult(Target current, Transcript result, bool localWordsUnmatched) {
             string phrase = Listening.Match(result, afterWake ? "" : Wake);
             if (phrase == null) {
-                Diagnostics.Route(VoiceDiagnostics.Routing.Unclear);
+                Mark(CommandTrace.Code.Unclear);Diagnostics.Route(VoiceDiagnostics.Routing.Unclear);
                 End(afterWake || Wake=="" ? (result==null ? (localWordsUnmatched ? "Recognized words, but couldn't verify a command. Try again." : "No clear words. Settings: Test microphone.") :
                     "No clear command. Try “open Chrome”.") : "");
                 return;
@@ -163,6 +169,7 @@ namespace Batto {
             if (phrase == "stop" || phrase == "cancel") { Stop("Listening stopped."); return; }
             if (!afterWake && Wake != "" && phrase == "") {
                 armed = true;
+                Mark(CommandTrace.Code.WakeArmed);TraceEnd(CommandTrace.Code.Finished);
                 Phase(6000);
                 hud.Show("Ready for one command", "Mic on   ·   Same window   ·   6 seconds");
                 return;
@@ -176,12 +183,14 @@ namespace Batto {
                 if(item==null) item=app.Prefs.Catalog.Exact("open "+phrase);
                 if(item!=null && !item.Launchable && !item.OpensPanel) item=null;
             }
-            if (item == null) { Diagnostics.Route(VoiceDiagnostics.Routing.NoMatch); End("No match. Try “open launcher”."); return; }
+            if (item == null) { Mark(CommandTrace.Code.NoMatch);Diagnostics.Route(VoiceDiagnostics.Routing.NoMatch); End("No match. Try “open launcher”."); return; }
             Route(current, item, Listening.MayAuto(item, phrase, Wake == ""));
         }
 
         void End(string message, bool keepDirection = false) {
             Diagnostics.TurnEnded();
+            RetireScrollAttempt();
+            TraceEnd(CommandTrace.Code.Finished);
             interruptible=false;interruption.Clear(false);
             if(completionClock.IsRunning) {
                 var capture=mic as HoldRecorder;

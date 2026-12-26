@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Batto {
     // Speech resolves only to a catalog Item. No verbal text becomes a command line.
@@ -13,9 +15,35 @@ namespace Batto {
         }
         internal ProcessStartInfo StartInfo {get{return info;}}
         internal void Dispatch(Action<BrowserLaunchPlan> launch){if(launch==null)throw new ArgumentNullException("launch");launch(this);}
+        [DllImport("shlwapi.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern int AssocQueryStringW(uint flags,uint kind,string association,string verb,
+            StringBuilder result,ref uint length);
+        static string HttpsHandler() {
+            const uint IsProtocol=0x1000, Executable=2;
+            var path=new StringBuilder(32768);
+            uint length=(uint)path.Capacity;
+            try {
+                return AssocQueryStringW(IsProtocol,Executable,"https","open",path,ref length)==0 ? path.ToString() : null;
+            } catch(DllNotFoundException){return null;}
+              catch(EntryPointNotFoundException){return null;}
+        }
         internal static Item Host(Catalog c,string app) {
+            return Host(c,app,HttpsHandler);
+        }
+        // The association can only select an existing catalog entry. Never
+        // execute the registry command, its arguments or an unknown handler.
+        internal static Item Host(Catalog c,string app,Func<string> defaultHandler) {
             if(Catalog.BrowserLabel(app)!="")return c.BrowserApp(app);
-            return c.BrowserApp("chrome") ?? c.BrowserApp("msedge") ?? c.BrowserApp("firefox") ?? c.BrowserApp("brave");
+            string path=defaultHandler();
+            if(String.IsNullOrWhiteSpace(path))return null;
+            Item match=null;
+            foreach(var item in c.Items) {
+                if(item.Kind!=Kind.App || Catalog.BrowserFromName(item.Name)=="" ||
+                   !String.Equals(item.Path,path,StringComparison.OrdinalIgnoreCase))continue;
+                if(match!=null)return null;
+                match=item;
+            }
+            return match;
         }
         internal static BrowserLaunchPlan Resolve(Catalog c,Item item,string originalApp) {
             if(c==null||!c.CanOpen(item))return null;
