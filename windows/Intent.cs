@@ -44,13 +44,11 @@ namespace Batto {
         static readonly string Runner=Path.Combine(Folder,"Batto.Intent.exe");
         static readonly string Pin=Needle.ReadPin("IntentPin");
         internal static bool Available {get{return Pin.Length==64 && File.Exists(Runner);}}
-        static readonly Regex Protected=new Regex(@"\b(password|passcode|login|pin|otp|secret|account number|credit card|payment|pay|checkout|buy|purchase|order|send|submit|publish|delete|remove|erase|transfer|execute|install|uninstall|shutdown|confirm|close)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         internal static bool SafeLabel(string s) {
-            return Regex.IsMatch(s,@"\A[A-Za-z][A-Za-z0-9 '&_.()-]{1,39}\z") && !Protected.IsMatch(s);
+            return Regex.IsMatch(s,@"\A[A-Za-z][A-Za-z0-9 '&_.()-]{1,39}\z") && !EnglishRequest.Protected.IsMatch(s);
         }
         internal static bool Eligible(string text) {
-            return text!=null && Regex.IsMatch(text,@"\A[a-z][a-z0-9 ]{3,126}\z") &&
-                EnglishRequest.Scope(text)!=SuggestionScope.None && !Protected.IsMatch(text) && !Regex.IsMatch(text,@"\b(no|yes|not|never|dont|don|cannot|without|stop|cancel|or|and|then|instead|actually|undo|type|paste|write on screen|i mean)\b");
+            return EnglishRequest.CanRank(text);
         }
 
         internal static string Describe(Item item) {

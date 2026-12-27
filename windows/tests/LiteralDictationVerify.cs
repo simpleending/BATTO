@@ -80,6 +80,60 @@ sealed class LiteralDictationVerify : IWindowScope {
         if(h==IntPtr.Zero)throw new Exception("Cannot create inert child");
         return h;
     }
+    // This control exists only on the fixture's non-input desktop. A change
+    // to the parent label must invalidate a previously safe discovery.
+    sealed class RelabelOnFocus:NativeWindow {
+        readonly Form form;
+        readonly string label;
+        internal int Reads,Replaces;
+        internal bool Changed;
+        internal RelabelOnFocus(IntPtr h,Form parent,string name){form=parent;label=name;AssignHandle(h);}
+        protected override void WndProc(ref Message m){
+            if(Changed && m.Msg==13 && m.WParam.ToInt64()==6)Reads++;
+            if(Changed && m.Msg==0xc2)Replaces++;
+            base.WndProc(ref m);
+            if(m.Msg==7 && !Changed){form.Text=label;Changed=true;}
+        }
+    }
+
+    async Task CheckMetadata(Form f,IntPtr edit,IntPtr button) {
+        int errors=0;
+        string original=f.Text;
+        string[] blocked={"pin_entry","verify_OTP_code","cardCVVInput","security  code","oneTimeCode","payment_confirm"};
+        string[] safe={"pinned_entry","spinningWheel","draft_editor","activityFeed","helpCard","myNotebook"};
+        foreach(bool deny in new[]{false,true})
+        foreach(string label in deny?blocked:safe) {
+            f.Text=label;
+            SetActiveWindow(Hwnd);SetFocus(edit);SendMessage(edit,0xb1,5,5);
+            if(!Active || await Task.Run(()=>Page.Client.ElementFromHandle(Hwnd).CurrentName)!=label)
+                throw new Exception("Unobserved fixture label");
+            using(var t=new Target(this)) {
+                bool bound=await Task.Run(()=>ReviewField.Bind(t,true))!=null;
+                bool correct=bound!=deny && GetFocus()==edit && Text(edit)=="other";
+                Console.WriteLine("Metadata {0} bound={1} correct={2}",label,bound,correct);
+                if(!correct)errors++;
+            }
+        }
+        foreach(string label in new[]{"Password","verify_OTP_code"}) {
+            f.Text=original;
+            SetActiveWindow(Hwnd);SetFocus(button);SendMessage(edit,0xb1,5,5);
+            using(var t=new Target(this)) {
+                var before=await Task.Run(()=>ReviewField.Bind(t,true));
+                if(before==null || before.Label!="Message composer")throw new Exception("Expected original composer");
+                var monitor=new RelabelOnFocus(edit,f,label);
+                try {
+                    bool replaced=await Task.Run(()=>before.Replace(" example"));
+                    bool unchanged=Text(edit)=="other";
+                    bool correct=monitor.Changed && !replaced && unchanged && monitor.Reads==0 && monitor.Replaces==0;
+                    Console.WriteLine("Relabel {0} changed={1} reads={2} writes={3} unchanged={4} correct={5}",
+                        label,monitor.Changed,monitor.Reads,monitor.Replaces,unchanged,correct);
+                    if(!correct)errors++;
+                }finally{monitor.ReleaseHandle();}
+            }
+        }
+        f.Text=original;
+        Check(errors==0,"protected parent labels and focus changes, failures "+errors);
+    }
     async Task Native(Form f) {
         Hwnd=f.Handle;
         Check(Active,"non-input private desktop");
@@ -149,6 +203,7 @@ sealed class LiteralDictationVerify : IWindowScope {
             t.Interrupt();
             Check(!await Task.Run(()=>before.Replace("again"))&&Text(edit)=="other","cancel cannot edit");
         }
+        await CheckMetadata(f,edit,button);
         Make("STATIC","Reply composer",0,205);Make("EDIT","other composer",4|0x10000,230);
         SetFocus(button);
         using(var t=new Target(this))

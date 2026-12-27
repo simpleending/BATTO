@@ -27,7 +27,15 @@ namespace Batto {
         };
         static string JoinSpoken(string text) {
             var value=new System.Text.StringBuilder();
-            foreach(string word in text.Replace("forward slash","slash").Replace("question mark","?").Split(' ')) {
+            // Expand pairs at word boundaries. "fastforward slash" contains
+            // a literal segment followed by a slash, not the pair "forward slash".
+            var words=text.Split(' ');
+            for(int i=0;i<words.Length;i++) {
+                string word=words[i];
+                if(i+1<words.Length) {
+                    if(word=="forward" && words[i+1]=="slash"){word="slash";i++;}
+                    else if(word=="question" && words[i+1]=="mark"){word="?";i++;}
+                }
                 string symbol;
                 var digit=Array.IndexOf(Digits,word);
                 if(digit>=0)value.Append(digit.ToString(CultureInfo.InvariantCulture));
@@ -45,16 +53,22 @@ namespace Batto {
         }
 
         internal static Item Address(string input, bool speech=false) {
+            bool unclear;
+            return ResolveAddress(input,speech,out unclear);
+        }
+        internal static Item ResolveAddress(string input,bool speech,out bool unclear) {
+            unclear=false;
             if(String.IsNullOrWhiteSpace(input) || input.Length>4096 || input.Any(Char.IsControl))return null;
             string text=input.Trim();
             if(text.EndsWith(" please",StringComparison.OrdinalIgnoreCase))text=text.Substring(0,text.Length-7);
             string browser;
             bool newTab;string destination=SiteRequest(text,out browser,out newTab);
-            var site=ParseAddress(destination,speech);
+            var site=ParseAddress(destination,speech,out unclear);
             if(site==null)return null;
             var result=site.InBrowser(browser);return newTab?result.InNewTab():result;
         }
-        static Item ParseAddress(string text,bool speech) {
+        static Item ParseAddress(string text,bool speech,out bool unclear) {
+            unclear=false;
             string q=CommandText(text);
             if(!WebRequest(q))return null;
 
@@ -87,6 +101,13 @@ namespace Batto {
 
             if(body.Contains(" dot ") || body.Contains(" slash ")) {
                 if(!body.Contains(" dot ") && !body.Contains("."))return null;
+                // SiteRequest consumed at most one scope. Another connector may
+                // be a second browser choice or an unsupported name. Joining it
+                // into a URL would change the destination. A delimiter immediately
+                // after the word still permits literal segments such as /in/help.
+                if(Regex.IsMatch(body,@" (?:in|on|using|with) (?!(?:dot|slash|forward slash|question mark|hash|dash|hyphen|underscore|equals|ampersand|plus|space)(?: |$))")) {
+                    unclear=true;return null;
+                }
                 return PageAddress(JoinSpoken(body));
             }
             // Keep literal paths, query strings and fragments byte-for-byte case sensitive.

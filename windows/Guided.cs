@@ -10,6 +10,9 @@ namespace Batto {
     internal sealed class PaneRequest {
         const string NamedPattern=@"\Ascroll (?:(?<dir>up|down) in (?:the )?(?<name>[a-z][a-z ]{0,32}[a-z])|(?:the )?(?<name>[a-z][a-z ]{0,32}[a-z]) (?<dir>up|down))\z";
         const string Reserved=@"\b(and|then|or|not|don|never|no|except|little|bit|more|scroll|to|in|up|down|top|bottom|half|back|cancel|stop|send|submit|delete)\b";
+        // Recognition can split a correction at "in". Do not let a clause or
+        // an unfinished noun phrase supply a pane to preview or dispatch.
+        const string Incomplete=@"\b(instead|actually|rather than|but|if|unless)\b|\bof (?:a|an|the)\z|\Athe\z";
         internal readonly string Name;
         internal readonly int Direction;
         internal readonly bool Back,Endpoint,WholePage;
@@ -30,7 +33,7 @@ namespace Batto {
             var match=Regex.Match(text,NamedPattern);
             if(!match.Success)return null;
             string name=match.Groups["name"].Value;
-            if(Regex.IsMatch(name,Reserved))return null;
+            if(Regex.IsMatch(name,Reserved) || Regex.IsMatch(name,Incomplete))return null;
             return new PaneRequest(name,match.Groups["dir"].Value=="up"?-1:1);
         }
         internal static double PageGoal(double before,double view,int direction,bool half) {

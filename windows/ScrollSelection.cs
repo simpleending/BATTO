@@ -47,11 +47,36 @@ namespace Batto {
                 default:return 2;
             }
         }
+        // Prefer text away from sticky header/footer strips. Ranking is only
+        // for choosing the original witness. It never counts as movement.
+        internal static int BodyRank(int type,int top,int bottom,int start,int end,bool listLeaf=false) {
+            if((type!=50020 && type!=50005 && !(listLeaf && type==50007)) ||
+                !ContentRow(type,false,top,bottom,start,end))return 0;
+            double inset=((double)end-start)/4;
+            if(bottom<=start+inset || top>=end-inset)return 1;
+            return type==50005?2:3;
+        }
+        // A browser can expose an ordinary article list as List -> ListItem.
+        // Only follow a passive path to the individual content row. Never
+        // promote a selectable list box, layout container or native widget.
+        internal static bool ListPath(int role,int parent,bool browser,bool control,bool enabled,bool focusable) {
+            if(!browser || !control || !enabled || focusable)return false;
+            if(role==50007)return parent==50008;
+            return role==50008 && (parent==50030 || parent==50026);
+        }
         // A layout container alone cannot establish membership of a moving row.
         internal static bool Eligible(int rank,bool content,bool belongs,int row,int column) {
             return rank==2 || (rank==1 && content && belongs && row>=0 && column>=0);
         }
         internal static bool Fresh(long ageMs) { return ageMs>=0 && ageMs<=10000; }
+        // Only the native position measured within the original movement
+        // budget is eligible. A subsequent observation may veto it, never
+        // promote a new offset, a rebound, or a partial named movement.
+        internal static bool RetainNativePosition(double before,double prior,double sample,double recheck,
+            int direction,double? goal,long observedMs) {
+            return observedMs>=0 && observedMs<=Page.NativeScrollProofMs && SamePosition(sample,recheck)
+                && Confirmed(before,prior,sample,direction,goal);
+        }
         internal static bool Confirmed(double before,double first,double final,int direction,double? goal) {
             return Progressed(before,first,direction) && Progressed(before,final,direction) &&
                 !Progressed(first,final,-direction) && (!goal.HasValue || Reached(before,final,direction,goal.Value));
@@ -65,12 +90,29 @@ namespace Batto {
             // UIA bounds can include border pixels. A stationary anchor never counts.
             return displacement*pixels>0 && Math.Abs(pixels-displacement)<=Math.Max(1,Math.Abs(pixels)*.05);
         }
+        // UIA rounds rectangle edges independently at a fractional offset. Require
+        // both edges to witness the same translation and bracket the predicted shift.
+        internal static bool RowMoved(int top,int height,int newTop,int newBottom,double before,double now,int span,double view) {
+            if(!AnchorMoved(top,newTop,before,now,span,view) || newBottom<=newTop)return false;
+            if(newBottom-newTop==height)return true;
+            if(Math.Abs((long)newBottom-newTop-height)!=1 || !AnchorMoved(top+height,newBottom,before,now,span,view))return false;
+            double scale=span*(100-view)/(100*view);
+            double pixels=(now-before)*scale;
+            // An odd viewport after a half-page move can start AND land
+            // on a half-pixel, even when the requested travel is integral.
+            bool fractional=Math.Abs(before*scale-Math.Round(before*scale))>.000001 ||
+                Math.Abs(now*scale-Math.Round(now*scale))>.000001;
+            return fractional && (top-newTop-pixels)*(top+height-newBottom-pixels)<=.000001;
+        }
         internal static bool SameView(double before,double now) {
             return before>0 && before<100 && now>0 && now<100 && Math.Abs(before-now)<.000001;
         }
         internal static bool Reached(double before,double now,int direction,double goal) {
+            // Compare inclusive endpoints at the provider's precision. Subtracting
+            // two nearby percentages can reject the boundary itself (75.2 - 75).
+            double tolerance=Math.Min(.2,Math.Abs(goal-before)/20);
             return Progressed(before,goal,direction) && Progressed(before,now,direction) &&
-                Math.Abs(now-goal)<=Math.Min(.2,Math.Abs(goal-before)*.05);
+                now>=goal-tolerance && now<=goal+tolerance;
         }
         internal static bool Progressed(double before,double after,int direction) {
             return Usable(before) && Usable(after) && (direction==-1 || direction==1) && (after-before)*direction>0;
@@ -106,19 +148,47 @@ namespace Batto {
     // A changing view ratio or pane rectangle invalidates normalized proof.
     // Stable values alone do not establish physical offset on arbitrary providers.
     internal sealed class ScrollGeometry {
+        [System.Runtime.InteropServices.DllImport("user32.dll",ExactSpelling=true)]
+        static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+        // Chromium can virtualize an offscreen row at another monitor's
+        // scale. Pin its physical coordinate space for each synchronous read.
+        // A native WPF peer already reports consistent bounds in the caller's
+        // context. Overriding that context can instead scale the row twice.
+        readonly bool browser;
+        tagRECT Bounds(IUIAutomationElement node) {
+            if(!browser)return node.CurrentBoundingRectangle;
+            IntPtr prior;
+            try {prior=SetThreadDpiAwarenessContext(new IntPtr(-3));} // PER_MONITOR_AWARE
+            catch(EntryPointNotFoundException){return node.CurrentBoundingRectangle;}
+            if(prior==IntPtr.Zero)return default(tagRECT);
+            try {return node.CurrentBoundingRectangle;}
+            finally {
+                if(SetThreadDpiAwarenessContext(prior)==IntPtr.Zero)
+                    throw new InvalidOperationException("Could not restore the scroll observer's display context.");
+            }
+        }
         internal readonly double View;
         readonly int left,top,right,bottom;
         readonly IUIAutomationElement anchor,track,horizontal;
+        struct LayoutPeer {
+            internal readonly IUIAutomationElement Node;
+            internal readonly int Role;
+            internal LayoutPeer(IUIAutomationElement node,int role){Node=node;Role=role;}
+        }
+        readonly List<LayoutPeer> groups=new List<LayoutPeer>();
         readonly ScrollTrack shape,horizontalShape;
         readonly int anchorType,anchorRow,anchorColumn,clipTop,clipBottom;
+        readonly bool textPeer;
         internal bool HasAnchor { get { return anchor!=null; } }
         int ViewportHeight { get { return clipBottom-clipTop; } }
         readonly int anchorTop,anchorHeight,anchorLeft,anchorRight;
-        internal ScrollGeometry(IUIAutomationElement pane,IUIAutomationScrollPattern pattern) {
+        internal ScrollGeometry(IUIAutomationElement pane,IUIAutomationScrollPattern pattern,bool browser) {
+            this.browser=browser;
             View=pattern.CurrentVerticalViewSize;
-            var box=pane.CurrentBoundingRectangle;
+            var box=Bounds(pane);
             left=box.left;top=box.top;right=box.right;bottom=box.bottom;
-            // Only geometry of direct controls in this already selected pane.
+            // Inspect only this pane's visible controls and bounded layout groups.
             // No global hit testing, accessible text, editable or password values.
             // Filter on the provider side. Scrolled-out rows must not exhaust
             // the search before the first visible row or the vertical scrollbar.
@@ -143,7 +213,7 @@ namespace Batto {
                 var child=children.GetElement(i);
                 if(child==null || child.CurrentIsPassword!=0)continue;
                 int type=child.CurrentControlType;
-                var bounds=child.CurrentBoundingRectangle;
+                var bounds=Bounds(child);
                 if(bounds.right<=bounds.left || bounds.right<=left || bounds.left>=right)continue;
                 if(type==50004 || type==50014 || !DirectChild(pane,child))continue;
                 int rank=ScrollMeasurement.AnchorRank(type,child.CurrentIsOffscreen!=0,OwnsScroll(child),
@@ -157,6 +227,104 @@ namespace Batto {
                 anchorLeft=bounds.left;anchorRight=bounds.right;
                 if(best==2)break;
             }
+            // A document's first control may be fixed navigation. Prefer a text
+            // peer in the body before dispatch. Keep the same peer for all proof
+            // reads, including when the page has no stronger candidate.
+            bool document=pane.CurrentControlType==50030;
+            if(best==0 || document) {
+                var pick=new TextPeer();
+                VisibleText(pane,children,visible,pick,document);
+                if(pick.Node==null)return;
+                groups.AddRange(pick.Path);
+                var bounds=Bounds(pick.Node);
+                textPeer=true;anchor=pick.Node;anchorType=pick.Role;anchorRow=anchorColumn=-1;
+                anchorTop=bounds.top;anchorHeight=bounds.bottom-bounds.top;
+                anchorLeft=bounds.left;anchorRight=bounds.right;
+            }
+        }
+        // Chromium often exposes a single Group per document, with paragraphs
+        // underneath it. Neither a wrapper nor a nested scroller proves movement.
+        sealed class TextPeer {
+            internal int Remaining=96,Branches=12,Rank,Role;
+            internal IUIAutomationElement Node;
+            internal LayoutPeer[] Path;
+        }
+        void VisibleText(IUIAutomationElement parent,IUIAutomationElementArray children,
+            IUIAutomationCondition visible,TextPeer pick,bool document,int depth=0) {
+            if(children==null || children.Length>96 || depth>6)return;
+            for(int i=0;i<children.Length && pick.Remaining>0;i++){
+                pick.Remaining--;
+                var node=children.GetElement(i);
+                if(node==null)continue;
+                int role=node.CurrentControlType;
+                if(groups.Count!=0 && groups[groups.Count-1].Role==50008 && role!=50007)continue;
+                bool list=browser && (role==50008 || role==50007);
+                if(role!=50026 && role!=50020 && role!=50005 && !list)continue;
+                if(node.CurrentIsPassword!=0 || node.CurrentIsOffscreen!=0 || OwnsScroll(node))continue;
+                int keep=groups.Count;
+                if(!AppendLayoutPath(parent,node)){
+                    groups.RemoveRange(keep,groups.Count-keep);continue;
+                }
+                // Chromium exposes a plain list item as a leaf with no text
+                // child. Never use a list box, a nested scroller or a row
+                // containing another control to vouch for document movement.
+                bool row=role==50007;
+                if(list && (!ScrollMeasurement.ListPath(role,groups.Count==0 ? parent.CurrentControlType : groups[groups.Count-1].Role,
+                    browser,node.CurrentIsControlElement!=0,node.CurrentIsEnabled!=0,node.CurrentIsKeyboardFocusable!=0) ||
+                    // Chromium may keep decorative text in the raw view.
+                    // A child in Control View makes this an ineligible row.
+                    (row && Page.Client.ControlViewWalker.GetFirstChildElement(node)!=null))) {
+                    groups.RemoveRange(keep,groups.Count-keep);continue;
+                }
+                if(role==50026 || role==50008) {
+                    if(pick.Branches>0 && groups.Count<10) {
+                        pick.Branches--;
+                        groups.Add(new LayoutPeer(node,role));
+                        VisibleText(node,node.FindAll(TreeScope.TreeScope_Children,visible),visible,pick,document,depth+1);
+                    }
+                } else {
+                    var b=Bounds(node);
+                    int rank=ScrollMeasurement.BodyRank(role,b.top,b.bottom,clipTop,clipBottom,row);
+                    if(rank>pick.Rank && b.right>b.left && b.right>left && b.left<right && node.CurrentIsContentElement!=0) {
+                        pick.Rank=rank;pick.Role=role;pick.Node=node;pick.Path=groups.ToArray();
+                    }
+                }
+                groups.RemoveRange(keep,groups.Count-keep);
+                if(pick.Rank==3 || (!document && pick.Node!=null))return;
+            }
+        }
+        // A provider can flatten non-control paragraphs in FindAll. Retain
+        // every actual raw parent so a replacement wrapper invalidates proof.
+        bool AppendLayoutPath(IUIAutomationElement parent,IUIAutomationElement child) {
+            int start=groups.Count;
+            var u=Page.Client;
+            var walker=u.RawViewWalker;
+            for(var p=walker.GetParentElement(child);p!=null;p=walker.GetParentElement(p)){
+                if(u.CompareElements(p,parent)!=0)return true;
+                if(groups.Count>=10 || p.CurrentControlType!=50026 || p.CurrentIsPassword!=0 ||
+                    p.CurrentIsControlElement!=0 || p.CurrentIsOffscreen!=0 || OwnsScroll(p))return false;
+                groups.Insert(start,new LayoutPeer(p,50026));
+            }
+            return false;
+        }
+        bool SameParent(IUIAutomationElement pane) {
+            if(groups.Count==0)return DirectChild(pane,anchor) && (!textPeer || anchor.CurrentIsContentElement!=0);
+            if(anchor.CurrentIsContentElement==0 || anchor.CurrentIsControlElement==0 || anchor.CurrentIsPassword!=0)return false;
+            var u=Page.Client;
+            var walker=u.RawViewWalker;
+            if(anchorType==50007 && (!ScrollMeasurement.ListPath(anchorType,groups[groups.Count-1].Role,browser,true,
+                anchor.CurrentIsEnabled!=0,anchor.CurrentIsKeyboardFocusable!=0) || u.ControlViewWalker.GetFirstChildElement(anchor)!=null))return false;
+            var node=anchor;
+            for(int i=groups.Count-1;i>=0;i--){
+                node=walker.GetParentElement(node);
+                var peer=groups[i];
+                if(node==null || u.CompareElements(node,peer.Node)==0 || node.CurrentControlType!=peer.Role ||
+                    node.CurrentIsPassword!=0 || OwnsScroll(node))return false;
+                if(peer.Role!=50026 && !ScrollMeasurement.ListPath(peer.Role,i==0 ? pane.CurrentControlType : groups[i-1].Role,
+                    browser,node.CurrentIsControlElement!=0,node.CurrentIsEnabled!=0,node.CurrentIsKeyboardFocusable!=0))return false;
+            }
+            var parent=walker.GetParentElement(node);
+            return parent!=null && u.CompareElements(parent,pane)!=0;
         }
         static bool DirectChild(IUIAutomationElement pane,IUIAutomationElement child) {
             if(child.CurrentIsControlElement==0 || child.CurrentIsPassword!=0)return false;
@@ -187,7 +355,7 @@ namespace Batto {
                 if(bar==null || bar.CurrentControlType!=50014)return false;
                 if(bar.CurrentIsOffscreen!=0 || bar.CurrentIsControlElement==0)continue;
                 if(!DirectChild(pane,bar))return false;
-                var box=bar.CurrentBoundingRectangle;
+                var box=Bounds(bar);
                 var span=new ScrollTrack(box.left,box.top,box.right,box.bottom,(int)bar.CurrentOrientation);
                 if(span.Horizontal) {
                     if(across!=null || !span.AcrossInside(left,top,right,bottom))return false;
@@ -210,21 +378,24 @@ namespace Batto {
                 Page.WithinDocument(current,pane,false);
         }
         internal bool Corroborates(IUIAutomationElement pane,double before,double now) {
-            if(anchor==null || anchor.CurrentControlType!=anchorType || !DirectChild(pane,anchor) ||
+            if(anchor==null || anchor.CurrentControlType!=anchorType || !SameParent(pane) ||
                 OwnsScroll(anchor) || !Page.WithinDocument(anchor,pane,false))return false;
             int row,column;
             if(anchorRow>=0 && (!GridRow(pane,anchor,out row,out column) ||
                 row!=anchorRow || column!=anchorColumn))return false;
-            var bounds=anchor.CurrentBoundingRectangle;
-            if(bounds.left!=anchorLeft || bounds.right!=anchorRight || bounds.bottom-bounds.top!=anchorHeight)return false;
-            return before==now ? bounds.top==anchorTop && anchor.CurrentIsOffscreen==0 :
-                ScrollMeasurement.AnchorMoved(anchorTop,bounds.top,before,now,ViewportHeight,View);
+            var bounds=Bounds(anchor);
+            if(bounds.left!=anchorLeft || bounds.right!=anchorRight)return false;
+            return before==now ? bounds.top==anchorTop && bounds.bottom-bounds.top==anchorHeight && anchor.CurrentIsOffscreen==0 :
+                ScrollMeasurement.RowMoved(anchorTop,anchorHeight,bounds.top,bounds.bottom,before,now,ViewportHeight,View);
         }
         internal bool Matches(IUIAutomationElement pane,IUIAutomationScrollPattern pattern=null) {
             if(pane==null || right<=left || bottom<=top || !SameTrack(pane))return false;
+            return SameViewport(pane,pattern);
+        }
+        internal bool SameViewport(IUIAutomationElement pane,IUIAutomationScrollPattern pattern) {
             if(pattern==null)pattern=pane.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
             if(pattern==null || !ScrollMeasurement.SameView(View,pattern.CurrentVerticalViewSize))return false;
-            var box=pane.CurrentBoundingRectangle;
+            var box=Bounds(pane);
             return box.left==left && box.top==top && box.right==right && box.bottom==bottom;
         }
     }
@@ -257,16 +428,32 @@ namespace Batto {
             after=before;
             if(!ScrollMeasurement.CanMove(before,direction)){if(trace!=null)trace.Mark(CommandTrace.Code.Boundary);return false;}
             bool stillValid=true,progressed=false;
+            double previous=before;
             while((stillValid=valid()) && clock.ElapsedMilliseconds<=budget) {
                 IUIAutomationScrollPattern pattern; double now;
                 if(!CurrentScrollPosition(pane,out pattern,out now) || !ScrollMeasurement.Usable(now) || !geometry.Matches(pane,pattern) ||
                     clock.ElapsedMilliseconds>budget || !valid()){if(trace!=null)trace.Mark(CommandTrace.Code.EffectUnverified);return false;}
+                // For a native provider, the first frame can arrive during the
+                // layout traversal itself. Only resample a stationary proposal.
+                // Final document and independent row proof are still mandatory.
+                if(budget==NativeScrollProofMs && !progressed && now==before) {
+                    now=pattern.CurrentVerticalScrollPercent;
+                    if(!ScrollMeasurement.Usable(now) || clock.ElapsedMilliseconds>budget || !valid()){
+                        if(trace!=null)trace.Mark(CommandTrace.Code.EffectUnverified);return false;
+                    }
+                }
+                // A reversal during a measured move invalidates this attempt
+                // even if the pane later settles at the requested position.
+                if(ScrollMeasurement.Progressed(previous,now,-direction)){
+                    if(trace!=null)trace.Mark(CommandTrace.Code.OppositeEffect);
+                    return false;
+                }
+                previous=now;
                 bool forward=ScrollMeasurement.Progressed(before,now,direction);
                 progressed|=forward;
                 if(forward && (!goal.HasValue || ScrollMeasurement.Reached(before,now,direction,goal.Value))){
                     after=now;bool okay=valid();if(!okay && trace!=null)trace.Mark(CommandTrace.Code.EffectUnverified);return okay;
                 }
-                if(ScrollMeasurement.Progressed(before,now,-direction)){if(trace!=null)trace.Mark(CommandTrace.Code.OppositeEffect);return false;}
                 Thread.Sleep(budget==BrowserScrollProofMs ? 40 : 16);
             }
             if(trace!=null)trace.Mark(stillValid&&!progressed?CommandTrace.Code.NoEffectWithinBudget:CommandTrace.Code.EffectUnverified);
@@ -286,10 +473,38 @@ namespace Batto {
                 if(clock.ElapsedMilliseconds>=budget)break;
                 if(!valid())return null;
                 IUIAutomationScrollPattern pattern; double now;
-                if(!CurrentScrollPosition(pane,out pattern,out now) || !ScrollMeasurement.Usable(now) || !geometry.Matches(pane,pattern))return null;
-                if(clock.ElapsedMilliseconds>budget)break;
+                if(!CurrentScrollPosition(pane,out pattern,out now) || !ScrollMeasurement.Usable(now))return null;
+                long observed=clock.ElapsedMilliseconds;
+                // An unchanged native sample is not a new movement. Expensive
+                // track enumeration here can hide the next frame completely.
+                // Recheck the viewport while waiting. Every changed position
+                // and the final ticket still require full track and row proof.
+                if(budget==NativeScrollProofMs && now==last) {
+                    if(!geometry.SameViewport(pane,pattern))return null;
+                    continue;
+                }
+                if(!geometry.Matches(pane,pattern))return null;
+                if(clock.ElapsedMilliseconds>budget) {
+                    if(budget!=NativeScrollProofMs)break;
+                    // The track traversal can straddle the deadline. The
+                    // continuation still needs independent row, document,
+                    // focus and input checks before a repeat can be claimed.
+                    if(!valid() || !ScrollMeasurement.RetainNativePosition(before,last,now,
+                        pattern.CurrentVerticalScrollPercent,direction,goal,observed))return null;
+                    last=now;break;
+                }
                 if(ScrollMeasurement.Progressed(last,now,-direction) || (goal.HasValue && !ScrollMeasurement.Reached(before,now,direction,goal.Value)))return null;
                 last=now;
+                // A native layout traversal can span the provider's next
+                // frame. Read the same pattern once more while still in
+                // budget. Never use a late sample or a rebound as a ticket.
+                if(budget==NativeScrollProofMs && clock.ElapsedMilliseconds<budget) {
+                    if(!valid())return null;
+                    double latest=pattern.CurrentVerticalScrollPercent;
+                    if(clock.ElapsedMilliseconds>budget)break;
+                    if(!ScrollMeasurement.Confirmed(before,last,latest,direction,goal))return null;
+                    last=latest;
+                }
             }
             return valid() ? (double?)last : null;
         }
@@ -438,7 +653,7 @@ namespace Batto {
         }
         // The explicit focus overload lets private WPF fixtures exercise their
         // own synthetic pane without ever asking for the user's focused element.
-        internal static IUIAutomationElement ActiveScrollPane(IUIAutomationElement root,int direction,IUIAutomationElement focus,CommandTrace.Attempt trace=null) {
+        internal static IUIAutomationElement ActiveScrollPane(IUIAutomationElement root,int direction,IUIAutomationElement focus,CommandTrace.Attempt trace=null,Action boundary=null) {
             if(root==null || (direction!=-1&&direction!=1))return RefuseTrace(trace,CommandTrace.Code.ScopeFailed);
             if(focus==null)return RefuseTrace(trace,CommandTrace.Code.FocusMissing);
             if(!WithinDocument(focus,root))return RefuseTrace(trace,CommandTrace.Code.ProtectedOrForeignFocus);
@@ -450,7 +665,15 @@ namespace Batto {
             }
             if(ordered.Count==0||Client.CompareElements(ordered[ordered.Count-1],root)==0)return RefuseTrace(trace,CommandTrace.Code.ProtectedOrForeignFocus);
             bool can;
-            foreach(var node in ordered)if(Vertical(node,direction,out can))return can?node:RefuseTrace(trace,CommandTrace.Code.Boundary);
+            foreach(var node in ordered) {
+                IUIAutomationScrollPattern pattern;double position;
+                if(!CurrentScrollPosition(node,out pattern,out position))continue;
+                if(ScrollMeasurement.CanMove(position,direction))return node;
+                // Only the focused pane can attest its own boundary. This is
+                // status information, never a successful or repeatable move.
+                if(boundary!=null && position==(direction<0?0:100))boundary();
+                return RefuseTrace(trace,CommandTrace.Code.Boundary);
+            }
             // Without a focused scrollable ancestor, only a single visible pane on
             // this exact document is unambiguous. An embedded document is not this one.
             var hits=root.FindAll(Descendants,queries.Value.Scrollable);

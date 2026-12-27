@@ -32,7 +32,7 @@ namespace Batto {
         readonly DispatcherTimer expiryMenu = new DispatcherTimer { Interval = TimeSpan.FromSeconds(18) };
         string active, category = "All";
         readonly string[] filters = { "All", "Apps", "Websites", "Actions" };
-        readonly string[] panels = { "Voice", "Alias", "Privacy", "Shortcuts" };
+        readonly string[] panels = { "Voice", "Alias", "Privacy", "Shortcuts", "Updates" };
         void Accent(string id, bool selected) {
             var b = Get<Button>(id);
             if (selected) b.SetResourceReference(Control.BackgroundProperty,"Selected");
@@ -54,7 +54,8 @@ namespace Batto {
                 Visible(id + "Panel", id == value);
             }
             VoiceOptions();
-            Visible("Save", value != "Alias");
+            Visible("Save", value != "Alias" && value != "Updates");
+            Visible("SaveHint", value != "Updates");
         }
         const string SaveError = "Couldn’t save. Your previous settings are intact.";
 
@@ -63,7 +64,12 @@ namespace Batto {
 
         [STAThread] static int Main(string[] args) {
             SetCurrentProcessExplicitAppUserModelID("BATTO.Windows.Launcher");
-            if (!BrowserPipe.Configure(args)) return 2;
+            bool skip=args.Length==1 && args[0]=="--no-update";
+            if(!skip && !BrowserPipe.Configure(args)) return 2;
+            // Managed workspace launches must keep their original process and pipe.
+            bool standalone=args.Length==0;
+            var updates=StartupUpdates.Local();
+            if(standalone && ForwardToUpdate(updates))return 0;
             bool first;
             using (var instance = new Mutex(true, @"Local\Batto.Windows.Launcher.1", out first)) {
                 if (!first) { MessageBox.Show("BATTO is running. Use your launcher shortcut or the tray icon.", "BATTO"); return 0; }
@@ -71,6 +77,7 @@ namespace Batto {
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                     var launcher = new Launcher();
                     app.MainWindow = launcher.view;
+                    launcher.WireUpdates(updates,standalone);
                     return app.Run(launcher.view);
                 } catch (Exception ex) {
                     MessageBox.Show("BATTO couldn’t start. " + ex.GetBaseException().Message, "BATTO");
@@ -232,6 +239,10 @@ namespace Batto {
             Category("All");
             ConnectLibrary();
             ConnectVoiceSetup();
+            Click("DownloadWritingSpeech",DownloadWritingSpeech);
+            Click("CheckWritingSpeech",CheckWriting);
+            Get<CheckBox>("ScreenWriting").Click+=(s,e)=>ShowWritingStatus();
+            Get<CheckBox>("EnableVoice").Click+=(s,e)=>ShowWritingStatus();
             if (BrowserPipe.Connected) Text("VoiceTitle", "Private browser   ·   Try “scroll down”");
             Switch("Home");
             Refresh();
@@ -560,6 +571,8 @@ namespace Batto {
             Get<CheckBox>("UsePotion").IsChecked=Prefs.CanMatch;
             Get<CheckBox>("UseNeedle").IsChecked=Prefs.CanNavigate;
             Get<CheckBox>("UseOfflineVoice").IsChecked=Prefs.UseLocalSpeech;
+            Get<CheckBox>("ScreenWriting").IsChecked=Prefs.ScreenWriting;
+            CheckWriting();
             Get<ComboBox>("ScrollBy").SelectedIndex=Prefs.ScrollBy;
             Get<CheckBox>("PreviewTargets").IsChecked=Prefs.PreviewTargets;
             Get<ScrollViewer>("VoicePanel").ScrollToTop();
@@ -596,6 +609,8 @@ namespace Batto {
             byte oldBrowser=Prefs.PreferredBrowser,oldScroll=Prefs.ScrollBy;
             bool oldPreview=Prefs.PreviewTargets;
             bool oldPotion=Prefs.UsePotion, oldNeedle=Prefs.UseNeedle, oldSpeech=Prefs.UseLocalSpeech;
+            bool oldWriting=Prefs.ScreenWriting;
+            Prefs.ScreenWriting=Get<CheckBox>("ScreenWriting").IsChecked==true;
             Prefs.UseLocalSpeech=Get<CheckBox>("UseOfflineVoice").IsChecked==true;
             if(Intent.Available) Prefs.UsePotion=Get<CheckBox>("UsePotion").IsChecked==true;
             if(Needle.Available) Prefs.UseNeedle=Get<CheckBox>("UseNeedle").IsChecked==true;
@@ -611,6 +626,7 @@ namespace Batto {
                 Prefs.Theme = oldTheme;
                 Prefs.PreferredBrowser=oldBrowser;Prefs.ScrollBy=oldScroll;Prefs.PreviewTargets=oldPreview;
                 Prefs.UsePotion=oldPotion;Prefs.UseNeedle=oldNeedle;Prefs.UseLocalSpeech=oldSpeech;
+                Prefs.ScreenWriting=oldWriting;
                 Prefs.Mode = oldMode; Prefs.Wake = oldWake;
                 Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
                 Status(error); return;

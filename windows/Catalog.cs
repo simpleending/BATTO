@@ -343,8 +343,16 @@ namespace Batto {
             bool alternatives=q.Contains(" or ");
             bool launch=Regex.IsMatch(q,@"\A(?:open|launch|start|visit|restore|go to|take me to) ");
             bool collision=first!=null && q.Length<=128 && NavigationVocabulary().Ambiguous(q);
-            if(!question && !alternatives && !launch && !collision)return false;
-            if((first==null || first.Kind==Kind.Address) && Address(input)!=null)return false;
+            bool spokenAddress=q.Contains(" dot ") || q.Contains(" slash ");
+            bool review=question || alternatives || launch || collision;
+            bool canReviewAddress=first==null || first.Kind==Kind.Address;
+            if(spokenAddress || (review && canReviewAddress)) {
+                bool unclear;
+                var address=ResolveAddress(input,false,out unclear);
+                if(unclear)return true;
+                if(address!=null && canReviewAddress)return false;
+            }
+            if(!review)return false;
             if((first==null || first.Kind==Kind.Control && first.Name==input) &&
                 (LiteralDraft.IsRequest(input) || Regex.IsMatch(Clean(input),@"\A(?:draft |search using )") ||
                  Guided.Parse(input)!=null))return false;
@@ -381,7 +389,7 @@ namespace Batto {
 
         internal bool CanShow(string phrase) {
             var q = Clean(phrase);
-            if (q.Length == 0 || q.Length > 128 || Regex.IsMatch(q, @"\b(no|cancel|stop|pay|password|send|delete|buy|submit)\b")) return false;
+            if (q.Length == 0 || q.Length > 128 || SpokenIntents.Refusal.IsMatch(q)) return false;
             return q.StartsWith("search ") || q.StartsWith("find ") || Search(q).Count > 0;
         }
     }

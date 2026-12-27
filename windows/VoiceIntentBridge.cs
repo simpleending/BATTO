@@ -4,6 +4,26 @@ using System.Threading.Tasks;
 
 namespace Batto {
     sealed partial class Voice {
+        // A completed command hold only. New phrasings get a review even in
+        // Auto. A continuation stays unbound until Route verifies the prior
+        // document, direction, distance and age.
+        internal static Item HeldScroll(Catalog catalog,Transcript speech,out bool auto) {
+            auto=false;
+            if(speech==null || !speech.Clear || speech.Fragmented || speech.Guided ||
+                speech.ReviewApp || speech.ReviewTab || speech.Website)return null;
+            string body=EnglishRequest.Body(speech.Text);
+            if(body==null)return null;
+            if(body=="scroll up" || body=="scroll down" || body=="scroll the page up" || body=="scroll the page down") {
+                auto=Catalog.CommandText(speech.Text)==body;
+                return catalog.Scroll(body);
+            }
+            if(body=="repeat that scroll")return catalog.Scroll("again");
+            if(!body.StartsWith("scroll ",StringComparison.Ordinal))return null;
+            var follow=catalog.Scroll(body.Substring(7));
+            if(follow==null || (follow.Step!=0 && follow.Step!=3))return null;
+            // A registered shortcut such as "scroll more" keeps its own policy.
+            return catalog.Scroll(body)==null ? follow : null;
+        }
         internal static Item FieldReview(FieldRole role,bool editor,bool search) {
             if(role==FieldRole.Search && search)return new Item(Kind.SearchField,"Focus search","","");
             if(role==FieldRole.Composer && editor)return new Item(Kind.Focus,"Focus composer","","");
@@ -13,7 +33,10 @@ namespace Batto {
             if(frame==null || frame.Operation!=LocalOperation.Scroll || frame.Advice!=IntentAdvice.Review ||
                frame.FromRanker || frame.Id!="" || frame.ScrollStep==0)return null;
             int step=frame.ScrollStep;
-            if(Math.Abs(step)!=(frame.Span==ScrollSpan.Small?1:2))return null;
+            if(frame.Span!=ScrollSpan.Default && frame.Span!=ScrollSpan.Small &&
+               frame.Span!=ScrollSpan.Half && frame.Span!=ScrollSpan.Page)return null;
+            int size=frame.Span==ScrollSpan.Small?1:2;
+            if(step!=size && step!=-size)return null;
             if(frame.Span==ScrollSpan.Half || frame.Span==ScrollSpan.Page)
                 return Catalog.MeasuredPage(step,frame.Span==ScrollSpan.Half);
             string label=(step<0?"Scroll up":"Scroll down")+(frame.Span==ScrollSpan.Small?" a little":"");
@@ -57,7 +80,12 @@ namespace Batto {
             if(!current.Valid || token.IsCancellationRequested || !Object.ReferenceEquals(catalog,app.Prefs.Catalog) ||
                revision!=catalog.AliasRevision){End("The target changed. Nothing was opened.");return true;}
             if(!RecognitionBudget.Within(elapsed.ElapsedMilliseconds,responseLimit)){Mark(CommandTrace.Code.BudgetExpired);Diagnostics.TurnBudgetEnded();End("Voice target expired or changed. Try again.");return true;}
-            if(frame.Advice==IntentAdvice.None)return false;
+            if(frame.Advice==IntentAdvice.None) {
+                // A known name in the wrong class has no valid proposal.
+                // Consume that refusal before the generic suggestion route.
+                if(frame.Operation!=LocalOperation.Open)return false;
+                End("That name doesn't match the requested app or website.");return true;
+            }
             if(frame.Advice==IntentAdvice.Clarify) {
                 End(frame.Operation==LocalOperation.Scroll ? "Which direction: up or down?" : "Which app or site did you mean? Choose it in the launcher.");return true;
             }

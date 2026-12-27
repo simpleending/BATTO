@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BATTO isolated navigation</title>
+<style>
+body,p{margin:0}
+body{overflow:hidden}
+main{height:100vh;overflow-y:scroll}
+#measurements,#stage{position:fixed;bottom:0}
+#stage{right:0}
+</style>
+<main id="reports" tabindex="0" role="region" aria-label="Reports"></main>
+<div id="measurements" role="status" aria-live="off"></div>
+<div id="stage" role="status" aria-live="off" aria-label="Original pane"></div>
+<script>
+let pane = document.getElementById('reports');
+const stage = document.getElementById('stage');
+const statusRow = document.getElementById('measurements');
+for (let k = 0; k < 68; k++) {
+  const row = document.createElement('p');
+  row.style.height = (70 + k % 4 * 13) + 'px';
+  row.textContent = 'Private report entry ' + k;
+  pane.append(row);
+}
+function measure() {
+  statusRow.setAttribute('aria-label',
+    'Fixture ' + [Math.round(pane.scrollTop), pane.clientHeight, pane.scrollHeight].join('/'));
+}
+let start = null, scheduled = false;
+function initialize() {
+  if (scheduled || (start !== null && pane.scrollTop !== start)) return;
+  pane.scrollTop = 3 * pane.clientHeight;
+  start = pane.scrollTop;
+  measure();
+}
+function replaceAfterSetup() {
+  const original = pane;
+  const position = original.scrollTop;
+  const span = original.clientHeight;
+  const extent = original.scrollHeight;
+  if (position !== 2 * span) return;
+  const copy = original.cloneNode(true);
+  original.replaceWith(copy);
+  pane = copy;
+  copy.scrollTop = position;
+  copy.focus({preventScroll:true});
+  copy.addEventListener('scroll', measure);
+  measure();
+  if (!original.isConnected && copy.isConnected && copy.scrollTop === position &&
+      copy.clientHeight === span && copy.scrollHeight === extent) {
+    stage.setAttribute('aria-label','Replaced pane at identical offset');
+  }
+}
+pane.addEventListener('scroll', () => {
+  measure();
+  if (!scheduled && pane.scrollTop === 2 * pane.clientHeight && start === 3 * pane.clientHeight) {
+    scheduled = true;
+    setTimeout(replaceAfterSetup, 2400);
+  }
+});
+addEventListener('resize', initialize);
+pane.focus({preventScroll:true});
+initialize();
+</script>
+</html>

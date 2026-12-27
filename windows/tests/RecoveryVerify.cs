@@ -155,6 +155,34 @@ class RecoveryVerify {
   Check(part("Confirm").Visibility==System.Windows.Visibility.Collapsed && part("AutoReviewHeading").Visibility==System.Windows.Visibility.Collapsed && !part("Confirm").IsEnabled,"no stale button, even for one animation frame");
   pill.View.Close();
   var names=OfflineGrammar.RoutineVocabulary(new Catalog());
+  foreach(var word in new[]{"scroll up","scroll down"}){
+   int step=word=="scroll up"?-2:2;
+   var weak=new Transcript("indistinct words",false);
+   Check(OfflineGrammar.ScrollReviewStep(weak,word,names)==step,"unmatched dictation can offer a direction for review");
+   Check(OfflineGrammar.ScrollReviewStep(null,word+".",names)==step,"missing primary can offer review only");
+   Check(OfflineGrammar.ScrollReviewStep(new Transcript("scroll",true),word,names)==0,"no review on a clear result");
+   Check(OfflineGrammar.ScrollReviewStep(new Transcript("open calculator",false,reviewApp:true),word,names)==0,"existing app review wins");
+   foreach(string other in new[]{"delete mail","send message","click it","scroll up","scroll down","down","go back","stop","maybe later?","no","should I","don't","hold on","please open something","never mind","yes"})
+    Check(OfflineGrammar.ScrollReviewStep(new Transcript(other,false),word,names)==0,"competing operation or veto cannot prompt scroll: "+other);
+  }
+  foreach(var free in new[]{"up","scroll","should I scroll down","scroll up?","no scroll down","scroll down then up","scroll up a little","scroll in notes","go down","again"})
+   Check(OfflineGrammar.ScrollReviewStep(null,free,names)==0,"full two-word free hypothesis only: "+free);
+  // A second listen can corroborate an exact command, never replace a veto.
+  foreach(var text in new[]{"scroll up","scroll down","scroll down a bit","scroll up a little"}) {
+   var raw=text.Replace("scroll ","Scroll. ")+".";
+   Check(OfflineGrammar.MissingRoutineConfirmation(null,raw,names)==text,"check both directions on missing Windows final: "+text);
+   var first=new Transcript("Scroll the",false);
+   Check(OfflineGrammar.MissingRoutineConfirmation(first,raw,names)==text,"whole recording may resolve a weak prefix");
+   var guess=OfflineGrammar.Pick(first,raw,RecoveryScope.Command,names);
+   Check(guess==null || !guess.Clear,"a free guess alone is insufficient");
+   Check(!Speech.ConfirmsRoutine(new byte[32000],text,names,new CancellationToken(true),raw),"cancel stops replay");
+  }
+  foreach(var text in new[]{"no scroll up","scroll up","go up","up","scroll down a bit","scroll down then up","please stop","scroll down later","should I scroll down","open chrome","type scroll down","don't","scroll back","scroll away","scroll down?"})
+   Check(OfflineGrammar.MissingRoutineConfirmation(new Transcript(text,false),"Scroll down.",names)=="","no overriding competing or qualified text: "+text);
+  foreach(var text in new[]{"scroll","down","page down","again","scroll down?","scroll down then up","scroll or stop","not scroll down","scroll down a bit later","scroll down no scroll up","scroll down in mail"})
+   Check(OfflineGrammar.MissingRoutineConfirmation(null,text,names)=="","no partial, ambiguous or extended replay: "+text);
+  foreach(var first in new[]{new Transcript("scroll",true),new Transcript("scroll",false,guided:true),new Transcript("scroll",false,reviewApp:true),new Transcript("scroll",false,reviewTab:true)})
+   Check(OfflineGrammar.MissingRoutineConfirmation(first,"scroll up",names)=="","no overriding a trusted or guarded result");
   foreach(var phrase in new[]{"scroll down","focus search","restore window","next tab","zoom in","open notepad"}){
    Check(names.Contains(phrase),"existing locally supported intent: "+phrase);
    Check(OfflineGrammar.Pick(new Transcript(phrase,false),phrase,RecoveryScope.Command,names).Clear,"two independent exact matches: "+phrase);

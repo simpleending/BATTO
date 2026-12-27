@@ -271,11 +271,15 @@ namespace Batto {
             var editor=app as Launcher;
             bool control=!dictation && (editor==null || !editor.Reviewing);
             bool commandCapture=control && scope==RecoveryScope.Command;
-            if(!control || !Offline.Enabled)scope=RecoveryScope.None;
+            bool local=control && Offline.Enabled;
+            if(!local)scope=RecoveryScope.None;
             if(scope==RecoveryScope.Command && (recoveryCatalog!=app.Prefs.Catalog || recoveryRevision!=app.Prefs.Catalog.AliasRevision)) {
                 recoveryCatalog=app.Prefs.Catalog;recoveryRevision=recoveryCatalog.AliasRevision;recoveryRoutines=OfflineGrammar.RoutineVocabulary(recoveryCatalog);
             }
-            var captured=new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,scope==RecoveryScope.None?null:Offline,scope,
+            // A pending scroll has no recovery scope. It may still check an
+            // existing reply against the same audio without granting recovery.
+            bool useLocal=local && (scope!=RecoveryScope.None || Voice.ReplyGrammar(grammar));
+            var captured=new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,useLocal?Offline:null,scope,
                 scope==RecoveryScope.Command?recoveryRoutines:null);
             captured.Audio.CommandCapture=commandCapture;
             return captured;
@@ -329,6 +333,32 @@ namespace Batto {
                 if(result!=null)editor.ReviewCommand(result.Text);
                 return;
             }
+            if(!dictation && !handsFree && !approvalCapture && pending==null && current.HasPage &&
+                !current.IsLauncher && (editor==null || !editor.Reviewing)) {
+                bool allowAuto;
+                var move=HeldScroll(app.Prefs.Catalog,result,out allowAuto);
+                if(move!=null) {
+                    Route(current,ScrollSize(move,move.Name,current.AppName),allowAuto);return;
+                }
+            }
+            // Only a deliberate command hold can show this proposal. It
+            // uses the existing target-bound confirmation even in Auto.
+            int reviewStep=capturedTurn.Audio.ReviewScrollStep;
+            if(!dictation && !handsFree && !approvalCapture && pending==null && current.IsBrowser &&
+                current.HasPage && (result==null || !result.Clear) && (reviewStep==2 || reviewStep==-2)){
+                string request=reviewStep==2 ? "scroll down" : "scroll up";
+                var review=app.Prefs.Catalog.Scroll(request);
+                if(review!=null && review.Step==reviewStep){
+                    OfferApproval(current,ScrollSize(review,request,current.AppName));return;
+                }
+            }
+            if(capturedTurn.Audio.UnresolvedScroll && !dictation && !handsFree && !approvalCapture &&
+                pending==null && current.IsBrowser && current.HasPage && !current.IsLauncher &&
+                (editor==null || !editor.Reviewing) && (result==null || (!result.Clear && !result.Website &&
+                !result.Guided && !result.ReviewApp && !result.ReviewTab && !Negative(result.Text)))) {
+                Mark(CommandTrace.Code.NoMatch);
+                End("No scroll. Say 'scroll the page up' or 'scroll the page down'.");return;
+            }
             if(result!=null && result.ReviewTab) {
                 var tab=app.Prefs.Catalog.Exact(result.Text);
                 if(!dictation && (!handsFree || afterWake || Wake=="") && current.IsBrowser &&
@@ -355,7 +385,8 @@ namespace Batto {
                     if(!spoken.StartsWith(Wake+" ",StringComparison.OrdinalIgnoreCase))spoken="";
                     else spoken=spoken.Substring(Wake.Length+1);
                 }
-                if(TryGuide(current,spoken,false,result.Clear || result.Guided,result.Clear))return;
+                if(TryGuide(current,spoken,false,result.Clear || result.Guided,result.Clear,
+                    result.Guided && result.Offline))return;
             }
             if(!dictation && !approvalCapture && pending==null && result!=null && result.Clear) {
                 string utterance=Listening.Match(result,handsFree && !afterWake ? Wake : "");
@@ -374,7 +405,9 @@ namespace Batto {
                 if(Catalog.WebRequest(words) && !words.StartsWith("write on screen ",StringComparison.Ordinal)) {
                     var known=app.Prefs.Catalog.Exact(words);
                     if(known==null) {
-                        var site=Catalog.Address(words,true);
+                        bool unclear;
+                        var site=Catalog.ResolveAddress(words,true,out unclear);
+                        if(unclear){End("Name one browser or paste the exact address.");return;}
                         if(site!=null && result.Website)OfferApproval(current,site);
                         else if(site!=null && result.Clear && !approvalCapture && pending==null &&
                             site.Kind==Kind.Address && site.Path!=null && site.Path.StartsWith("https://www.reddit.com/r/",StringComparison.Ordinal) &&
@@ -419,11 +452,12 @@ namespace Batto {
             if (!dictation && intent.Decision==SpokenDecision.ConfirmationWord) { Stop("Nothing is waiting for confirmation."); return; }
             if (!dictation && intent.Decision==SpokenDecision.Candidate &&
                 (!intent.Item.Launchable || result.Clear || intent.Corrected)) {
-                Route(current,intent.Item,intent.AllowAuto); return;
+                var item=intent.Item.Kind==Kind.Scroll ? ScrollSize(intent.Item,phrase,current.AppName) : intent.Item;
+                Route(current,item,intent.AllowAuto); return;
             }
             if (!dictation && intent.Decision!=SpokenDecision.Preview &&
                 (intent.Decision!=SpokenDecision.Candidate || !intent.Item.Launchable)) {
-                await Suggest(current,phrase);
+                await Suggest(current,phrase,!result.Clear);
                 return;
             }
             bool same=await Task.Run(()=>current.Recheck());
@@ -437,13 +471,15 @@ namespace Batto {
             app.ShowResults(intent.Decision==SpokenDecision.Preview ? intent.Query : intent.Item.Name,true);
         }
 
-        async Task Suggest(Target current,string phrase) {
+        async Task Suggest(Target current,string phrase,bool uncertainSpeech=false) {
             interruptible=handsFree;
             current.GuardInput();
             string request=Catalog.Clean(phrase).TrimEnd('.', '?','!');
             if(!current.Valid || EnglishRequest.BareQuestion(phrase) || !Intent.Eligible(request)) { Mark(CommandTrace.Code.NoMatch);End("Try one action at a time."); return; }
             if(!app.Prefs.CanMatch && !(current.IsBrowser && app.Prefs.CanNavigate && Needle.Eligible(request))) {
-                Mark(CommandTrace.Code.NoMatch);End("No match. Check Voice → Models."); return;
+                Mark(CommandTrace.Code.NoMatch);
+                End(uncertainSpeech ? "I couldn't verify that command. Repeat it or type it." : "No match. Check Voice → Models.");
+                return;
             }
             hud.Show("Finding a match…",handsFree ? "Local model · Mic on" : "Local model · Mic off");
             Phase(4500);

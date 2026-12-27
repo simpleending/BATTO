@@ -15,9 +15,14 @@ namespace Batto {
         internal Task<Transcript> Completed { get { return result; } }
         internal volatile string Partial = "";
         internal volatile bool ShortCommand;
+        internal const int ReplyLimit=72000;
+        internal volatile bool PendingScrollReply;
+        internal bool ReplyReplayTried;
         internal bool CommandCapture; // capture mode, independent of optional decoder availability
         // Per-turn non-routing evidence only. Never store, display or log the words.
         internal bool LocalWordsUnmatched { get; private set; }
+        internal int ReviewScrollStep {get;private set;}
+        internal bool UnresolvedScroll {get;private set;}
         internal static bool HasUnmatchedWords(RecoveryScope scope,Transcript accepted,string decoded) {
             if(scope!=RecoveryScope.Command || accepted!=null || String.IsNullOrEmpty(decoded))return false;
             foreach(char c in decoded)if((c>='a' && c<='z') || (c>='A' && c<='Z'))return true;
@@ -76,16 +81,24 @@ namespace Batto {
                         var observed=Diagnostics;
                         if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.NativeSettled);
                         var local=Offline;
-                        FallbackObservation=scope==RecoveryScope.None || local==null ? VoiceDiagnostics.FallbackStage.NotAvailable :
+                        bool checkReply=local!=null && OfflineGrammar.NeedsReplyCheck(grammar,transcript);
+                        string weakReply=local!=null && native==null && PendingScrollReply &&
+                            !ReplyReplayTried && wake=="" && !CommandCapture ?
+                            OfflineGrammar.ScrollReplyWord(grammar,scope,transcript):"";
+                        bool reviewReply=checkReply || weakReply!="";
+                        string evidence=null;
+                        FallbackObservation=reviewReply ? VoiceDiagnostics.FallbackStage.Withheld :
+                            scope==RecoveryScope.None || local==null ? VoiceDiagnostics.FallbackStage.NotAvailable :
                             transcript!=null && transcript.Clear ? VoiceDiagnostics.FallbackStage.NotNeeded : VoiceDiagnostics.FallbackStage.Withheld;
                         // An absent OS recognizer can return before the first block. The bundled
                         // decoder must see this one normally ended input, not the next microphone turn.
-                        if(local!=null && local.Enabled && scope!=RecoveryScope.None){
+                        if(local!=null && local.Enabled && (scope!=RecoveryScope.None || reviewReply)){
                             var wait=System.Diagnostics.Stopwatch.StartNew();
                             lock(buffer)while(!sealedInput && !aborted && !cancel.IsCancellationRequested && wait.ElapsedMilliseconds<20000)
                                 Monitor.Wait(buffer,Math.Max(1,20000-(int)wait.ElapsedMilliseconds));
                         }
-                        if(local!=null && local.Enabled && !cancel.IsCancellationRequested && OfflineGrammar.CanTry(transcript,scope,OfflineRoutines)){
+                        if(local!=null && local.Enabled && !cancel.IsCancellationRequested &&
+                           (reviewReply || OfflineGrammar.CanTry(transcript,scope,OfflineRoutines))){
                             var pcm=BoundedReplay();
                             FallbackObservation=pcm==null ? VoiceDiagnostics.FallbackStage.OutsideWindow : VoiceDiagnostics.FallbackStage.NoFinal;
                             if(pcm!=null)try{
@@ -96,7 +109,18 @@ namespace Batto {
                                 if(text!=null)FallbackObservation=String.IsNullOrWhiteSpace(text) ? VoiceDiagnostics.FallbackStage.NoWords :
                                     Diagnostics!=null && scope==RecoveryScope.Command && OfflineGrammar.DiagnosticKnownRoutine(OfflineRoutines,text) ?
                                         VoiceDiagnostics.FallbackStage.KnownRoutine : VoiceDiagnostics.FallbackStage.OtherWords;
-                                if(text!=null && !cancel.IsCancellationRequested) {
+                                if(weakReply!="") {
+                                    ReplayObservation=VoiceDiagnostics.ReplayStage.NotEligible;
+                                    if(!cancel.IsCancellationRequested && pcm.Length<=ReplyLimit && OfflineGrammar.Clean(text)==weakReply) {
+                                        if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.ReplayStarted);
+                                        var verified=Speech.ConfirmScrollReply(pcm,weakReply,text,cancel);
+                                        if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.ReplaySettled);
+                                        ReplayObservation=verified==null ? VoiceDiagnostics.ReplayStage.Rejected : VoiceDiagnostics.ReplayStage.Confirmed;
+                                        if(verified!=null)transcript=verified;
+                                    }
+                                }
+                                else if(checkReply)evidence=text;
+                                else if(text!=null && !cancel.IsCancellationRequested) {
                                     var first=transcript;
                                     transcript=OfflineGrammar.Pick(first,text,scope,OfflineRoutines,wake);
                                     // An injected native engine is a complete provider replacement, including
@@ -110,12 +134,20 @@ namespace Batto {
                                         if(confirmed){
                                             ReplayObservation=VoiceDiagnostics.ReplayStage.Confirmed;
                                             transcript=new Transcript(exact,true,offline:true);
+                                        }else if(!cancel.IsCancellationRequested){
+                                            ReviewScrollStep=OfflineGrammar.ScrollReviewStep(first,text,OfflineRoutines);
+                                            // The local decoder heard a whole request but the
+                                            // primary evidence did not permit even a review.
+                                            // Keep no direction and never use this as a command.
+                                            UnresolvedScroll=ReviewScrollStep==0 &&
+                                                OfflineGrammar.ScrollReviewStep(null,text,OfflineRoutines)!=0;
                                         }
                                     }
                                     LocalWordsUnmatched=HasUnmatchedWords(scope,transcript,text);
                                 }
                             }finally{Array.Clear(pcm,0,pcm.Length);}
                         }
+                        if(checkReply)transcript=OfflineGrammar.CheckReply(grammar,transcript,evidence);
                         lock (buffer) return !aborted && sealedInput && !cancel.IsCancellationRequested ? transcript : null;
                     }
                     finally { lock (buffer) {
@@ -129,7 +161,7 @@ namespace Batto {
 
         // Borrow only this completed short reply, until this worker clears its existing buffer.
         internal MemoryStream ReplyReplay() {
-            lock(buffer) return !aborted && sealedInput && written<=72000 ?
+            lock(buffer) return !aborted && sealedInput && written<=ReplyLimit ?
                 new MemoryStream(buffer,0,written,false,false) : null;
         }
         internal Task<Transcript> Finish() {

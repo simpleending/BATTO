@@ -78,14 +78,19 @@ namespace Batto {
             return true;
         }
         static bool Sensitive(string label) {
-            return !Hit.Safe(label) || Regex.IsMatch(label,@"(?i)password|passcode|security.?code|credit.?card|one.?time.?code|access.?token|account.?number");
+            const string special=@"password|passcode|security.?code|credit.?card|one.?time.?code|access.?token|account.?number";
+            if(!Hit.Safe(label) || Regex.IsMatch(label,special,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return true;
+            // Automation IDs often join the same words with underscores,
+            // digits or case changes. Match whole words so "pinned" stays safe.
+            var words=Regex.Replace(label,@"[\W_]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])"," ").ToLowerInvariant();
+            return !Hit.Safe(words) || Regex.IsMatch(words,special+@"|pass (?:word|code)");
         }
-        static bool SafeContext(IUIAutomationElement node,Target t) {
+        static bool SafeContext(IUIAutomationElement node,IntPtr owner) {
             // Inspect metadata only, within this owning window. A sensitive parent is a veto.
             for(int depth=0;depth<16 && node!=null;depth++) {
                 if(node.CurrentIsPassword!=0 || Sensitive(node.CurrentName??"") ||
                    Sensitive(node.CurrentAutomationId??"") || Sensitive(node.CurrentHelpText??""))return false;
-                if(node.CurrentNativeWindowHandle==t.Handle)return true;
+                if(node.CurrentNativeWindowHandle==owner)return true;
                 node=Page.Client.RawViewWalker.GetParentElement(node);
             }
             return false;
@@ -93,7 +98,7 @@ namespace Batto {
         static IUIAutomationElement SafeNode(IntPtr h,Target t,bool literal) {
             var el=Page.Client.ElementFromHandle(h);
             return el.CurrentNativeWindowHandle==h && el.CurrentIsPassword==0 && el.CurrentIsEnabled!=0 &&
-                   el.CurrentIsOffscreen==0 && Hit.Safe(el.CurrentName??"") && (!literal || SafeContext(el,t)) ? el : null;
+                   el.CurrentIsOffscreen==0 && Hit.Safe(el.CurrentName??"") && (!literal || SafeContext(el,t.Handle)) ? el : null;
         }
         static string Value(IntPtr h,int length) {
             if(length<0 || length>60000)return null;
@@ -122,7 +127,7 @@ namespace Batto {
                 if(!Plain(h,current,tid,literal,out multiple)) {
                     // A focused unsafe Edit is a refusal, not permission to select a different editor.
                     var type=new StringBuilder(80);
-                    if(!literal || GetClassName(h,type,80)==0 || type.ToString()=="Edit" || !SafeContext(Page.Client.ElementFromHandle(h),current))return null;
+                    if(!literal || GetClassName(h,type,80)==0 || type.ToString()=="Edit" || !SafeContext(Page.Client.ElementFromHandle(h),current.Handle))return null;
                     var found=new List<IntPtr>();int visits=0;
                     EnumChildWindows(current.Handle,(candidate,data)=>{
                         if(++visits>128)return false;
@@ -207,8 +212,9 @@ namespace Batto {
                    !GetGUIThreadInfo(tid,ref info) || (info.Active!=Target.Handle && !(Literal && discovered && info.Active==field)) || info.Focus!=field)return false;
                 if(Literal) {
                     var safe=SafeNode(field,Target,true);
+                    if(safe==null || (safe.CurrentName??"")!=Label || Page.Client.CompareElements(node,safe)==0)return false;
                     var current=Value(field,length);
-                    if(safe==null || (safe.CurrentName??"")!=Label || Page.Client.CompareElements(node,safe)==0 || current==null || Digest(current)!=beforeDigest ||
+                    if(current==null || Digest(current)!=beforeDigest ||
                         !Read(field,0xB0,out now) || now!=range || !LiteralFocus(Target,field) ||
                         !Read(field,0xD5,out limit) || expected.Length>limit)return false;
                 }

@@ -54,6 +54,13 @@ namespace Batto {
         // A model can suggest a candidate only for a request. Do not turn a
         // discussion, condition or unsupported distance into a simpler command.
         static readonly Regex discussion=new Regex(@"\b(?:if|unless|when|whether|should|would i|could i|can i|how|why|what|who|where|explain|heard|said|says|told|know)\b",RegexOptions.CultureInvariant);
+        // Keep the two local ranking paths on the same input policy. Neither
+        // can express a browser choice, a new tab, or an arbitrary URL.
+        internal static readonly Regex Protected=new Regex(@"\b(password|passcode|login|pin|otp|secret|account number|credit card|payment|pay|checkout|buy|purchase|order|send|submit|publish|delete|remove|erase|transfer|execute|install|uninstall|shutdown|confirm|close)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        internal static bool CanRank(string text) {
+            return text!=null && Regex.IsMatch(text,@"\A[a-z][a-z0-9 ]{3,126}\z") &&
+                Scope(text)!=SuggestionScope.None && !Protected.IsMatch(text) && !Regex.IsMatch(text,@"\b(no|yes|not|never|dont|don|cannot|without|stop|cancel|or|and|then|instead|actually|undo|type|paste|write on screen|i mean)\b");
+        }
         // Preserve the requested class of target when an exact route declines.
         // A general scorer cannot select a URL, a browser, a tab or a distance.
         internal static SuggestionScope Scope(string request) {
@@ -66,7 +73,7 @@ namespace Batto {
             bool app=body.StartsWith("restore ",StringComparison.Ordinal) || Regex.IsMatch(body,@"\b(?:app|application|program)\b");
             bool named=Regex.IsMatch(body,@"\A(?:open|launch|start|load|bring up|pull up|switch to) ");
             if(named || site || app) {
-                if((site && app) || Regex.IsMatch(body,@"\b(?:in|using|with|via) "))return SuggestionScope.None;
+                if((site && app) || Regex.IsMatch(body,@"\b(?:in|on|using|with|via|dot|slash) "))return SuggestionScope.None;
                 if(site)return SuggestionScope.Site;
                 if(app)return SuggestionScope.App;
                 return SuggestionScope.Named;
@@ -91,6 +98,15 @@ namespace Batto {
         static readonly Regex small=new Regex(@"\A(?:just )?(?:slightly|(?:a )?(?:bit|little(?: bit)?|tad|(?:tiny|wee) bit)(?: (?:more|further|farther))?)\z",RegexOptions.CultureInvariant);
         static readonly Regex page=new Regex(@"\A(?:a|one)(?: (?:full|whole))? page\z",RegexOptions.CultureInvariant);
         static readonly Regex half=new Regex(@"\Ahalf (?:a |the |one )?page\z",RegexOptions.CultureInvariant);
+
+        // An unresolved movement with multiple directions is a request for
+        // clarification. Do not split it into unrelated launcher search terms.
+        internal static bool CompetingDirections(string phrase) {
+            var m=movement.Match(Body(phrase) ?? Catalog.CommandText(phrase));
+            if(!m.Success)return false;
+            string tail=m.Groups["body"].Value;
+            return !tail.StartsWith("to ",StringComparison.Ordinal) && direction.Matches(tail).Count>1;
+        }
 
         internal static LocalIntentFrame Scroll(string body) {
             if(body==null)return null;

@@ -6,7 +6,7 @@ namespace Batto {
     // The decoder only suggests words. This narrow vocabulary is deliberately not the general
     // control resolver. No dictation, shell, URL, send, payments, filenames or arbitrary apps.
     static class OfflineGrammar {
-        static string Clean(string value) {
+        internal static string Clean(string value) {
             if(String.IsNullOrEmpty(value) || value.Length>96)return "";
             foreach(char c in value)if(c<32 || c>126)return "";
             var s=value.Trim().ToLowerInvariant().TrimEnd('.','!');
@@ -24,6 +24,37 @@ namespace Batto {
         }
         static bool Affirm(string s){return Speech.Affirms(s);}
         static bool Neg(string s){return Voice.Negative(s);}
+        // Registered reply grammars alone can request corroboration. Keep an
+        // explicit "no" or "cancel" immediate even if the other engine is busy.
+        internal static bool NeedsReplyCheck(string[] grammar,Transcript native) {
+            if(native==null || !Voice.ReplyGrammar(grammar))return false;
+            string word=Voice.NormalizeReply(native.Text);
+            if(Neg(word))return word=="stop" || Array.IndexOf(Voice.NoWords,word)<0;
+            return native.Clear && Array.IndexOf(grammar,word)>=0;
+        }
+
+        // The local opinion is a veto, never a replacement for the bound reply.
+        // Only ordinary affirmatives in this grammar can substitute for each
+        // other. A protected target echo must agree in full.
+        internal static Transcript CheckReply(string[] grammar,Transcript native,string alternate) {
+            if(!NeedsReplyCheck(grammar,native))return native;
+            string before=Clean(native.Text), heard=Clean(alternate);
+            if(Neg(before)) {
+                if(heard=="")return native;
+                return (before=="stop"?heard=="stop":Neg(heard))?native:null;
+            }
+            if(before=="" || heard=="" || native.Fragmented || native.Guided || native.ReviewApp || native.ReviewTab)return null;
+            return before==heard || (Affirm(before) && Affirm(heard) && Array.IndexOf(grammar,heard)>=0)?native:null;
+        }
+        // An ordinary weak answer can nominate a replay only on the registered
+        // grammar. A generic dictation or another pending action cannot opt in.
+        internal static string ScrollReplyWord(string[] grammar,RecoveryScope scope,Transcript native) {
+            if(scope!=RecoveryScope.None || !Object.ReferenceEquals(grammar,Voice.ApprovalWords) ||
+               native==null || native.Clear || native.Guided || native.ReviewApp || native.ReviewTab ||
+               native.Fragmented || native.Offline)return "";
+            string word=Clean(native.Text);
+            return Affirm(word)?word:"";
+        }
         static bool Blocks(string s){
             foreach(var w in s.Replace("'","").Replace(","," ").Replace("."," ").Split(' '))
                 if(w=="not"||w=="dont"||w=="never"||w=="no"||w=="nah"||w=="nope"||w=="cancel"||w=="stop"||w=="and"||w=="or"||w=="instead")return true;
@@ -133,7 +164,81 @@ namespace Batto {
             if(set==null)return new string[0];
             var words=new List<string>(set.Apps.Keys);words.AddRange(set.Sites.Keys);return words.ToArray();
         }
+        // Only a complete directional request from the installed gesture catalog can
+        // nominate a scroll for acoustic replay. No inference from a bare direction.
+        internal static string ScrollReplayName(HashSet<string> vocabulary,string raw) {
+            var set=vocabulary as RoutineSet;
+            string q=PausedControl(set,raw);
+            string[] words=q.Split(' ');
+            if(words[0]!="scroll" || (words.Length!=2 && words.Length!=4))return "";
+            // Preserve the explicit page noun. Acoustic confirmation must match
+            // the whole catalog entry, including the direction and any amount.
+            if(words.Length==4 && words[1]=="the" && words[2]=="page")
+                return words[3]=="up" || words[3]=="down" ? q : "";
+            if(words[1]!="up" && words[1]!="down")return "";
+            return words.Length==2 || (words[2]=="a" && (words[3]=="bit" || words[3]=="little")) ? q : "";
+        }
+        internal static string[] ScrollVerificationWords(HashSet<string> vocabulary) {
+            var set=vocabulary as RoutineSet;
+            return set==null ? new string[0] : new List<string>(set.PauseControls).ToArray();
+        }
+        static bool CompatibleScrollPrefix(string text,string expected) {
+            if(text=="")return true;
+            if(text.EndsWith(" the",StringComparison.Ordinal) || text.EndsWith(" that",StringComparison.Ordinal))
+                text=text.Substring(0,text.LastIndexOf(' '));
+            return text=="scroll" || text==expected;
+        }
+        static bool CommandHead(string head) {
+            switch(head){
+            case "open":case "launch":case "start":case "close":case "run":case "send":case "delete":
+            case "pay":case "post":case "submit":case "install":case "remove":case "switch":case "read":
+            case "type":case "write":case "press":case "click":case "visit":case "search":case "show":
+            case "scroll":case "move":case "copy":case "paste":case "lock":case "unlock":case "go":
+            case "pause":case "abort":case "undo":case "wrong":
+            case "confirm":case "yes":case "yeah":case "yep":return true;
+            }
+            return false;
+        }
+        // A push-to-talk review is never a Transcript or an Auto decision. Keep
+        // only a direction, and refuse competing operations, qualifiers and vetoes.
+        internal static int ScrollReviewStep(Transcript first,string guess,HashSet<string> vocabulary) {
+            if(first!=null && (first.Fragmented || first.Offline))return 0;
+            var words=ScrollReplayName(vocabulary,guess);
+            // Reuse the English envelope only for an explicit review. Do not
+            // change the exact acoustic replay vocabulary or infer a missing
+            // direction, amount, target or follow-up from a partial utterance.
+            if(words=="" && guess!=null && guess.Length<=96) {
+                var body=EnglishRequest.Body(guess);
+                if(body=="scroll up" || body=="scroll down")words=ScrollReplayName(vocabulary,body);
+            }
+            int step=words=="scroll up" ? -2 : words=="scroll down" ? 2 : 0;
+            if(step==0 || first==null)return step;
+            if(first.Clear || first.Guided || first.Website || first.ReviewTab || first.ReviewApp)return 0;
+            string q=Clean(first.Text);
+            // A fully understood request such as "would you mind scrolling up"
+            // has a direction of its own. It must agree with the other decoder.
+            // Preserve the separate verification path for bare catalog commands.
+            if(q!="" && q!=words && !Blocks(q) && EnglishRequest.Body(first.Text)==words)return step;
+            if(q=="" || first.Text.Contains("?") || Blocks(q) || Voice.Negative(q) || Speech.Affirms(q) ||
+                vocabulary.Contains(q) || RoutineName(vocabulary,q)!="")return 0;
+            string[] tokens=Catalog.CommandText(q).Split(' ');
+            if(tokens.Length>4)return 0;
+            foreach(string token in tokens)
+                if(CommandHead(token) || token=="up" || token=="down" || token=="should" ||
+                    token=="would" || token=="could" || token=="hold" || token=="wait" ||
+                    token.EndsWith("n't",StringComparison.Ordinal))return 0;
+            return step;
+        }
         internal static string MissingRoutineConfirmation(Transcript first,string guess,HashSet<string> vocabulary) {
+            if(first!=null && (first.Fragmented || first.Offline))return "";
+            var scroll=ScrollReplayName(vocabulary,guess);
+            if(scroll!="") {
+                if(first==null)return scroll;
+                if(first.Clear || first.Guided || first.ReviewTab || first.ReviewApp || first.Website)return "";
+                string primary=Clean(first.Text);
+                if(primary=="" && !String.IsNullOrWhiteSpace(first.Text))return "";
+                return CompatibleScrollPrefix(primary,scroll) ? scroll : "";
+            }
             var name=RoutineName(vocabulary,guess);
             if(name=="")return "";
             if(first==null)return name;
@@ -153,23 +258,21 @@ namespace Batto {
             if(first.Clear || first.Guided || first.ReviewTab || first.Website || Blocks(text) ||
                 RoutineName(vocabulary,text)!="")return "";
             // Do not reinterpret an intelligible but incompatible intent as an app launch.
-            var head=Catalog.CommandText(text).Split(' ')[0];
-            switch(head){
-            case "open":case "launch":case "start":case "close":case "run":case "send":case "delete":
-            case "pay":case "post":case "submit":case "install":case "remove":case "switch":case "read":
-            case "type":case "write":case "press":case "click":case "visit":case "search":case "show":
-            case "scroll":case "move":case "copy":case "paste":case "lock":case "unlock":case "go":
-            case "confirm":case "yes":case "yeah":case "yep":return "";
-            }
-            return name;
+            return CommandHead(Catalog.CommandText(text).Split(' ')[0]) ? "" : name;
         }
         internal static bool CanTry(Transcript native,RecoveryScope scope,HashSet<string> routines=null) {
             if(scope==RecoveryScope.None)return false;
             if(native==null)return true;
-            if(native.Clear || native.Guided || Blocks(Clean(native.Text)))return false;
+            string word=Clean(native.Text);
+            if(native.Clear || Blocks(word))return false;
+            // Windows assigns the direction to a fixed rule but dictates the
+            // pane name. Only these two slots may seek independent evidence.
+            if(native.Guided)return scope==RecoveryScope.Command && !native.Fragmented &&
+                !native.Website && !native.ReviewApp && !native.ReviewTab && !native.Offline &&
+                (word.StartsWith("scroll down in ",StringComparison.Ordinal) ||
+                 word.StartsWith("scroll up in ",StringComparison.Ordinal));
             // Windows can label a perfectly ordinary weak local phrase as eligible
             // for its web grammar. Only a catalogued installed app may cross here.
-            string word=Clean(native.Text);
             if(native.Website && scope!=RecoveryScope.Command) {
                 // SAPI also marks literal words from its local grammar as web-eligible.
                 // No URLs, generic browser commands or unrelated words enter the reply path.
@@ -184,15 +287,32 @@ namespace Batto {
             return !native.Website || (scope==RecoveryScope.Command && RoutineName(routines,word)!="");
         }
         internal static Transcript Pick(Transcript native,string alternate,RecoveryScope scope,HashSet<string> routines=null,string wake="") {
+            // Multiple Windows segments or a rejected span can leave only
+            // part of a command. A second decoder cannot restore authority to
+            // that fragment or corroborate a prior result from itself.
+            if(scope==RecoveryScope.Command && native!=null) {
+                if(native.Fragmented && !Neg(native.Text))return null;
+                if(native.Offline)return native;
+            }
             if(!CanTry(native,scope,routines))return native;
             string before=native==null?"":Clean(native.Text), heard=Clean(alternate);
+            if(native!=null && native.Guided) {
+                // CanTry admits only a completed named scroll here. Keep
+                // the original name and never substitute the other guess.
+                var pane=PaneRequest.Parse(before);
+                var other=PaneRequest.Parse(heard);
+                if(pane==null || other==null || pane.Name=="" || pane.Name!=other.Name ||
+                    pane.Direction!=other.Direction || Blocks(heard))return null;
+                return new Transcript(native.Text,false,guided:true,offline:true);
+            }
             // A complete, literal fallback for the brand name; never accept approximate people/nouns
             // (e.g. "Beto", "battle", "bottle") or a wake-plus-command from free transcription.
             if(scope==RecoveryScope.Wake)return wake!="" && (heard==wake || wake=="hey batto" && heard=="start voice") &&
                 (before=="" || before==wake || before==heard) ?
                 new Transcript(wake,true,offline:true):native;
             if(scope!=RecoveryScope.Command){
-                if(Neg(heard))return new Transcript("no",false,offline:true);
+                // Stopping listening and dismissing one proposal are distinct effects.
+                if(Neg(heard))return new Transcript(heard=="stop"?"stop":"no",false,offline:true);
                 // A bare guess cannot approve, even if the decoder printed "yes". A target echo
                 // may confirm a uniquely bound benign action; it cannot authorize closing a tab.
                 if(scope==RecoveryScope.ReplyBoundCloseTab) {
@@ -248,6 +368,16 @@ namespace Batto {
             if(lex!=null && native!=null && !native.ReviewApp && !native.ReviewTab) {
                 string control=PausedControl(lex,native.Text);
                 if(control!="" && control==PausedControl(lex,alternate))return new Transcript(control,true,offline:true);
+                // A weak Windows result may contain several joined segments or omit
+                // rejected speech. Only one whole, independent match can corroborate
+                // an endpoint or the existing document-bound repeat operation.
+                if(!native.Fragmented && !native.Website && !native.Offline && before==heard && heard.Contains(" ")) {
+                    var pane=PaneRequest.Parse(heard);
+                    var action=Guided.Parse(heard);
+                    if(action!=null && action.Text==heard &&
+                       (action.Verb=="again" || (action.Verb=="pane" && pane!=null && pane.Endpoint && pane.Name=="")))
+                        return new Transcript(heard,true,offline:true);
+                }
             }
             var c=Command(heard);
             // A weak constrained grammar may hear only a prefix of unrelated or negated

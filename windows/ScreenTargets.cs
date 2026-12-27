@@ -114,11 +114,18 @@ namespace Batto {
         }
         internal static IUIAutomationElement ScrollPane(IUIAutomationElement root,string name) {
             if(name=="")return root;
-            var panes=root.FindAll(Descendants,queries.Value.Scrollable);
+            return UniqueScrollPane(root.FindAll(Descendants,queries.Value.Scrollable),name);
+        }
+        internal static IUIAutomationElement UniqueScrollPane(IUIAutomationElementArray panes,string name) {
+            if(panes==null || String.IsNullOrWhiteSpace(name))return null;
+            // Composer aliases and partial words can select a different pane
+            // or obscure a unique full label when two panes share a word.
+            string wanted=Catalog.Clean(name);
             IUIAutomationElement found=null;
             for(int i=0;i<panes.Length;i++) {
                 var n=panes.GetElement(i);
-                if(n.CurrentIsPassword!=0 || !Hit.Matches(n.CurrentName??"",name))continue;
+                if(n==null)return null;
+                if(n.CurrentIsPassword!=0 || Catalog.Clean(n.CurrentName??"")!=wanted)continue;
                 if(found!=null)return null;
                 found=n;
             }
@@ -204,7 +211,10 @@ namespace Batto {
         bool MoveFocusedPane(PaneRequest request,Func<IUIAutomationElement> focused) {
             if(focused==null || page==null || !Valid){TraceMark(CommandTrace.Code.ScopeFailed);return false;}
             int direction=request.Direction;
-            var pane=Page.ActiveScrollPane(page.Document,direction,focused(),TraceAttempt);
+            var pane=Page.ActiveScrollPane(page.Document,direction,focused(),TraceAttempt,()=>{
+                if(request.Endpoint && Valid)
+                    ScrollFailure=direction<0?"Already at the top.":"Already at the bottom.";
+            });
             if(pane==null)return false;
             TraceMark(CommandTrace.Code.PaneSelected);
             var fresh=Page.Read(owner,false);
@@ -215,13 +225,14 @@ namespace Batto {
                 !Page.WithinDocument(check,fresh.Document,false)){TraceMark(CommandTrace.Code.PaneChanged);return false;}
             IUIAutomationScrollPattern p;double before;
             if(!Page.CurrentScrollPosition(check,out p,out before) || !ScrollMeasurement.CanMove(before,direction))return false;
-            var geometry=new ScrollGeometry(check,p);
+            var geometry=new ScrollGeometry(check,p,IsBrowser);
             if(!geometry.Matches(check,p))return false;
             double view=geometry.View;
             double goal=request.Goal(before,view);
             if(!ScrollMeasurement.Progressed(before,goal,direction))return false;
             uint inputStamp;bool observe=CaptureScrollInput(out inputStamp);
             if(!ClaimScroll(check,geometry,before,null,out p))return false;
+            ScrollFailure="The scroll was requested but the page did not confirm movement. Check before repeating.";
             TraceDispatch();p.SetScrollPercent(-1,goal);
             int step=request.Endpoint?0:direction*(request.WholePage?2:HalfStep);
             return CompleteScroll(check,geometry,before,direction,step,
@@ -251,7 +262,7 @@ namespace Batto {
             IUIAutomationScrollPattern p;double before;
             if(!Page.CurrentScrollPosition(node,out p,out before) || !ScrollMeasurement.Usable(before) ||
                 !Page.WithinDocument(node,page.Document,false))return false;
-            var geometry=new ScrollGeometry(node,p);
+            var geometry=new ScrollGeometry(node,p,IsBrowser);
             if(!geometry.Matches(node,p) || (back && (!ScrollMeasurement.SamePosition(prior,before) || !last.verifiedGeometry.Matches(node,p))))return false;
             double view=geometry.View;
             double goal=back ? last.beforeMove : request.Goal(before,view);

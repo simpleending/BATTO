@@ -13,13 +13,20 @@ namespace Batto {
                 Personal.Steps(text)!=null;
         }
         Item ScrollSize(Item item,string phrase,string owner) {
-            if(phrase!="scroll up" && phrase!="scroll down")return item;
-            var rule=Personal.Rules(app.Prefs.Profile,owner).LastOrDefault(p=>p[1]=="scroll");
-            if(rule==null && app.Prefs.ScrollBy==2) {
+            return ApplyScrollSize(item,phrase,owner,app.Prefs.Profile,app.Prefs.ScrollBy);
+        }
+        internal static Item ApplyScrollSize(Item item,string phrase,string owner,string profile,byte scrollBy) {
+            // Resolve preferences only after the action and direction are bound.
+            // Never override a requested distance, pane, repeat or correction.
+            phrase=EnglishRequest.Body(phrase);
+            if(item.Kind!=Kind.Scroll || item.Guide!=null || item.ExplicitPage || item.RepeatAmount ||
+               !((phrase=="scroll up" && item.Step==-2) || (phrase=="scroll down" && item.Step==2)))return item;
+            var rule=Personal.Rules(profile,owner).LastOrDefault(p=>p[1]=="scroll");
+            if(rule==null && scrollBy==2) {
                 string q=phrase+" half a page";
                 return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=item.Step,Guide=Guided.Parse(q)};
             }
-            if(rule==null && app.Prefs.ScrollBy==1)return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)};
+            if(rule==null && scrollBy==1)return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)};
             if(rule==null || rule[3]=="normal")return item;
             return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)*(rule[3]=="small"?1:2)};
         }
@@ -35,7 +42,8 @@ namespace Batto {
             var prefs=app.Prefs;
             if(q.StartsWith("draft ") || q=="rewrite this" || q.StartsWith("use snippet ")) {
                 if(traceAttempt!=null)traceAttempt.Identify(CommandTrace.Operation.Review);
-                var body=Regex.Replace(raw,@"(?i)^draft (?:a reply )?(?:saying )?","");
+                var body=q.StartsWith("draft ") ? LiteralDraft.ReplyBody(raw) : raw;
+                if(body==null){End("What should the reply say? Try 'draft a reply saying' followed by your words.");return true;}
                 bool literal=q.StartsWith("use snippet ");
                 if(literal && !prefs.Snippets.TryGetValue(q.Substring(12).Trim(),out body)){End("Choose a saved snippet name.");return true;}
                 ReviewFromCommand(current,body,q=="rewrite this",literal);return true;

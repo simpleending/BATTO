@@ -88,6 +88,12 @@ Try **jump to the search field**, **put the cursor in the reply box** or **scrol
 
 ## Write on the screen
 
+Open **Settings → Voice → Screen writing** to check whether Windows can recognize English dictation. Enable voice and screen writing, then save. Screen writing is on by default for existing users. Turning it off leaves circles, arrows and underlines available.
+
+If English recognition is missing, select **Download English speech**. Review the prompt and choose **Download and install**. Windows requests administrator approval and installs US English speech recognition and any required language components through its configured update source. Windows may need a restart. BATTO never starts this download just because you opened Settings.
+
+This feature displays the words you dictate. It does not generate replies, enter text into an app or send a message.
+
 1. Place the pointer near the area you want to mark before speaking.
 2. Say **circle here**, **underline here** or **point here**. Use the configured wake phrase in wake mode. For a text note, hold the talk shortcut and say **write on screen hello world**. Release to show the words after “write on screen”. Notes are limited to 160 characters and require push to talk.
 3. Use **Esc** or **clear annotations** to remove the mark. One mark is visible at a time. It disappears when the target changes, the next push-to-talk turn starts, or the target expires within 35 seconds of the initial command.

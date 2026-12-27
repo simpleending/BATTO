@@ -5,6 +5,19 @@ using System.Linq;
 namespace Batto {
     // Prefix recognition only. The finalized transcript suffix is opaque text, never a command.
     internal static class LiteralDraft {
+        // An empty instruction is not a reply. Only consume complete command
+        // words. Keep the user's suffix intact for the existing draft review.
+        internal static string ReplyBody(string raw) {
+            if(String.IsNullOrWhiteSpace(raw))return null;
+            var m=Regex.Match(raw,@"\Adraft +(?:(?<reply>a +reply)(?= |[.!?]*\z) *)?(?:(?<saying>saying)(?= |[.!?]*\z) *)?",
+                RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+            if(!m.Success)return null;
+            string body=raw.Substring(m.Length);
+            if(!Valid(body) || body.Trim(' ','.','!','?').Length==0)return null;
+            if(m.Groups["reply"].Success && !m.Groups["saying"].Success &&
+                Regex.IsMatch(body,@"\A(?:to\b|for +me\b)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))return null;
+            return body;
+        }
         static readonly Regex prefix=new Regex(@"\A(?:please )?(?:type|dictate)(?=\s|$)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         internal static bool IsRequest(string input){return input!=null && prefix.IsMatch(input);}
         internal static string Payload(string input) {

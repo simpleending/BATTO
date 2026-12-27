@@ -71,7 +71,12 @@ namespace Batto {
                 Start(0,false,(hints.Grid.IsEmpty ? "focus " : "grid ")+n);
             return true;
         }
-        bool TryGuide(Target current,string input,bool keyboard,bool clear,bool final=true) {
+        // A free Windows pane name can suggest a review. Only a complete
+        // local command or a matching independent name may retain Auto.
+        internal static bool GuideConfidence(Guided action,bool clear,bool final,bool paneMatched) {
+            return clear && action!=null && (action.Verb!="pane" || final || paneMatched);
+        }
+        bool TryGuide(Target current,string input,bool keyboard,bool clear,bool final=true,bool paneMatched=false) {
             if(String.IsNullOrWhiteSpace(input))return false;
             var phrase=Catalog.Clean(input);
             if(PersonalAction(current,input,keyboard,clear))return true;
@@ -103,6 +108,7 @@ namespace Batto {
             }
             var a=Guided.Parse(input);
             if(a==null)return false;
+            clear=GuideConfidence(a,clear,final,paneMatched);
             a.ExactLocal=clear || keyboard;
             if(a.Browser!="" && (!current.IsBrowser || current.AppName!=a.Browser)) {
                 End("Choose a tab in "+Catalog.BrowserLabel(a.Browser)+" first.");return true;

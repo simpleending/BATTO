@@ -388,9 +388,79 @@ sealed partial class Private : IWindowScope {
             Console.WriteLine("PASS normal browser Leave/Cancel warning preserved both tabs; neither dialog option was selected");
         }
     }
+    // The fixed local page reports real scrollY through its test status. This is
+    // independent of UIA's percentage, anchor geometry and BATTO's verdict.
+    int[] Layout(bool loading=false) {
+        if(!Active)throw new Exception("Lost private document");
+        var u=Page.Client;
+        var status=u.ElementFromHandle(Hwnd).FindFirst(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30011,"measurements"));
+        var m=System.Text.RegularExpressions.Regex.Match(status==null?"":status.CurrentName??"",@"^Fixture (\d+)/(\d+)/(\d+)$");
+        if(!m.Success && loading)return null;
+        if(!m.Success)throw new Exception("Missing private page measurement");
+        return new[]{int.Parse(m.Groups[1].Value),int.Parse(m.Groups[2].Value),int.Parse(m.Groups[3].Value)};
+    }
+    async Task<int[]> StableLayout(int initialPages,int minimumPages) {
+        // A matching window title can precede the accessibility tree. Wait for
+        // the fixture's independent layout before constructing the first turn.
+        // Never retry Pin, dispatch or verification.
+        int[] first=null,observed=null;
+        for(int i=0;i<30;i++) {
+            if(!Active)throw new Exception("Lost private fixture before readiness");
+            int[] layout=null;
+            try {layout=await Task.Run(()=>Layout(true));}
+            catch(System.Runtime.InteropServices.COMException) {}
+            if(layout!=null)observed=layout;
+            if(layout!=null && layout[0]==initialPages*layout[1] && layout[1]>0 && layout[2]>=layout[1]*minimumPages) {
+                if(first!=null && first.SequenceEqual(layout))return layout;
+                first=layout;
+            }else first=null;
+            await Task.Delay(120);
+        }
+        throw new Exception("Private fixture layout did not settle "+(observed==null?"no readings":String.Join("/",observed)));
+    }
+#if !SCROLL_SPEECH && !SCROLL_LIST_GUARD
+    async Task ScrollDocument() {
+        var first=await StableLayout(0,3);
+        foreach(int step in new[]{2,-2,1,-1,-2}){
+            using(var target=new Target(this)){
+                var trace=new CommandTrace();
+                trace.Start();
+                target.TraceAttempt=trace.Begin(CommandTrace.Input.Typed);
+                if(!await Task.Run(()=>target.Pin()))throw new Exception("Unbound private browser");
+                var before=await Task.Run(()=>Layout());
+                if((step==2 && before[0]!=0) || before[1]!=first[1] || before[2]!=first[2])
+                    throw new Exception("Fixture layout changed before scroll");
+                bool moved=await Task.Run(()=>{
+                    if(Math.Abs(step)==2)return target.Scroll(step);
+                    var page=Page.Read(this,false);
+                    if(page==null)throw new Exception("Missing document for synthetic pointer");
+                    var doc=page.Document;
+                    var r=doc.CurrentBoundingRectangle;
+                    var pt=new System.Drawing.Point(r.left+32,r.top+20);
+                    return target.ScrollWithFocus(step,null,()=>Page.PointerScrollPane(this,doc,doc,pt,Math.Sign(step)));
+                });
+                await Task.Delay(450);
+                var after=await Task.Run(()=>Layout());
+                int dy=after[0]-before[0];
+                bool boundary=step<0 && before[0]==0;
+                trace.End(target.TraceAttempt,CommandTrace.Code.Finished);
+                var report=trace.Snapshot();
+                Console.WriteLine("turn {0} {1}",step,report.Split(new[]{"\r\n"},StringSplitOptions.RemoveEmptyEntries).Last());
+                Console.WriteLine("step {0}, verified {1}, scrollY {2} -> {3}, viewport {4}, extent {5}",
+                    step,moved,before[0],after[0],after[1],after[2]);
+                if(!report.Contains(boundary?"dispatch=0 observed":"dispatch=1 observed") ||
+                    report.Contains("ms EffectVerified")!=moved || report.Contains("intermediate stages truncated") ||
+                    moved==boundary || (boundary ? dy!=0 : Math.Sign(dy)!=Math.Sign(step)) ||
+                    after[1]!=first[1] || after[2]!=first[2] || (step<0 && after[0]!=0) ||
+                    (step==2 && Math.Abs(dy-first[1])>1) || (step==1 && dy>=first[1]))
+                    throw new Exception("Scroll disagreed with independent layout. "+target.ScrollFailure);
+            }
+        }
+    }
+#endif
     async Task Run(string name) {
         desktop=name;
-        var path=Path.Combine(Root,mode=="guide"?"guide.html":mode=="tabchrome" || mode=="dirtytab"?"tabchrome.html":"page.html");
+        var path=Path.Combine(Root,mode=="scroll"?"scroll.html":mode=="guide"?"guide.html":mode=="tabchrome" || mode=="dirtytab"?"tabchrome.html":"page.html");
         var chrome=App=="msedge" ? @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" : @"C:\Program Files\Google\Chrome\Application\chrome.exe";
         if(browser=="chromium") {
             chrome=Environment.GetEnvironmentVariable("BATTO_TEST_CHROMIUM");
@@ -406,6 +476,7 @@ sealed partial class Private : IWindowScope {
         if(Directory.Exists(profile))throw new Exception("Duplicate test profile");
         if(Desk(GetCurrentThreadId())!=name || Win.GetForegroundWindow()!=IntPtr.Zero)throw new Exception("Noninteractive desktop required");
         string flags="--user-data-dir=\""+profile+"\" --no-first-run --no-default-browser-check --disable-extensions --disable-background-networking --disable-sync --disable-component-update --disable-default-apps --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-breakpad --disable-features=msEdgeFirstRunExperience,msEdgeShowFirstRunExperience --noerrdialogs --window-size=1060,840 --host-resolver-rules=\"MAP * ~NOTFOUND\" ";
+        if(mode=="scroll")flags+="--disable-background-mode "+(browser=="edge"?"--inprivate ":"--incognito ");
         var url=new Uri(path).AbsoluteUri;
         if(browser=="firefox") {
             Directory.CreateDirectory(profile);
@@ -423,6 +494,7 @@ sealed partial class Private : IWindowScope {
             Pid=process.Id;
             // Retain the original process handle for an accurate exit code.
             var handle=process.Handle;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo failed=null;
             try {
                 for(int i=0;i<220&&!process.HasExited;i++) {
                     await Task.Delay(150);
@@ -469,20 +541,39 @@ sealed partial class Private : IWindowScope {
                 if(!Active)throw new Exception("Missing verified private test window, first process "+
                     (process.HasExited ? "exited "+process.ExitCode : "running"));
                 await Task.Delay(600);
-                if(mode=="tabchrome" || mode=="dirtytab")await NativeTabs(mode=="dirtytab");else if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
+                if(mode=="scroll")await ScrollDocument();else if(mode=="tabchrome" || mode=="dirtytab")await NativeTabs(mode=="dirtytab");else if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
+            } catch(Exception e) {
+                if(mode!="scroll")throw;
+                failed=System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
             } finally {
                 Intent.KeepReady(false);
                 int pid;
                 if(Hwnd!=IntPtr.Zero && Win.GetWindowThreadProcessId(Hwnd,out pid)!=0 && pid==Pid &&
                     (!process.HasExited || (pid!=process.Id && Desk(Win.GetWindowThreadProcessId(Hwnd,out pid))==desktop)))
                     PostMessage(Hwnd,16,0,0);
-                if(!process.WaitForExit(4000)) {process.Kill();process.WaitForExit(2000);}
+                if(mode!="scroll" && !process.WaitForExit(4000)) {process.Kill();process.WaitForExit(2000);}
             }
+            // Keep the fixture's UI thread responsive during browser teardown.
+            // A slow close must never hide a failed assertion or become a pass.
+            if(mode=="scroll") {
+                // Only cleanup waits for the private browser's profile flush.
+                // All movement evidence is already fixed before WM_CLOSE.
+                var shutdown=Stopwatch.StartNew();
+                bool exited=await Task.Run(()=>process.WaitForExit(45000));
+                Console.WriteLine("Private browser cleanup {0}ms, exited={1}",shutdown.ElapsedMilliseconds,exited);
+                if(!exited) {
+                    var timeout=new TimeoutException("Private browser did not exit");
+                    if(failed!=null)throw new AggregateException(failed.SourceException,timeout);
+                    throw timeout;
+                }
+            }
+            if(failed!=null)failed.Throw();
         }
     }
 
     [STAThread] static int Main(string[] args) {
-        if(args.Length<2 || args.Length>3 || !new[]{"speed","tabs","voice","keys","guide","tabchrome","dirtytab"}.Contains(args[1]) || !new[]{"chrome","edge","chromium","firefox","brave"}.Contains(args[0]))return 2;
+        if(args.Length<2 || args.Length>3 || !new[]{"scroll","speed","tabs","voice","keys","guide","tabchrome","dirtytab"}.Contains(args[1]) || !new[]{"chrome","edge","chromium","firefox","brave"}.Contains(args[0]))return 2;
+        if(args[1]=="scroll" && args[0]!="chrome" && args[0]!="edge" && args[0]!="chromium")return 2;
         browser=args[0];
         mode=args[1];
         if(args.Length==2) {

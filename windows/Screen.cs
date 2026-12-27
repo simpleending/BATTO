@@ -52,6 +52,7 @@ namespace Batto {
             }
             string text=null;
             if (spoken!=null && spoken.StartsWith(WritePrefix,StringComparison.OrdinalIgnoreCase)) {
+                if(!app.Prefs.ScreenWriting){End("To show notes, enable Screen writing in Settings > Voice.");return true;}
                 text=spoken.Substring(WritePrefix.Length).Trim();
                 if (text.Length==0 || text.Length>160) { End("Use a note of 1–160 characters."); return true; }
             } else if (Array.IndexOf(Marks,phrase)<0) return false;

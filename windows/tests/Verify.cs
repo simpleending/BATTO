@@ -229,7 +229,7 @@ class Verify {
             var name=Catalog.BrowserLabel(id);
             foreach(string phrase in new[]{"open a new tab in "+name,"new "+name+" tab","in "+name+" open a new tab"}) {
                 var start=Launcher.Destination(browsers,browsers.Exact(phrase),"chrome");
-                Check(start.FileName==program.Path && start.Arguments=="about:blank" && !start.UseShellExecute,"blank tab plan "+phrase);
+                Check(start.FileName==program.Path && start.Arguments==(id=="firefox"?"-new-tab about:blank":"about:blank") && !start.UseShellExecute,"blank tab plan "+phrase);
             }
             var known=Launcher.Destination(browsers,browsers.Exact("open GitHub in "+name),"msedge");
             var address=Launcher.Destination(browsers,Catalog.Address("open the Python subreddit in "+name),"chrome");
@@ -287,7 +287,7 @@ class Verify {
                     "explicit browser never falls back "+name);
                 if(host==null)continue;
                 var blank=Launcher.Destination(c,c.Exact("open a new tab in "+name),"chrome");
-                Check(blank.FileName==host.Path && blank.Arguments=="about:blank","installed browser for blank tab "+name);
+                Check(blank.FileName==host.Path && blank.Arguments==(id=="firefox"?"-new-tab about:blank":"about:blank"),"installed browser for blank tab "+name);
             }
             foreach(var request in new[]{"launch chrome","open google chrome","open chrome"}) {
                 var launch=Launcher.Destination(c,c.Exact(request),"");
@@ -417,6 +417,15 @@ class Verify {
         Check(!ScrollMeasurement.AnchorMoved(250,114,37.5,62.5,144,20) &&
             ScrollMeasurement.AnchorMoved(250,114,37.5,62.5,136,20) &&
             ScrollMeasurement.AnchorMoved(250,123,37.5,62.5,127,20),"scrollbar span versus bordered outer height");
+        Check(ScrollMeasurement.RowMoved(100,27,164,190,50,37.5,127,20) &&
+            ScrollMeasurement.RowMoved(164,26,100,127,37.5,50,127,20) &&
+            ScrollMeasurement.RowMoved(357,27,230,256,12.5,37.5,127,20) &&
+            !ScrollMeasurement.RowMoved(357,27,230,256,0,25,127,20) &&
+            !ScrollMeasurement.RowMoved(100,27,163,189,50,37.5,127,20) &&
+            !ScrollMeasurement.RowMoved(100,27,163,188,50,37.5,127,20) &&
+            !ScrollMeasurement.RowMoved(100,27,163,189,50,37.5,126,20) &&
+            !ScrollMeasurement.RowMoved(100,27,100,126,50,37.5,127,20),
+            "only rounding that brackets the same fractional motion on both edges is proof");
         Check(ScrollMeasurement.SettleDelay(635,650)==-1 && ScrollMeasurement.SettleDelay(1961,2000)==-1 &&
             ScrollMeasurement.SettleDelay(600,650)==16 && ScrollMeasurement.SettleDelay(1900,2000)==40,
             "no silent success when insufficient time remains to confirm movement");
