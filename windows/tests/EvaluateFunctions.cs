@@ -46,6 +46,7 @@ internal static partial class FunctionEvaluations {
     // remove its coverage requirement.
     static void Register() {
         Expect("Arithmetic.Evaluate");
+        Expect("Voice.HeldScroll LiteralDraft.ReplyBody");
         Expect("CommandTrace.Begin CommandTrace.Clear CommandTrace.End CommandTrace.InputObserved CommandTrace.Start CommandTrace.Stop CommandTrace.Snapshot");
         Expect("CommandTrace.Attempt.Append CommandTrace.Attempt.Capture CommandTrace.Attempt.Dispatch CommandTrace.Attempt.Finish");
         Expect("CommandTrace.Attempt.Identify CommandTrace.Attempt.Mark CommandTrace.Attempt.Render");
@@ -212,6 +213,7 @@ internal static partial class FunctionEvaluations {
         ApprovalPrompts();
         ReplyEvidence();
         ScrollReplyReplay();
+        HoldAndDraftCases();
         ArithmeticBoundaries();
         IdentityBoundaries();
         ShortcutDisplay();

@@ -42,7 +42,8 @@ namespace Batto {
             var prefs=app.Prefs;
             if(q.StartsWith("draft ") || q=="rewrite this" || q.StartsWith("use snippet ")) {
                 if(traceAttempt!=null)traceAttempt.Identify(CommandTrace.Operation.Review);
-                var body=Regex.Replace(raw,@"(?i)^draft (?:a reply )?(?:saying )?","");
+                var body=q.StartsWith("draft ") ? LiteralDraft.ReplyBody(raw) : raw;
+                if(body==null){End("What should the reply say? Try 'draft a reply saying' followed by your words.");return true;}
                 bool literal=q.StartsWith("use snippet ");
                 if(literal && !prefs.Snippets.TryGetValue(q.Substring(12).Trim(),out body)){End("Choose a saved snippet name.");return true;}
                 ReviewFromCommand(current,body,q=="rewrite this",literal);return true;

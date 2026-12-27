@@ -333,6 +333,14 @@ namespace Batto {
                 if(result!=null)editor.ReviewCommand(result.Text);
                 return;
             }
+            if(!dictation && !handsFree && !approvalCapture && pending==null && current.HasPage &&
+                !current.IsLauncher && (editor==null || !editor.Reviewing)) {
+                bool allowAuto;
+                var move=HeldScroll(app.Prefs.Catalog,result,out allowAuto);
+                if(move!=null) {
+                    Route(current,ScrollSize(move,move.Name,current.AppName),allowAuto);return;
+                }
+            }
             // Only a deliberate command hold can show this proposal. It
             // uses the existing target-bound confirmation even in Auto.
             int reviewStep=capturedTurn.Audio.ReviewScrollStep;
@@ -343,6 +351,13 @@ namespace Batto {
                 if(review!=null && review.Step==reviewStep){
                     OfferApproval(current,ScrollSize(review,request,current.AppName));return;
                 }
+            }
+            if(capturedTurn.Audio.UnresolvedScroll && !dictation && !handsFree && !approvalCapture &&
+                pending==null && current.IsBrowser && current.HasPage && !current.IsLauncher &&
+                (editor==null || !editor.Reviewing) && (result==null || (!result.Clear && !result.Website &&
+                !result.Guided && !result.ReviewApp && !result.ReviewTab && !Negative(result.Text)))) {
+                Mark(CommandTrace.Code.NoMatch);
+                End("No scroll. Say 'scroll the page up' or 'scroll the page down'.");return;
             }
             if(result!=null && result.ReviewTab) {
                 var tab=app.Prefs.Catalog.Exact(result.Text);

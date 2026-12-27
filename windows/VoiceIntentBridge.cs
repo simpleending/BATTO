@@ -4,6 +4,26 @@ using System.Threading.Tasks;
 
 namespace Batto {
     sealed partial class Voice {
+        // A completed command hold only. New phrasings get a review even in
+        // Auto. A continuation stays unbound until Route verifies the prior
+        // document, direction, distance and age.
+        internal static Item HeldScroll(Catalog catalog,Transcript speech,out bool auto) {
+            auto=false;
+            if(speech==null || !speech.Clear || speech.Fragmented || speech.Guided ||
+                speech.ReviewApp || speech.ReviewTab || speech.Website)return null;
+            string body=EnglishRequest.Body(speech.Text);
+            if(body==null)return null;
+            if(body=="scroll up" || body=="scroll down" || body=="scroll the page up" || body=="scroll the page down") {
+                auto=Catalog.CommandText(speech.Text)==body;
+                return catalog.Scroll(body);
+            }
+            if(body=="repeat that scroll")return catalog.Scroll("again");
+            if(!body.StartsWith("scroll ",StringComparison.Ordinal))return null;
+            var follow=catalog.Scroll(body.Substring(7));
+            if(follow==null || (follow.Step!=0 && follow.Step!=3))return null;
+            // A registered shortcut such as "scroll more" keeps its own policy.
+            return catalog.Scroll(body)==null ? follow : null;
+        }
         internal static Item FieldReview(FieldRole role,bool editor,bool search) {
             if(role==FieldRole.Search && search)return new Item(Kind.SearchField,"Focus search","","");
             if(role==FieldRole.Composer && editor)return new Item(Kind.Focus,"Focus composer","","");

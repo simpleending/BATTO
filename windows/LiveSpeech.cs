@@ -22,6 +22,7 @@ namespace Batto {
         // Per-turn non-routing evidence only. Never store, display or log the words.
         internal bool LocalWordsUnmatched { get; private set; }
         internal int ReviewScrollStep {get;private set;}
+        internal bool UnresolvedScroll {get;private set;}
         internal static bool HasUnmatchedWords(RecoveryScope scope,Transcript accepted,string decoded) {
             if(scope!=RecoveryScope.Command || accepted!=null || String.IsNullOrEmpty(decoded))return false;
             foreach(char c in decoded)if((c>='a' && c<='z') || (c>='A' && c<='Z'))return true;
@@ -135,6 +136,11 @@ namespace Batto {
                                             transcript=new Transcript(exact,true,offline:true);
                                         }else if(!cancel.IsCancellationRequested){
                                             ReviewScrollStep=OfflineGrammar.ScrollReviewStep(first,text,OfflineRoutines);
+                                            // The local decoder heard a whole request but the
+                                            // primary evidence did not permit even a review.
+                                            // Keep no direction and never use this as a command.
+                                            UnresolvedScroll=ReviewScrollStep==0 &&
+                                                OfflineGrammar.ScrollReviewStep(null,text,OfflineRoutines)!=0;
                                         }
                                     }
                                     LocalWordsUnmatched=HasUnmatchedWords(scope,transcript,text);
