@@ -134,3 +134,19 @@ Run the private five-pane test from the repository root with the pinned PCM and 
 The local page starts with focus in Message. The recorded synthetic P42 command “scroll up in Reports” must move Reports by one viewport while Archived Reports and every other pane stay still. The next five checks call the command path directly. Missing Reply, duplicate Support and partial Archived must each make zero requests. Message and Archived Reports must each move exactly once in the requested direction. The page exposes all five offsets, viewport heights, content heights and the outer offset for an independent comparison with BATTO’s trace.
 
 The direct pane selection suite checks 1,506 layouts against full labels. Case and whitespace can vary. A field alias such as Reply cannot stand in for a pane name. The five direct browser cases do not count as spoken commands. Keep the original three-pane `-ScrollTargets` test for conflicting speech hypotheses.
+
+## Rechecking a speech proposal
+
+Run `-Evaluations` to exercise the replay decision and the early exits of `Speech.ConfirmsRoutine`. The direct suite never starts an acoustic recognizer. It supplies a pre-canceled token for matching whole recordings. It calls the uncanceled verifier only after the source check has refused an input. The source check has a separate oracle for valid phrases, conflicting names, different directions or amounts, missing words, negation and byte alignment.
+
+The two local `Decode` overloads have separate inventory entries with ordered argument types. Each gets 1,150 combinations of actual input capacity, declared length and cancellation. Those checks use a disabled model. They verify that no worker starts, no text is returned, no deadline is reported and the input buffer remains intact. To measure real recognition, use the separate stage run with the pinned model.
+
+For a Windows acoustic test, supply the folder of raw synthetic PCM listed in `replay-evidence.tsv` and use a fresh output directory.
+
+```powershell
+.\windows\tests\check.ps1 -ReplayEvidencePcm $pcmFolder
+```
+
+This command tests the final verifier in isolation. It uses an in-memory catalog and never launches the targets. Ten pinned recordings each have seven trials. The original local transcript and the neutral-context transcript are already recorded in the table. The other trials use an exact candidate, a different candidate, a veto, a missing transcript and a canceled match. The report in `windows-verification/replay.tsv` keeps failures. The command returns an error for any missed positive out of 27 or any confirmation among the 43 negative trials.
+
+The repetitions deliberately challenge the same PCM. A correct acoustic match on a pause or target-change control cannot authorize an action. Continue to require binding, complete speech, consent and measured effects in the separate end-to-end tests.

@@ -86,6 +86,7 @@ internal static partial class FunctionEvaluations {
         Expect("LiveSpeech.HasUnmatchedWords");
         Expect("LiveSpeech.MarkCapturedWakePrefix LiveSpeech.BoundedReplay LiveSpeech.Flush LiveSpeech.SetLength");
         Expect("OfflineSpeech.CommandWait OfflineSpeech.ReadFully OfflineSpeech.ReadFrame");
+        Expect(PlainDecode+" "+ObservedDecode);
         Expect("LiveSpeech.Write LiveSpeech.Read LiveSpeech.Seek LiveSpeech.ReplyReplay LiveSpeech.Finish LiveSpeech.Abort");
         Expect("EnglishRequest.CanRank LocalIntentResolver.Resolve");
         Expect("LocalIntentResolver.Tokens LocalIntentResolver.Bag LocalIntentResolver.Near LocalIntentResolver.Cover");
@@ -118,6 +119,7 @@ internal static partial class FunctionEvaluations {
         Expect("ScrollTrack.AcrossInside ScrollTrack.ClipBottom ScrollTrack.Same ScrollTrack.VerticalInside");
         Expect("SoundGate.FastEscape SoundGate.FastFinal SoundGate.Feed");
         Expect("Speech.Affirms Speech.ReviewableApp");
+        Expect("Speech.ReplaySource Speech.ConfirmsRoutine");
         Expect("SpeechTurn.Finish");
         Expect("Catalog.AddTab Speech.Commands Voice.ApprovalCue");
         Expect("Voice.CloseReplies Voice.AppReplies Voice.SizePhrases Guided.Read",1);
@@ -194,6 +196,8 @@ internal static partial class FunctionEvaluations {
         DiagnosticOwnership();
         GrammarDecisions();
         FrameBoundaries();
+        ReplaySources();
+        DecoderBoundaries();
         ReplayLimits();
         Fields();
         Dictation();

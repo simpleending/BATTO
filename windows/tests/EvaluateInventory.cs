@@ -21,6 +21,13 @@ internal static partial class FunctionEvaluations {
                 if(m.IsSpecialName || m.IsAbstract || m.Name.Contains("<") ||
                    m.IsDefined(typeof(CompilerGeneratedAttribute),false) || m.IsDefined(typeof(DllImportAttribute),false))continue;
                 string name=type.FullName.Substring(6).Replace('+','.')+"."+m.Name;
+                // Preserve the original keys for single declarations. A test
+                // for an overload must name its ordered parameter types.
+                string signature=name+"("+String.Join(",",m.GetParameters().Select(p=>p.ParameterType.Name))+")";
+                if(Required.ContainsKey(signature)) {
+                    if(Required.ContainsKey(name))throw new Exception("Mixed evaluation keys for "+name);
+                    name=signature;
+                }
                 bool registered=Required.ContainsKey(name);
                 if(registered && !tested.Add(name))throw new Exception("Disambiguate overloads for "+name);
                 string disposition=registered?"registered":"outside suite";

@@ -1,6 +1,6 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,
-    [string]$ScrollSpeechStagePcm,[switch]$ScrollTargets,[switch]$ScrollNames,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
+    [string]$ScrollSpeechStagePcm,[string]$ReplayEvidencePcm,[switch]$ScrollTargets,[switch]$ScrollNames,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 if ($ScrollSpeechPcm -and (!$PrivateScroll -or !$PinnedModelFolder)) {throw 'Use -PrivateScroll and -PinnedModelFolder with -ScrollSpeechPcm'}
@@ -45,6 +45,15 @@ foreach($surface in 'Panel','Dialog','Pill','Note'){
         $resource="$surface$theme"
         $resources+="/resource:$out\$resource.deflate,$resource"
     }
+}
+if ($ReplayEvidencePcm) {
+    if ($PSBoundParameters.Count -ne 1) {throw 'Run the replay evidence checks on their own'}
+    $check=Join-Path $out 'Batto.ReplayEvidence.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:ReplayEvidenceVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\ReplayEvidenceVerify.cs" "$PSScriptRoot\EnglishRoutingVerify.cs"
+    if ($LASTEXITCODE) {throw 'Replay evidence build failed'}
+    & $check "$PSScriptRoot\replay-evidence.tsv" $ReplayEvidencePcm (Join-Path $out 'replay.tsv')
+    if ($LASTEXITCODE) {throw 'Replay evidence checks incomplete'}
+    return
 }
 if ($ScrollSpeechStagePcm) {
     if (!$PinnedModelFolder) {throw 'Supply a pinned local speech folder for stage checks'}

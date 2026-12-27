@@ -436,25 +436,33 @@ namespace Batto {
             finally { Monitor.Exit(gate); }
         }
 
+        static bool ReplaySource(int bytes,string expected,HashSet<string> vocabulary,string observed,out bool scroll) {
+            scroll=false;
+            // A partial PCM16 sample or a different local transcript cannot
+            // authorize an acoustic replay of the proposed command.
+            if(bytes<12000 || bytes>OfflineSpeech.WindowBytes || (bytes&1)!=0 ||
+               String.IsNullOrEmpty(expected) || String.IsNullOrWhiteSpace(observed))return false;
+            scroll=OfflineGrammar.ScrollReplayName(vocabulary,expected)==expected;
+            if(scroll)return OfflineGrammar.ScrollReplayName(vocabulary,observed)==expected;
+            return OfflineGrammar.RoutineName(vocabulary,expected)==expected &&
+                OfflineGrammar.RoutineName(vocabulary,observed)==expected;
+        }
+
         // Only called when the unrestricted offline recognizer has already identified a
         // complete installed app, curated new-site tab or directional scroll. Independently
         // corroborate that SAME request against a competing Windows grammar.
         // Do not substitute this for wake detection, vague commands or any gated operation.
-        internal static bool ConfirmsRoutine(byte[] pcm,string expected,HashSet<string> vocabulary,CancellationToken cancel,string observed=null){
-            if(cancel.IsCancellationRequested || pcm==null || pcm.Length<12000 || pcm.Length>OfflineSpeech.WindowBytes ||
-                String.IsNullOrEmpty(expected))return false;
-            bool scroll=OfflineGrammar.ScrollReplayName(vocabulary,expected)==expected;
-            if(scroll && OfflineGrammar.ScrollReplayName(vocabulary,observed)!=expected)return false;
+        internal static bool ConfirmsRoutine(byte[] pcm,string expected,HashSet<string> vocabulary,CancellationToken cancel,string observed){
+            bool scroll;
+            if(cancel.IsCancellationRequested || pcm==null || !ReplaySource(pcm.Length,expected,vocabulary,observed,out scroll))return false;
             Func<string,string> canonical=q=>scroll ? OfflineGrammar.ScrollReplayName(vocabulary,q) : OfflineGrammar.RoutineName(vocabulary,q);
-            if(canonical(expected)!=expected)return false;
             var words=scroll ? OfflineGrammar.ScrollVerificationWords(vocabulary) : OfflineGrammar.VerificationWords(vocabulary);
             if(words.Length==0)return false;
             // One replay-only candidate for this turn, never added to the permanent
             // vocabulary. No verifier if the independent decoder did not name a
             // registered navigation action exactly. SAPI keeps all competing choices.
             bool dynamic=false;
-            if(!scroll && !String.IsNullOrWhiteSpace(observed) && observed.Length<=96 &&
-               OfflineGrammar.RoutineName(vocabulary,observed)==expected) {
+            if(!scroll) {
                 string surface=observed.Trim().TrimEnd('.', '!', '?').Replace(',', ' ').ToLowerInvariant();
                 if(System.Text.RegularExpressions.Regex.IsMatch(surface,@"\A[a-z0-9]+(?: +[a-z0-9]+)*\z") &&
                    !Array.Exists(words,w=>w==surface)) {
