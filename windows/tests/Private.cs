@@ -390,22 +390,39 @@ sealed partial class Private : IWindowScope {
     }
     // The fixed local page reports real scrollY through its test status. This is
     // independent of UIA's percentage, anchor geometry and BATTO's verdict.
-    int[] Layout() {
+    int[] Layout(bool loading=false) {
         if(!Active)throw new Exception("Lost private document");
         var u=Page.Client;
         var status=u.ElementFromHandle(Hwnd).FindFirst(TreeScope.TreeScope_Descendants,u.CreatePropertyCondition(30011,"measurements"));
         var m=System.Text.RegularExpressions.Regex.Match(status==null?"":status.CurrentName??"",@"^Fixture (\d+)/(\d+)/(\d+)$");
+        if(!m.Success && loading)return null;
         if(!m.Success)throw new Exception("Missing private page measurement");
         return new[]{int.Parse(m.Groups[1].Value),int.Parse(m.Groups[2].Value),int.Parse(m.Groups[3].Value)};
     }
+#if !SCROLL_SPEECH
     async Task ScrollDocument() {
+        // A matching window title can precede the accessibility tree. Wait for
+        // the fixture's independent layout before constructing the first turn.
+        // Never retry Pin, dispatch or verification.
         int[] first=null;
+        for(int i=0;i<30;i++) {
+            if(!Active)throw new Exception("Lost private fixture before readiness");
+            int[] layout=null;
+            try {layout=await Task.Run(()=>Layout(true));}
+            catch(System.Runtime.InteropServices.COMException) {}
+            if(layout!=null && layout[0]==0 && layout[1]>0 && layout[2]>=layout[1]*3) {
+                if(first!=null && first.SequenceEqual(layout))break;
+                first=layout;
+            }else first=null;
+            if(i==29)throw new Exception("Private fixture layout did not settle");
+            await Task.Delay(120);
+        }
         foreach(int step in new[]{2,-2,1,-1,-2}){
             using(var target=new Target(this)){
                 if(!await Task.Run(()=>target.Pin()))throw new Exception("Unbound private browser");
                 var before=await Task.Run(()=>Layout());
-                if(first==null)first=before;
-                if(first[0]!=0 || first[1]<=0 || first[2]<first[1]*3)throw new Exception("Invalid test dimensions");
+                if((step==2 && before[0]!=0) || before[1]!=first[1] || before[2]!=first[2])
+                    throw new Exception("Fixture layout changed before scroll");
                 bool moved=await Task.Run(()=>{
                     if(Math.Abs(step)==2)return target.Scroll(step);
                     var page=Page.Read(this,false);
@@ -428,6 +445,7 @@ sealed partial class Private : IWindowScope {
             }
         }
     }
+#endif
     async Task Run(string name) {
         desktop=name;
         var path=Path.Combine(Root,mode=="scroll"?"scroll.html":mode=="guide"?"guide.html":mode=="tabchrome" || mode=="dirtytab"?"tabchrome.html":"page.html");

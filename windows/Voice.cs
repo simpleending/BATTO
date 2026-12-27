@@ -430,11 +430,12 @@ namespace Batto {
             if (!dictation && intent.Decision==SpokenDecision.ConfirmationWord) { Stop("Nothing is waiting for confirmation."); return; }
             if (!dictation && intent.Decision==SpokenDecision.Candidate &&
                 (!intent.Item.Launchable || result.Clear || intent.Corrected)) {
-                Route(current,intent.Item,intent.AllowAuto); return;
+                var item=intent.Item.Kind==Kind.Scroll ? ScrollSize(intent.Item,phrase,current.AppName) : intent.Item;
+                Route(current,item,intent.AllowAuto); return;
             }
             if (!dictation && intent.Decision!=SpokenDecision.Preview &&
                 (intent.Decision!=SpokenDecision.Candidate || !intent.Item.Launchable)) {
-                await Suggest(current,phrase);
+                await Suggest(current,phrase,!result.Clear);
                 return;
             }
             bool same=await Task.Run(()=>current.Recheck());
@@ -448,13 +449,15 @@ namespace Batto {
             app.ShowResults(intent.Decision==SpokenDecision.Preview ? intent.Query : intent.Item.Name,true);
         }
 
-        async Task Suggest(Target current,string phrase) {
+        async Task Suggest(Target current,string phrase,bool uncertainSpeech=false) {
             interruptible=handsFree;
             current.GuardInput();
             string request=Catalog.Clean(phrase).TrimEnd('.', '?','!');
             if(!current.Valid || EnglishRequest.BareQuestion(phrase) || !Intent.Eligible(request)) { Mark(CommandTrace.Code.NoMatch);End("Try one action at a time."); return; }
             if(!app.Prefs.CanMatch && !(current.IsBrowser && app.Prefs.CanNavigate && Needle.Eligible(request))) {
-                Mark(CommandTrace.Code.NoMatch);End("No match. Check Voice → Models."); return;
+                Mark(CommandTrace.Code.NoMatch);
+                End(uncertainSpeech ? "I couldn't verify that command. Repeat it or type it." : "No match. Check Voice → Models.");
+                return;
             }
             hud.Show("Finding a match…",handsFree ? "Local model · Mic on" : "Local model · Mic off");
             Phase(4500);

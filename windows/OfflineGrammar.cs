@@ -158,6 +158,7 @@ namespace Batto {
             case "pay":case "post":case "submit":case "install":case "remove":case "switch":case "read":
             case "type":case "write":case "press":case "click":case "visit":case "search":case "show":
             case "scroll":case "move":case "copy":case "paste":case "lock":case "unlock":case "go":
+            case "pause":case "abort":case "undo":case "wrong":
             case "confirm":case "yes":case "yeah":case "yep":return true;
             }
             return false;

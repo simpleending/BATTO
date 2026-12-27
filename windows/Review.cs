@@ -13,13 +13,20 @@ namespace Batto {
                 Personal.Steps(text)!=null;
         }
         Item ScrollSize(Item item,string phrase,string owner) {
-            if(phrase!="scroll up" && phrase!="scroll down")return item;
-            var rule=Personal.Rules(app.Prefs.Profile,owner).LastOrDefault(p=>p[1]=="scroll");
-            if(rule==null && app.Prefs.ScrollBy==2) {
+            return ApplyScrollSize(item,phrase,owner,app.Prefs.Profile,app.Prefs.ScrollBy);
+        }
+        internal static Item ApplyScrollSize(Item item,string phrase,string owner,string profile,byte scrollBy) {
+            // Resolve preferences only after the action and direction are bound.
+            // Never override a requested distance, pane, repeat or correction.
+            phrase=EnglishRequest.Body(phrase);
+            if(item.Kind!=Kind.Scroll || item.Guide!=null || item.ExplicitPage || item.RepeatAmount ||
+               !((phrase=="scroll up" && item.Step==-2) || (phrase=="scroll down" && item.Step==2)))return item;
+            var rule=Personal.Rules(profile,owner).LastOrDefault(p=>p[1]=="scroll");
+            if(rule==null && scrollBy==2) {
                 string q=phrase+" half a page";
                 return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=item.Step,Guide=Guided.Parse(q)};
             }
-            if(rule==null && app.Prefs.ScrollBy==1)return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)};
+            if(rule==null && scrollBy==1)return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)};
             if(rule==null || rule[3]=="normal")return item;
             return new Item(Kind.Scroll,item.Name,item.Hint,item.Icon){Step=Math.Sign(item.Step)*(rule[3]=="small"?1:2)};
         }

@@ -178,7 +178,7 @@ namespace Batto {
             phrase=Catalog.CommandText(phrase);
             if (!current.IsLauncher && ScreenCommand(current,phrase)) return;
             var item = Listening.ResolveFinal(app.Prefs.Catalog,complete);
-            if(item!=null && item.Kind==Kind.Scroll)item=ScrollSize(item,phrase,current.AppName);
+            if(item!=null && item.Kind==Kind.Scroll)item=ScrollSize(item,complete,current.AppName);
             if(current.IsLauncher) {
                 if(item==null) item=app.Prefs.Catalog.Exact("open "+phrase);
                 if(item!=null && !item.Launchable && !item.OpensPanel) item=null;

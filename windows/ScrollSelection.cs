@@ -47,6 +47,14 @@ namespace Batto {
                 default:return 2;
             }
         }
+        // Prefer text away from sticky header/footer strips. Ranking is only
+        // for choosing the original witness. It never counts as movement.
+        internal static int BodyRank(int type,int top,int bottom,int start,int end) {
+            if((type!=50020 && type!=50005) || !ContentRow(type,false,top,bottom,start,end))return 0;
+            double inset=((double)end-start)/4;
+            if(bottom<=start+inset || top>=end-inset)return 1;
+            return type==50020?3:2;
+        }
         // A layout container alone cannot establish membership of a moving row.
         internal static bool Eligible(int rank,bool content,bool belongs,int row,int column) {
             return rank==2 || (rank==1 && content && belongs && row>=0 && column>=0);
@@ -83,8 +91,11 @@ namespace Batto {
             return before>0 && before<100 && now>0 && now<100 && Math.Abs(before-now)<.000001;
         }
         internal static bool Reached(double before,double now,int direction,double goal) {
+            // Compare inclusive endpoints at the provider's precision. Subtracting
+            // two nearby percentages can reject the boundary itself (75.2 - 75).
+            double tolerance=Math.Min(.2,Math.Abs(goal-before)/20);
             return Progressed(before,goal,direction) && Progressed(before,now,direction) &&
-                Math.Abs(now-goal)<=Math.Min(.2,Math.Abs(goal-before)*.05);
+                now>=goal-tolerance && now<=goal+tolerance;
         }
         internal static bool Progressed(double before,double after,int direction) {
             return Usable(before) && Usable(after) && (direction==-1 || direction==1) && (after-before)*direction>0;
@@ -126,6 +137,7 @@ namespace Batto {
         readonly List<IUIAutomationElement> groups=new List<IUIAutomationElement>();
         readonly ScrollTrack shape,horizontalShape;
         readonly int anchorType,anchorRow,anchorColumn,clipTop,clipBottom;
+        readonly bool textPeer;
         internal bool HasAnchor { get { return anchor!=null; } }
         int ViewportHeight { get { return clipBottom-clipTop; } }
         readonly int anchorTop,anchorHeight,anchorLeft,anchorRight;
@@ -172,23 +184,33 @@ namespace Batto {
                 anchorLeft=bounds.left;anchorRight=bounds.right;
                 if(best==2)break;
             }
-            if(best==0) {
-                int remaining=96,branches=12;
-                var text=VisibleText(pane,children,visible,ref remaining,ref branches);
-                if(text==null)return;
-                var bounds=text.CurrentBoundingRectangle;
-                anchor=text;anchorType=text.CurrentControlType;anchorRow=anchorColumn=-1;
+            // A document's first control may be fixed navigation. Prefer a text
+            // peer in the body before dispatch. Keep the same peer for all proof
+            // reads, including when the page has no stronger candidate.
+            bool document=pane.CurrentControlType==50030;
+            if(best==0 || document) {
+                var pick=new TextPeer();
+                VisibleText(pane,children,visible,pick,document);
+                if(pick.Node==null)return;
+                groups.AddRange(pick.Path);
+                var bounds=pick.Node.CurrentBoundingRectangle;
+                textPeer=true;anchor=pick.Node;anchorType=pick.Role;anchorRow=anchorColumn=-1;
                 anchorTop=bounds.top;anchorHeight=bounds.bottom-bounds.top;
                 anchorLeft=bounds.left;anchorRight=bounds.right;
             }
         }
         // Chromium often exposes a single Group per document, with paragraphs
         // underneath it. Neither a wrapper nor a nested scroller proves movement.
-        IUIAutomationElement VisibleText(IUIAutomationElement parent,IUIAutomationElementArray children,
-            IUIAutomationCondition visible,ref int remaining,ref int branches,int depth=0) {
-            if(children==null || children.Length>96 || depth>6)return null;
-            for(int i=0;i<children.Length && remaining>0;i++){
-                remaining--;
+        sealed class TextPeer {
+            internal int Remaining=96,Branches=12,Rank,Role;
+            internal IUIAutomationElement Node;
+            internal IUIAutomationElement[] Path;
+        }
+        void VisibleText(IUIAutomationElement parent,IUIAutomationElementArray children,
+            IUIAutomationCondition visible,TextPeer pick,bool document,int depth=0) {
+            if(children==null || children.Length>96 || depth>6)return;
+            for(int i=0;i<children.Length && pick.Remaining>0;i++){
+                pick.Remaining--;
                 var node=children.GetElement(i);
                 if(node==null)continue;
                 int role=node.CurrentControlType;
@@ -199,20 +221,21 @@ namespace Batto {
                     groups.RemoveRange(keep,groups.Count-keep);continue;
                 }
                 if(role==50026) {
-                    if(branches>0) {
-                        branches--;
+                    if(pick.Branches>0) {
+                        pick.Branches--;
                         groups.Add(node);
-                        var nested=VisibleText(node,node.FindAll(TreeScope.TreeScope_Children,visible),visible,ref remaining,ref branches,depth+1);
-                        if(nested!=null)return nested;
+                        VisibleText(node,node.FindAll(TreeScope.TreeScope_Children,visible),visible,pick,document,depth+1);
                     }
                 } else {
                     var b=node.CurrentBoundingRectangle;
-                    if(b.right>b.left && b.bottom>b.top && b.right>left && b.left<right &&
-                        b.bottom>clipTop && b.top<clipBottom && node.CurrentIsContentElement!=0)return node;
+                    int rank=ScrollMeasurement.BodyRank(role,b.top,b.bottom,clipTop,clipBottom);
+                    if(rank>pick.Rank && b.right>b.left && b.right>left && b.left<right && node.CurrentIsContentElement!=0) {
+                        pick.Rank=rank;pick.Role=role;pick.Node=node;pick.Path=groups.ToArray();
+                    }
                 }
                 groups.RemoveRange(keep,groups.Count-keep);
+                if(pick.Rank==3 || (!document && pick.Node!=null))return;
             }
-            return null;
         }
         // A provider can flatten non-control paragraphs in FindAll. Retain
         // every actual raw parent so a replacement wrapper invalidates proof.
@@ -229,7 +252,7 @@ namespace Batto {
             return false;
         }
         bool SameParent(IUIAutomationElement pane) {
-            if(groups.Count==0)return DirectChild(pane,anchor);
+            if(groups.Count==0)return DirectChild(pane,anchor) && (!textPeer || anchor.CurrentIsContentElement!=0);
             if(anchor.CurrentIsContentElement==0 || anchor.CurrentIsControlElement==0 || anchor.CurrentIsPassword!=0)return false;
             var u=Page.Client;
             var walker=u.RawViewWalker;

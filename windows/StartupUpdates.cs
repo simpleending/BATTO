@@ -131,6 +131,7 @@ namespace Batto {
             Asset zip=null,proof=null;
             Require(r.assets!=null);
             foreach(var a in r.assets){
+                Require(a!=null);
                 if(a.name==Archive){Require(zip==null);zip=a;}
                 if(a.name==Proof){Require(proof==null);proof=a;}
             }

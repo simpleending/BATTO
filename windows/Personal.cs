@@ -76,8 +76,14 @@ namespace Batto {
                 var shorter=Regex.Replace(text,@"(?i)\b(just|really|very|basically|actually|in order to|i wanted to say that|i just wanted to say that)\b\s*","").Trim();
                 return shorter!="" ? shorter : text;
             }
-            if(q.StartsWith("make that ") && phrase.Length>10)
-                return Regex.Replace(text,@"(?i)(?:this (?:morning|afternoon|evening)|tomorrow morning|[\p{L}\d'-]+)(?=[.!?]?$)",m=>phrase.Substring(10).Trim());
+            if(q.StartsWith("make that ")) {
+                // The normalized command may be shorter than the original. Strip
+                // the actual prefix while preserving the replacement's spelling.
+                var prefix=Regex.Match(phrase,@"\A\s*make\s+that\s+",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+                if(!prefix.Success)return text;
+                string replacement=phrase.Substring(prefix.Length).TrimEnd();
+                return Regex.Replace(text,@"(?i)(?:this (?:morning|afternoon|evening)|tomorrow morning|[\p{L}\d'-]+)(?=[.!?]?$)",m=>replacement);
+            }
             if(q.StartsWith("spell it ") && Regex.IsMatch(q.Substring(9),@"^[a-z](?: [a-z]){1,30}$"))
                 return Regex.Replace(text,@"[\p{L}]+(?=[.!?]?$)",q.Substring(9).Replace(" ",""));
             return text;

@@ -1,0 +1,38 @@
+# BATTO reliability tests
+
+Run the commands from the repository root on Windows with the existing .NET Framework build tools. Set `CARGO_TARGET_DIR` to a fresh private output folder when preserving a baseline.
+
+## Offline checks
+
+```powershell
+.\windows\tests\check.ps1 -Evaluations
+cargo test --offline --locked --test evaluations
+```
+
+The Windows runner registers the methods independently from case generation. Each large group must reach 1,000 distinct inputs. It fails on a duplicate key, an unregistered method, a missing group, a conflicting result or an exception. Small typed domains cover every declared combination. The inventory omits constructors, property accessors, abstract members, native imports and generated code. An entry outside the suite can have coverage from other tests.
+
+Inspect `counts.tsv`, `failures.tsv` and `inventory.tsv` under `windows-verification\evaluations`. Keep the exact argument values or a one-to-one fixture description in each case key. Adding a loop counter to an unchanged input is invalid. Use the same oracle on the baseline and candidate. The capture cases compare generated audio at the recognizer stream boundary. They measure timing and sample preservation. Speech accuracy requires a separate run.
+
+The Rust tests use 1,024 distinct fixture snapshots in each of four scenarios. They exercise in-memory state, selection and consent. The Rust fixture cannot establish Windows behavior.
+
+## Actual page movement
+
+```powershell
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser edge
+```
+
+Each invocation uses separate noninteractive desktops and fresh profiles for the original variable-height page, a fixed button and a fixed link. Each page reports its own scroll position, viewport and extent. The checks cover large and small moves in both directions and an attempt at the upper boundary. If fixture setup fails, the test stops before sending the request. Movement cannot be retried to rescue a failed observation.
+
+## Synthetic spoken scroll checks
+
+The optional voice run requires the local pinned speech package and the authorized raw synthetic samples listed in `scroll-speech.tsv`. Supply the directory containing the named PCM files and the directory containing the bundled speech model and workers. This mode does not fetch audio or models.
+
+```powershell
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser edge -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder
+```
+
+The hold-to-talk fixture replaces physical capture and key state. It checks file hashes, includes the final short block, and adds no trailing silence. The page starts three viewports from the top. An intended low-confidence prompt may receive explicit test consent only after the direction and unchanged page offset agree. A pending proposal on a negative input fails immediately. A correct result requires an independent position change, correct distance and a matching BATTO report. The small-step fixture expects 40 pixels in the tested Chromium configuration.
+
+All eight directions, sixteen controls and four preference checks must pass on each browser. A miss fails the run even if the recognizer safely abstains. This focused test leaves the broader cold and warm voice acceptance requirements unchanged.

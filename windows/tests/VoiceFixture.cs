@@ -30,7 +30,14 @@ sealed partial class Private : IVoiceHost {
         expectedUrl=null;
     }
     public Target TakeBrowser() { throw new Exception("Unexpected palette"); }
-    public bool Down(int key) { return key==27 ? escape : held && (key==Prefs.Keys[2].Code || key==17); }
+    public bool Down(int key) {
+#if SCROLL_SPEECH
+        const int modifier=18; // Synthetic default Alt+B, no global input.
+#else
+        const int modifier=17;
+#endif
+        return key==27 ? escape : held && (key==Prefs.Keys[2].Code || key==modifier);
+    }
     bool held,escape;
     Voice voice;
     Synthetic mic;
@@ -48,6 +55,9 @@ sealed partial class Private : IVoiceHost {
         byte[] data;
         int index;
         internal bool Live,Done;
+#if SCROLL_SPEECH
+        internal int Supplied;
+#endif
         internal Synthetic(Private owner,Action<byte[],int> write){test=owner;send=write;}
         public bool Start(){
             Live=true;
@@ -69,8 +79,14 @@ sealed partial class Private : IVoiceHost {
                 int offset=index++*640;
                 Array.Clear(block,0,640);
                 if(offset<data.Length)Buffer.BlockCopy(data,offset,block,0,Math.Min(640,data.Length-offset));
+#if SCROLL_SPEECH
+                int valid=Math.Min(640,data.Length-offset);
+                send(block,valid);Supplied+=valid;
+                Done=Supplied==data.Length;
+#else
                 send(block,640);
                 Done=index*640>=data.Length+19200;
+#endif
             }
             return true;
         }

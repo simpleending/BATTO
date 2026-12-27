@@ -13,7 +13,10 @@ namespace Batto {
             if(frame==null || frame.Operation!=LocalOperation.Scroll || frame.Advice!=IntentAdvice.Review ||
                frame.FromRanker || frame.Id!="" || frame.ScrollStep==0)return null;
             int step=frame.ScrollStep;
-            if(Math.Abs(step)!=(frame.Span==ScrollSpan.Small?1:2))return null;
+            if(frame.Span!=ScrollSpan.Default && frame.Span!=ScrollSpan.Small &&
+               frame.Span!=ScrollSpan.Half && frame.Span!=ScrollSpan.Page)return null;
+            int size=frame.Span==ScrollSpan.Small?1:2;
+            if(step!=size && step!=-size)return null;
             if(frame.Span==ScrollSpan.Half || frame.Span==ScrollSpan.Page)
                 return Catalog.MeasuredPage(step,frame.Span==ScrollSpan.Half);
             string label=(step<0?"Scroll up":"Scroll down")+(frame.Span==ScrollSpan.Small?" a little":"");
