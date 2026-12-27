@@ -135,6 +135,7 @@ internal static partial class FunctionEvaluations {
         Expect("Page.UniqueScrollPane");
         Expect("Page.ElementContains Page.CurrentScrollPosition Page.Vertical Page.SameDocument Page.Same");
         Expect("ScrollGeometry.OwnsScroll",3);
+        Expect("ScrollGeometry.Bounds ScrollGeometry.SameViewport ScrollGeometry.Matches Page.WaitForScrollMovement");
         Expect("CommandTrace.Current CommandTrace.Live CommandTrace.Add CommandTrace.Identify CommandTrace.Dispatch CommandTrace.Close CommandTrace.Clamp");
         Expect("VoiceDiagnostics.Amplitude VoiceDiagnostics.Level VoiceDiagnostics.Current VoiceDiagnostics.AggregateCurrent");
         Expect("VoiceDiagnostics.Retire VoiceDiagnostics.Finish VoiceDiagnostics.TraceStages");
@@ -172,6 +173,8 @@ internal static partial class FunctionEvaluations {
         PaneNames();
         ProviderBounds();
         ProviderPositions();
+        PaneRectangleChecks();
+        PollMovement();
         ProviderDocuments();
         AnchoredPage();
         SignalTransitions();

@@ -32,6 +32,10 @@ internal static class SyntheticScrollScopeVerify {
         internal volatile bool ReflowOnly,DelaySet;
         internal volatile int SecondDelay=320;
         internal double LayoutPercent=-1;
+#if SCROLL_REVERSAL
+        internal bool CrossGoal;
+        internal double Pending=-1,Witness=-1;
+#endif
         internal int CompletedPages;
         // Times relative to entry into the synthetic provider. No input or
         // target contents are collected, only the two scheduled frame times.
@@ -47,7 +51,15 @@ internal static class SyntheticScrollScopeVerify {
             bool IScrollProvider.VerticallyScrollable {get{return viewer.ScrollableHeight>0;}}
             double IScrollProvider.HorizontalScrollPercent {get{return -1;}}
             double IScrollProvider.HorizontalViewSize {get{return 100;}}
-            double IScrollProvider.VerticalScrollPercent {get{return viewer.LayoutPercent>=0 ? viewer.LayoutPercent : viewer.ScrollableHeight==0?-1:100*viewer.VerticalOffset/viewer.ScrollableHeight;}}
+            double IScrollProvider.VerticalScrollPercent {get{
+#if SCROLL_REVERSAL
+                if(viewer.Pending>=0){
+                    viewer.Witness=viewer.VerticalOffset;
+                    return 100*viewer.Witness/viewer.ScrollableHeight;
+                }
+#endif
+                return viewer.LayoutPercent>=0 ? viewer.LayoutPercent : viewer.ScrollableHeight==0?-1:100*viewer.VerticalOffset/viewer.ScrollableHeight;
+            }}
             double IScrollProvider.VerticalViewSize {get{return viewer.ExtentHeight==0?100:100*viewer.ViewportHeight/viewer.ExtentHeight;}}
             void IScrollProvider.Scroll(System.Windows.Automation.ScrollAmount h,System.Windows.Automation.ScrollAmount v) {
                 System.Threading.Interlocked.Increment(ref viewer.Requests);
@@ -82,6 +94,24 @@ internal static class SyntheticScrollScopeVerify {
             }
             void IScrollProvider.SetScrollPercent(double h,double v) {
                 System.Threading.Interlocked.Increment(ref viewer.SetRequests);
+#if SCROLL_REVERSAL
+                if(viewer.CrossGoal) {
+                    viewer.Pending=viewer.ScrollableHeight*v/100;
+                    // WPF reads its own percentage during layout. Keep the
+                    // intermediate position visible to actual UIA observers.
+                    viewer.ScrollToVerticalOffset(viewer.Pending+Math.Sign(viewer.Pending-viewer.VerticalOffset)*24);
+                    viewer.UpdateLayout();
+                    var settle=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
+                    settle.Interval=TimeSpan.FromMilliseconds(200);
+                    settle.Tick+=(s,e)=>{
+                        settle.Stop();
+                        double end=viewer.Pending;viewer.Pending=-1;
+                        viewer.ScrollToVerticalOffset(end);viewer.UpdateLayout();
+                    };
+                    settle.Start();
+                    return;
+                }
+#endif
                 if(viewer.LayoutPercent>=0){viewer.LayoutPercent=v;return;}
                 if(viewer.DelaySet){
                     var delay=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
@@ -224,6 +254,42 @@ internal static class SyntheticScrollScopeVerify {
             }
         }
     }
+#if SCROLL_REVERSAL
+    static void Reversals(Scope scope,ScrollViewer left,DelayedViewer right,IUIAutomationElement pane) {
+        Func<ScrollViewer,double> offset=v=>v.Dispatcher.Invoke(new Func<double>(()=>v.VerticalOffset));
+        int failed=0;
+        foreach(bool reverse in new[]{false,true})
+        foreach(int sign in new[]{1,-1}) {
+            right.Dispatcher.Invoke(new Action(()=>{
+                right.ScrollToVerticalOffset(260);
+                right.UpdateLayout();
+                right.CrossGoal=reverse;right.Witness=-1;
+            }));
+            double before=offset(right),other=offset(left);
+            double span=right.Dispatcher.Invoke(new Func<double>(()=>right.ViewportHeight));
+            int count=right.SetRequests;
+            using(var t=new Target(scope)){
+                var trace=new CommandTrace();trace.Start();
+                t.TraceAttempt=trace.Begin(CommandTrace.Input.Typed);
+                Assert(before==260 && t.Pin(),"stationary pane pinned");
+                bool ok=t.MovePaneWithFocus(sign>0?"scroll down half a page":"scroll up half a page",null,()=>pane);
+                if(!System.Threading.SpinWait.SpinUntil(()=>right.Dispatcher.Invoke(new Func<bool>(()=>right.Pending<0)),1500))
+                    throw new TimeoutException("Reversal did not settle");
+                double after=offset(right),goal=before+sign*span/2;
+                string log=trace.Snapshot(1);
+                int sent=right.SetRequests-count;
+                bool verified=log.Contains("ms EffectVerified");
+                bool opposite=log.Contains("ms OppositeEffect");
+                Console.WriteLine("Direction={0} reverse={1} start={2} intermediate={3} end={4} goal={5} sent={6} result={7} marker={8} opposite={9}",
+                    sign,reverse,before,right.Witness,after,goal,sent,ok,verified,opposite);
+                Assert(sent==1 && right.Requests==0 && offset(left)==other && Math.Abs(after-goal)<=1 &&
+                    (!reverse || (right.Witness-goal)*sign>=12),"one real request, same peer and measured final position");
+                if(ok==reverse || ok!=verified || opposite!=reverse || t.VerifiedScrollDirection!=(reverse?0:sign))failed++;
+            }
+        }
+        Assert(failed==0,"reversed trajectories cannot verify, failures "+failed);
+    }
+#endif
     [STAThread] static int Main() {
         if(Win.GetForegroundWindow()!=IntPtr.Zero){Console.Error.WriteLine("An empty private fixture desktop is required.");return 4;}
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -255,6 +321,9 @@ internal static class SyntheticScrollScopeVerify {
                     Assert(Page.ActiveScrollPane(pinned.Document,1,pf)==null,"password focus is protected");
                     Assert(Page.ActiveScrollPane(pinned.Document,-1,lf)==null,"top boundary cannot spill into peer");
                     Assert(pinned.SameDocument(Page.Read(scope,false)),"cheap scroll recheck retains exact multi-pane root");
+#if SCROLL_REVERSAL
+                    if(r!=null){Reversals(scope,left,(DelayedViewer)right,r);return;}
+#endif
                     if(EndpointsOnly){Endpoints(scope,left,right,lf);return;}
                     if(TimingOnly){FollowTiming(scope,left,(DelayedViewer)right,rf);return;}
                     // A browser-style group is layout, never the motion witness itself.

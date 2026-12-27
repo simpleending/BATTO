@@ -428,6 +428,7 @@ namespace Batto {
             after=before;
             if(!ScrollMeasurement.CanMove(before,direction)){if(trace!=null)trace.Mark(CommandTrace.Code.Boundary);return false;}
             bool stillValid=true,progressed=false;
+            double previous=before;
             while((stillValid=valid()) && clock.ElapsedMilliseconds<=budget) {
                 IUIAutomationScrollPattern pattern; double now;
                 if(!CurrentScrollPosition(pane,out pattern,out now) || !ScrollMeasurement.Usable(now) || !geometry.Matches(pane,pattern) ||
@@ -435,18 +436,24 @@ namespace Batto {
                 // For a native provider, the first frame can arrive during the
                 // layout traversal itself. Only resample a stationary proposal.
                 // Final document and independent row proof are still mandatory.
-                if(budget==NativeScrollProofMs && now==before) {
+                if(budget==NativeScrollProofMs && !progressed && now==before) {
                     now=pattern.CurrentVerticalScrollPercent;
                     if(!ScrollMeasurement.Usable(now) || clock.ElapsedMilliseconds>budget || !valid()){
                         if(trace!=null)trace.Mark(CommandTrace.Code.EffectUnverified);return false;
                     }
                 }
+                // A reversal during a measured move invalidates this attempt
+                // even if the pane later settles at the requested position.
+                if(ScrollMeasurement.Progressed(previous,now,-direction)){
+                    if(trace!=null)trace.Mark(CommandTrace.Code.OppositeEffect);
+                    return false;
+                }
+                previous=now;
                 bool forward=ScrollMeasurement.Progressed(before,now,direction);
                 progressed|=forward;
                 if(forward && (!goal.HasValue || ScrollMeasurement.Reached(before,now,direction,goal.Value))){
                     after=now;bool okay=valid();if(!okay && trace!=null)trace.Mark(CommandTrace.Code.EffectUnverified);return okay;
                 }
-                if(ScrollMeasurement.Progressed(before,now,-direction)){if(trace!=null)trace.Mark(CommandTrace.Code.OppositeEffect);return false;}
                 Thread.Sleep(budget==BrowserScrollProofMs ? 40 : 16);
             }
             if(trace!=null)trace.Mark(stillValid&&!progressed?CommandTrace.Code.NoEffectWithinBudget:CommandTrace.Code.EffectUnverified);

@@ -1,5 +1,5 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,
+    [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,[switch]$ScrollReversal,
     [string]$ScrollSpeechStagePcm,[string]$ReplayEvidencePcm,[switch]$ScrollTargets,[switch]$ScrollNames,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
@@ -109,11 +109,11 @@ if ($CapturePreRoll) {
     if ($LASTEXITCODE) { throw "Capture pre-roll regression failed: $LASTEXITCODE" }
     return
 }
-if (@($ScrollScope,$ScrollEndpoints,$ScrollTiming | Where-Object {$_}).Count -gt 1) {throw 'Run the native suites separately'}
-if ($ScrollScope -or $ScrollEndpoints -or $ScrollTiming) {
+if (@($ScrollScope,$ScrollEndpoints,$ScrollTiming,$ScrollReversal | Where-Object {$_}).Count -gt 1) {throw 'Run the native suites separately'}
+if ($ScrollScope -or $ScrollEndpoints -or $ScrollTiming -or $ScrollReversal) {
     # Explicit opt-in only. Fixture creates a private desktop and never switches to it.
     $check=Join-Path $out 'Batto.ScrollScope.exe'
-    $scopeFlags=if ($ScrollEndpoints) {'/define:SCROLL_ENDPOINTS'} elseif ($ScrollTiming) {'/define:SCROLL_TIMING'} else {'/define:SCROLL_SCOPE'}
+    $scopeFlags=if ($ScrollEndpoints) {'/define:SCROLL_ENDPOINTS'} elseif ($ScrollTiming) {'/define:SCROLL_TIMING'} elseif ($ScrollReversal) {'/define:SCROLL_REVERSAL'} else {'/define:SCROLL_SCOPE'}
     & "$fx\csc.exe" $scopeFlags /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:SyntheticScrollScopeVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll,UIAutomationProvider.dll,UIAutomationTypes.dll' @resources "$windows\*.cs" "$PSScriptRoot\SyntheticScrollScopeVerify.cs"
     if ($LASTEXITCODE) { throw "Scroll fixture build returned $LASTEXITCODE" }
     python -B "$PSScriptRoot\run-scroll-private.py" $check
