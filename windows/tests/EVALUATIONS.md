@@ -15,6 +15,8 @@ Inspect `counts.tsv`, `failures.tsv` and `inventory.tsv` under `windows-verifica
 
 The replay checks feed synthetic bytes through the production stream and an injected in-memory reader. They exercise cancellation, one-time wake prefix accounting, final sample boundaries and fragmented local decoder responses. The grammar checks use an in-memory catalog with synthetic apps and reserved example.org names. They invoke the production decision methods, including private helpers with signature checks. No method needs to be made public for the fixture.
 
+The browser cases compare the exact destination, browser identity and new-tab flag. Mixed browser scopes and unsupported qualifiers in spoken paths must produce no address, no selected search result and a request for clarification. Test words that resemble punctuation and ordinary path segments such as `/in/home` as positive controls. The app and website rows use in-memory aliases, reserved example.org destinations and embedded icons. The tests never navigate or close a tab. A correct proposal still needs separate verification of the resulting effect.
+
 The Rust tests use 1,024 distinct fixture snapshots in each of four scenarios. They exercise in-memory state, selection and consent. The Rust fixture cannot establish Windows behavior.
 
 ## Actual page movement

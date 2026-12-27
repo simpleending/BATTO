@@ -385,7 +385,9 @@ namespace Batto {
                 if(Catalog.WebRequest(words) && !words.StartsWith("write on screen ",StringComparison.Ordinal)) {
                     var known=app.Prefs.Catalog.Exact(words);
                     if(known==null) {
-                        var site=Catalog.Address(words,true);
+                        bool unclear;
+                        var site=Catalog.ResolveAddress(words,true,out unclear);
+                        if(unclear){End("Name one browser or paste the exact address.");return;}
                         if(site!=null && result.Website)OfferApproval(current,site);
                         else if(site!=null && result.Clear && !approvalCapture && pending==null &&
                             site.Kind==Kind.Address && site.Path!=null && site.Path.StartsWith("https://www.reddit.com/r/",StringComparison.Ordinal) &&

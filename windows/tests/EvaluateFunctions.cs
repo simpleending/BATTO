@@ -55,6 +55,10 @@ internal static partial class FunctionEvaluations {
         Expect("BindingKey.Held Shortcuts.Copy Shortcuts.Read Shortcuts.Set Shortcuts.Write");
         Expect("LiveSpeech.Hypothesis RoomTone.Clear RoomTone.Filter SoundGate.Clear SoundGate.Reset SoundGate.UseRoom");
         Expect("Catalog.Address Catalog.AliasShape Catalog.AmbiguousLaunch Catalog.Clean");
+        Expect("Catalog.JoinSpoken Catalog.PageAddress Catalog.ParseAddress Catalog.ResolveAddress Catalog.SiteRequest");
+        Expect("Catalog.BrowserId Catalog.BrowserRequest Catalog.SelectedTabToClose Catalog.Known Catalog.SemanticNavigation");
+        Expect("Catalog.NavigationVocabulary Catalog.Rank Catalog.ShowKeys LiteralDraft.WellFormed");
+        Expect("CloseWindowPolicy.CanPropose",64);
         Expect("Catalog.Scroll Voice.BindScrollFollowUp Personal.Rules Personal.Steps Voice.PersonalRequest Catalog.CanShow");
         Expect("Catalog.Gesture",118);
         Expect("Catalog.MeasuredPage",4);
@@ -154,6 +158,11 @@ internal static partial class FunctionEvaluations {
         ComposerTargets();
         Navigation();
         DestinationDecisions();
+        SpokenAddresses();
+        ClarifyWebTarget();
+        BrowserTargets();
+        NamedDestinations();
+        DisplayBindings();
         UpdatePolicy();
         Consent();
         FinalRequests();
