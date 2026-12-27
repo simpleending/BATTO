@@ -150,3 +150,11 @@ For a Windows acoustic test, supply the folder of raw synthetic PCM listed in `r
 This command tests the final verifier in isolation. It uses an in-memory catalog and never launches the targets. Ten pinned recordings each have seven trials. The original local transcript and the neutral-context transcript are already recorded in the table. The other trials use an exact candidate, a different candidate, a veto, a missing transcript and a canceled match. The report in `windows-verification/replay.tsv` keeps failures. The command returns an error for any missed positive out of 27 or any confirmation among the 43 negative trials.
 
 The repetitions deliberately challenge the same PCM. A correct acoustic match on a pause or target-change control cannot authorize an action. Continue to require binding, complete speech, consent and measured effects in the separate end-to-end tests.
+
+## Protected field labels and browser choice
+
+Run `-LiteralDictation` on Windows for the isolated native editor fixture. It runs on a separate non-input desktop. A mock form exposes six ordinary and six protected labels. For each label, the test checks that Windows exposes the intended parent name, that the editor has focus, and that binding does not change its text. It also switches the parent to a protected context as the editor receives focus. The control counts whole-value reads of its five-character fixture text and replacement requests from that moment. Both counts must remain zero and the text must be unchanged.
+
+The direct suite tests 1,620 synthetic label variants. It separately supplies those labels as the name, automation ID and help text of a same-window accessibility element. A password element must be refused without querying further properties. Those tests use in-memory objects and do not exercise real parent traversal. The native editor fixture checks the parent traversal.
+
+The browser tests model 256 layouts. Each of four named browsers can be absent or present at one of three inert locations. The two-argument resolver receives only explicit known IDs. The three-argument resolver receives a simulated system association. The suite checks that an explicit choice never falls back to another browser and that default selection returns the exact catalog object for the path. It never queries the user's browser associations or launches a browser.

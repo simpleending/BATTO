@@ -78,6 +78,8 @@ internal static partial class FunctionEvaluations {
         Expect("OfflineGrammar.VerificationWords OfflineGrammar.ScrollVerificationWords");
         Expect("Voice.ConfirmPhrase",24);
         Expect("Hit.ReplyLabel Hit.Safe Hit.WritableComposer");
+        Expect("ReviewField.Sensitive ReviewField.SafeContext");
+        Expect(ExplicitHost+" "+WithDefault);
         Expect("Intent.Eligible Intent.SafeLabel");
         Expect("Listening.Grammar Listening.Match Listening.MayAuto Listening.ResolveFinal");
         Expect("Listening.ValidWake");
@@ -176,6 +178,7 @@ internal static partial class FunctionEvaluations {
         KeyBindings();
         FormLabels();
         BrowserChoice();
+        BrowserHosts();
         ApprovalTargets();
         TraceLifetimes();
         ObservationLifetimes();
@@ -202,6 +205,7 @@ internal static partial class FunctionEvaluations {
         Fields();
         Dictation();
         ComposerTargets();
+        FieldMetadata();
         Navigation();
         DestinationDecisions();
         SpokenAddresses();
