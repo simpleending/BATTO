@@ -252,7 +252,7 @@ namespace Batto {
         internal static bool Affirms(string words) { return Array.IndexOf(Voice.YesWords,words)>=0 || words=="yes please" || words=="confirm" || words=="go ahead"; }
         // Keep the known desktop recognizer first. Alternate installed English
         // recognizers are only used with their own culture and the same admission gates.
-        static RecognizerInfo EnglishRecognizer() {
+        internal static RecognizerInfo EnglishRecognizer() {
             var installed=SpeechRecognitionEngine.InstalledRecognizers();
             return installed.FirstOrDefault(r=>String.Equals(r.Id,"MS-1033-80-DESK",StringComparison.OrdinalIgnoreCase)) ??
                 installed.FirstOrDefault(r=>String.Equals(r.Culture.Name,System.Globalization.CultureInfo.CurrentUICulture.Name,

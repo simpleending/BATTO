@@ -239,6 +239,10 @@ namespace Batto {
             Category("All");
             ConnectLibrary();
             ConnectVoiceSetup();
+            Click("DownloadWritingSpeech",DownloadWritingSpeech);
+            Click("CheckWritingSpeech",CheckWriting);
+            Get<CheckBox>("ScreenWriting").Click+=(s,e)=>ShowWritingStatus();
+            Get<CheckBox>("EnableVoice").Click+=(s,e)=>ShowWritingStatus();
             if (BrowserPipe.Connected) Text("VoiceTitle", "Private browser   ·   Try “scroll down”");
             Switch("Home");
             Refresh();
@@ -567,6 +571,8 @@ namespace Batto {
             Get<CheckBox>("UsePotion").IsChecked=Prefs.CanMatch;
             Get<CheckBox>("UseNeedle").IsChecked=Prefs.CanNavigate;
             Get<CheckBox>("UseOfflineVoice").IsChecked=Prefs.UseLocalSpeech;
+            Get<CheckBox>("ScreenWriting").IsChecked=Prefs.ScreenWriting;
+            CheckWriting();
             Get<ComboBox>("ScrollBy").SelectedIndex=Prefs.ScrollBy;
             Get<CheckBox>("PreviewTargets").IsChecked=Prefs.PreviewTargets;
             Get<ScrollViewer>("VoicePanel").ScrollToTop();
@@ -603,6 +609,8 @@ namespace Batto {
             byte oldBrowser=Prefs.PreferredBrowser,oldScroll=Prefs.ScrollBy;
             bool oldPreview=Prefs.PreviewTargets;
             bool oldPotion=Prefs.UsePotion, oldNeedle=Prefs.UseNeedle, oldSpeech=Prefs.UseLocalSpeech;
+            bool oldWriting=Prefs.ScreenWriting;
+            Prefs.ScreenWriting=Get<CheckBox>("ScreenWriting").IsChecked==true;
             Prefs.UseLocalSpeech=Get<CheckBox>("UseOfflineVoice").IsChecked==true;
             if(Intent.Available) Prefs.UsePotion=Get<CheckBox>("UsePotion").IsChecked==true;
             if(Needle.Available) Prefs.UseNeedle=Get<CheckBox>("UseNeedle").IsChecked==true;
@@ -618,6 +626,7 @@ namespace Batto {
                 Prefs.Theme = oldTheme;
                 Prefs.PreferredBrowser=oldBrowser;Prefs.ScrollBy=oldScroll;Prefs.PreviewTargets=oldPreview;
                 Prefs.UsePotion=oldPotion;Prefs.UseNeedle=oldNeedle;Prefs.UseLocalSpeech=oldSpeech;
+                Prefs.ScreenWriting=oldWriting;
                 Prefs.Mode = oldMode; Prefs.Wake = oldWake;
                 Prefs.Voice = wasVoice; Prefs.Auto = auto; Prefs.History = clips;
                 Status(error); return;
