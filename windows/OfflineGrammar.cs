@@ -24,6 +24,28 @@ namespace Batto {
         }
         static bool Affirm(string s){return Speech.Affirms(s);}
         static bool Neg(string s){return Voice.Negative(s);}
+        // Registered reply grammars alone can request corroboration. Keep an
+        // explicit "no" or "cancel" immediate even if the other engine is busy.
+        internal static bool NeedsReplyCheck(string[] grammar,Transcript native) {
+            if(native==null || !Voice.ReplyGrammar(grammar))return false;
+            string word=Voice.NormalizeReply(native.Text);
+            if(Neg(word))return word=="stop" || Array.IndexOf(Voice.NoWords,word)<0;
+            return native.Clear && Array.IndexOf(grammar,word)>=0;
+        }
+
+        // The local opinion is a veto, never a replacement for the bound reply.
+        // Only ordinary affirmatives in this grammar can substitute for each
+        // other. A protected target echo must agree in full.
+        internal static Transcript CheckReply(string[] grammar,Transcript native,string alternate) {
+            if(!NeedsReplyCheck(grammar,native))return native;
+            string before=Clean(native.Text), heard=Clean(alternate);
+            if(Neg(before)) {
+                if(heard=="")return native;
+                return (before=="stop"?heard=="stop":Neg(heard))?native:null;
+            }
+            if(before=="" || heard=="" || native.Fragmented || native.Guided || native.ReviewApp || native.ReviewTab)return null;
+            return before==heard || (Affirm(before) && Affirm(heard) && Array.IndexOf(grammar,heard)>=0)?native:null;
+        }
         static bool Blocks(string s){
             foreach(var w in s.Replace("'","").Replace(","," ").Replace("."," ").Split(' '))
                 if(w=="not"||w=="dont"||w=="never"||w=="no"||w=="nah"||w=="nope"||w=="cancel"||w=="stop"||w=="and"||w=="or"||w=="instead")return true;
@@ -260,7 +282,8 @@ namespace Batto {
                 (before=="" || before==wake || before==heard) ?
                 new Transcript(wake,true,offline:true):native;
             if(scope!=RecoveryScope.Command){
-                if(Neg(heard))return new Transcript("no",false,offline:true);
+                // Stopping listening and dismissing one proposal are distinct effects.
+                if(Neg(heard))return new Transcript(heard=="stop"?"stop":"no",false,offline:true);
                 // A bare guess cannot approve, even if the decoder printed "yes". A target echo
                 // may confirm a uniquely bound benign action; it cannot authorize closing a tab.
                 if(scope==RecoveryScope.ReplyBoundCloseTab) {

@@ -271,11 +271,15 @@ namespace Batto {
             var editor=app as Launcher;
             bool control=!dictation && (editor==null || !editor.Reviewing);
             bool commandCapture=control && scope==RecoveryScope.Command;
-            if(!control || !Offline.Enabled)scope=RecoveryScope.None;
+            bool local=control && Offline.Enabled;
+            if(!local)scope=RecoveryScope.None;
             if(scope==RecoveryScope.Command && (recoveryCatalog!=app.Prefs.Catalog || recoveryRevision!=app.Prefs.Catalog.AliasRevision)) {
                 recoveryCatalog=app.Prefs.Catalog;recoveryRevision=recoveryCatalog.AliasRevision;recoveryRoutines=OfflineGrammar.RoutineVocabulary(recoveryCatalog);
             }
-            var captured=new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,scope==RecoveryScope.None?null:Offline,scope,
+            // A pending scroll has no recovery scope. It may still check an
+            // existing reply against the same audio without granting recovery.
+            bool useLocal=local && (scope!=RecoveryScope.None || Voice.ReplyGrammar(grammar));
+            var captured=new SpeechTurn(grammar,current.Cancellation,current.Pin,binding,wake,useLocal?Offline:null,scope,
                 scope==RecoveryScope.Command?recoveryRoutines:null);
             captured.Audio.CommandCapture=commandCapture;
             return captured;

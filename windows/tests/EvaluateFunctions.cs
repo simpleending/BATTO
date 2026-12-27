@@ -107,6 +107,7 @@ internal static partial class FunctionEvaluations {
         Expect("NavigationLexicon.AddAlias NavigationLexicon.Browser");
         Expect("Needle.Eligible Needle.Match");
         Expect("OfflineGrammar.CanTry OfflineGrammar.DiagnosticKnownRoutine OfflineGrammar.MissingRoutineConfirmation OfflineGrammar.Pick");
+        Expect("OfflineGrammar.NeedsReplyCheck OfflineGrammar.CheckReply");
         Expect("OfflineGrammar.RoutineName OfflineGrammar.ScrollReplayName OfflineGrammar.ScrollReviewStep");
         Expect("PaneRequest.PageGoal PaneRequest.Parse PaneRequest.Goal");
         Expect("PageKey.Same PageKey.SameDocument");
@@ -200,6 +201,7 @@ internal static partial class FunctionEvaluations {
         FixedGrammars();
         ConfirmationWords();
         ApprovalPrompts();
+        ReplyEvidence();
         ShortcutDisplay();
         GridExtent();
         TraceOwnership();

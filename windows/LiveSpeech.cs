@@ -77,16 +77,20 @@ namespace Batto {
                         var observed=Diagnostics;
                         if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.NativeSettled);
                         var local=Offline;
-                        FallbackObservation=scope==RecoveryScope.None || local==null ? VoiceDiagnostics.FallbackStage.NotAvailable :
+                        bool checkReply=local!=null && OfflineGrammar.NeedsReplyCheck(grammar,transcript);
+                        string evidence=null;
+                        FallbackObservation=checkReply ? VoiceDiagnostics.FallbackStage.Withheld :
+                            scope==RecoveryScope.None || local==null ? VoiceDiagnostics.FallbackStage.NotAvailable :
                             transcript!=null && transcript.Clear ? VoiceDiagnostics.FallbackStage.NotNeeded : VoiceDiagnostics.FallbackStage.Withheld;
                         // An absent OS recognizer can return before the first block. The bundled
                         // decoder must see this one normally ended input, not the next microphone turn.
-                        if(local!=null && local.Enabled && scope!=RecoveryScope.None){
+                        if(local!=null && local.Enabled && (scope!=RecoveryScope.None || checkReply)){
                             var wait=System.Diagnostics.Stopwatch.StartNew();
                             lock(buffer)while(!sealedInput && !aborted && !cancel.IsCancellationRequested && wait.ElapsedMilliseconds<20000)
                                 Monitor.Wait(buffer,Math.Max(1,20000-(int)wait.ElapsedMilliseconds));
                         }
-                        if(local!=null && local.Enabled && !cancel.IsCancellationRequested && OfflineGrammar.CanTry(transcript,scope,OfflineRoutines)){
+                        if(local!=null && local.Enabled && !cancel.IsCancellationRequested &&
+                           (checkReply || OfflineGrammar.CanTry(transcript,scope,OfflineRoutines))){
                             var pcm=BoundedReplay();
                             FallbackObservation=pcm==null ? VoiceDiagnostics.FallbackStage.OutsideWindow : VoiceDiagnostics.FallbackStage.NoFinal;
                             if(pcm!=null)try{
@@ -97,7 +101,8 @@ namespace Batto {
                                 if(text!=null)FallbackObservation=String.IsNullOrWhiteSpace(text) ? VoiceDiagnostics.FallbackStage.NoWords :
                                     Diagnostics!=null && scope==RecoveryScope.Command && OfflineGrammar.DiagnosticKnownRoutine(OfflineRoutines,text) ?
                                         VoiceDiagnostics.FallbackStage.KnownRoutine : VoiceDiagnostics.FallbackStage.OtherWords;
-                                if(text!=null && !cancel.IsCancellationRequested) {
+                                if(checkReply)evidence=text;
+                                else if(text!=null && !cancel.IsCancellationRequested) {
                                     var first=transcript;
                                     transcript=OfflineGrammar.Pick(first,text,scope,OfflineRoutines,wake);
                                     // An injected native engine is a complete provider replacement, including
@@ -119,6 +124,7 @@ namespace Batto {
                                 }
                             }finally{Array.Clear(pcm,0,pcm.Length);}
                         }
+                        if(checkReply)transcript=OfflineGrammar.CheckReply(grammar,transcript,evidence);
                         lock (buffer) return !aborted && sealedInput && !cancel.IsCancellationRequested ? transcript : null;
                     }
                     finally { lock (buffer) {
