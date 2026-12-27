@@ -4,7 +4,7 @@ A local voice and keyboard launcher for Windows x64. Ask BATTO to open an instal
 
 [Download the Windows ZIP](https://github.com/simpleending/batto/releases/latest/download/BATTO-Windows-x64.zip) · [Visit the website](https://trybatto.vercel.app/) · [Windows guide](docs/windows.md) · [License](LICENSE)
 
-[New in v0.3.8.11](https://github.com/simpleending/batto/releases/tag/v0.3.8.11) — Ask for a full or half page, specify a website or app by name, or say “place my caret in the reply field.” BATTO asks before using a newly recognized phrasing and leaves uncertain launch matches for you to choose.
+[New in v0.3.8.12](https://github.com/simpleending/batto/releases/tag/v0.3.8.12) — Repeat a verified scroll, check Windows speech for screen notes and choose whether BATTO checks for updates at launch. If a short request is missed, try “scroll the page down” or “scroll the page up”.
 
 ![BATTO launcher with app, site and browser actions](docs/launcher.png)
 
@@ -14,16 +14,16 @@ The Windows ZIP includes Potion, Needle and Whisper base.en. BATTO checks Potion
 
 1. Extract the **whole ZIP** to a local folder. Open **Batto.Windows.exe**. The portable build is unsigned. Keep Windows protections enabled and check the release checksum before using it.
 2. Press **Ctrl + Space** to toggle the launcher. Search for an app, site or action, then use ↑, ↓ and Enter. Try `24 * (3 + 2)` to calculate, or **Ctrl + K** to set an alias.
-3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. The v0.3.8.11 ZIP includes **Whisper base.en** for supported short English commands. It runs on your CPU without a download, API key or cloud transcription. ZIPs without that folder use the installed US English Windows Speech recognizer. Windows Speech also handles broader commands and dictation. Windows microphone permission is required only for voice; keyboard control works without it. See [offline voice capabilities and limits](windows/offline-speech/BUILDING.md).
+3. For voice, open **Settings → Voice** and choose **Test microphone**. Enable voice and save. The v0.3.8.12 ZIP includes **Whisper base.en** for supported short English commands. It runs on your CPU without a download, API key or cloud transcription. ZIPs without that folder use the installed US English Windows Speech recognizer. Windows Speech also handles broader commands and dictation. Windows microphone permission is required only for voice; keyboard control works without it. See [offline voice capabilities and limits](windows/offline-speech/BUILDING.md).
 4. For hands-free control, choose **Always listening**, enable **Auto**, then **Save and listen**. Say “open a new tab in Chrome” or “open Antigravity” if installed. To browse the list, say “open launcher”, wait for the panel, then name an app or site. Nearby speech can trigger commands. Stop with **Esc** or the tray menu. BATTO starts with the microphone off each time. Use **Alt + L** to resume the saved mode.
 5. For push to talk instead, return to a Chrome or Edge tab. Hold **Alt + B**, say “focus search” and release. For a confirmation, hold the displayed shortcut again, say the exact answer on the bar, then release. To approve without speaking, use the confirm button or **Alt + Y** if shown. **Esc** cancels. Try “focus composer” on a page with one visible message box.
 
 ![BATTO voice approval in light mode](docs/light.png)
 ![BATTO voice approval in dark mode](docs/dark.png)
 
-## Startup updates in source builds
+## Startup updates
 
-The v0.3.8.11 ZIP predates this setting. In a build with **Settings → Updates**, choose **Check now** for a one-time check or turn on **Update automatically on launch**. Both are optional. Automatic updates are off by default.
+In v0.3.8.12, open **Settings → Updates** and choose **Check now** for a one-time check or turn on **Update automatically on launch**. Both are optional. Automatic updates are off by default.
 
 BATTO contacts GitHub for the latest stable Windows x64 release. It checks GitHub’s SHA-256 digests for the ZIP and manifest, then checks every packaged file. The releases are unsigned. These checks depend on GitHub and the release publisher. Voice recordings, commands and page content stay out of update requests.
 
