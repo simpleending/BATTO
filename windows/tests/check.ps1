@@ -1,8 +1,10 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[string]$ScrollSpeechPcm,
+    [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 if ($ScrollSpeechPcm -and (!$PrivateScroll -or !$PinnedModelFolder)) {throw 'Use -PrivateScroll and -PinnedModelFolder with -ScrollSpeechPcm'}
+if ($ScrollReplacement) {$ScrollContinuations=$true}
+if ($ScrollContinuations -and !$ScrollSpeechPcm) {throw 'Supply -ScrollSpeechPcm for the separate continuation test'}
 $windows=Split-Path -Parent $PSScriptRoot
 $fx=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $voice=Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll'
@@ -80,10 +82,12 @@ if ($CapturePreRoll) {
     if ($LASTEXITCODE) { throw "Capture pre-roll regression failed: $LASTEXITCODE" }
     return
 }
-if ($ScrollScope) {
+if ($ScrollScope -and $ScrollEndpoints) {throw 'Run the endpoint sequence and full native suite separately'}
+if ($ScrollScope -or $ScrollEndpoints) {
     # Explicit opt-in only. Fixture creates a private desktop and never switches to it.
     $check=Join-Path $out 'Batto.ScrollScope.exe'
-    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:SyntheticScrollScopeVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll,UIAutomationProvider.dll,UIAutomationTypes.dll' @resources "$windows\*.cs" "$PSScriptRoot\SyntheticScrollScopeVerify.cs"
+    $scopeFlags=if ($ScrollEndpoints) {'/define:SCROLL_ENDPOINTS'} else {'/define:SCROLL_SCOPE'}
+    & "$fx\csc.exe" $scopeFlags /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:SyntheticScrollScopeVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll,UIAutomationProvider.dll,UIAutomationTypes.dll' @resources "$windows\*.cs" "$PSScriptRoot\SyntheticScrollScopeVerify.cs"
     if ($LASTEXITCODE) { throw "Scroll fixture build returned $LASTEXITCODE" }
     python -B "$PSScriptRoot\run-scroll-private.py" $check
     if ($LASTEXITCODE) { throw "Private scroll fixture returned $LASTEXITCODE" }
@@ -172,7 +176,13 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
     $resources+="/define:FIELD_FIXTURE"
     if ($ScrollSpeechPcm) {
         $resources+='/define:SCROLL_SPEECH'
-        $resources+="/resource:$PSScriptRoot\scroll-speech.tsv,ScrollSpeech"
+        if ($ScrollContinuations) {
+            $resources+='/define:SCROLL_CONTINUATIONS'
+            if ($ScrollReplacement) {$resources+='/define:SCROLL_REPLACEMENT'}
+            $resources+="/resource:$PSScriptRoot\scroll-continuations.tsv,ScrollSpeech"
+        } else {
+            $resources+="/resource:$PSScriptRoot\scroll-speech.tsv,ScrollSpeech"
+        }
         $resources+="$PSScriptRoot\ScrollSpeechVerify.cs"
     }
     $testExe=Join-Path $out 'Batto.Private.exe'
@@ -203,8 +213,15 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
         if ($ScrollSpeechPcm) {
             # Start away from both boundaries, with an immobile navigation link.
             $page=[Text.Encoding]::UTF8.GetString($bytes).Replace('<main id=', '<a href="#story" style="position:fixed;left:8px;top:4px">Contents</a><main id=')
-            $fixture=[Text.Encoding]::UTF8.GetBytes($page.Replace('measure();','scrollTo(0,3*innerHeight);measure();'))
-            if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '21D51347341D6E717C6B287E597796CF60D6A4A6142AE04A2803ED446615176C') {throw 'Speech page mismatch'}
+            # The browser can finish sizing its toolbar after the first layout.
+            # Disable positioning at the first movement away from the start.
+            $startup=[IO.File]::ReadAllText("$PSScriptRoot\scroll-start.js").Replace("`r`n","`n").TrimEnd()
+            $fixture=[Text.Encoding]::UTF8.GetBytes($page.Replace('measure();',$startup))
+            if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '876780FD40BDD3BF68663A34B46C2AF9358BFFBF86CA9F5D900EE4C3C2EAB21F') {throw 'Speech page mismatch'}
+            if ($ScrollReplacement) {
+                $fixture=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$PSScriptRoot\scroll-replacement.html").Replace("`r`n","`n"))
+                if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '628D1A400259A659ED663C5FF4FEED9F8E142417A61F4A7C724B8746AC7A0172') {throw 'Replacement page mismatch'}
+            }
             [IO.File]::WriteAllBytes((Join-Path $out 'scroll.html'),$fixture)
             $oldPcm=$env:BATTO_FIXTURE_PCM
             $oldModel=$env:BATTO_FIXTURE_MODEL

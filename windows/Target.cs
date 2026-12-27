@@ -504,12 +504,18 @@ namespace Batto {
                 ScrollFailure="No active page was verified. Switch to the page you want to scroll.";
                 if (page == null || focused==null){TraceMark(CommandTrace.Code.ScopeNoPage);return false;}
                 double previous=-1;
-                if(follow!=null && !PreviousScrollOffset(follow,out previous)){TraceMark(CommandTrace.Code.PreviousScrollMismatch);return false;}
+                if(follow!=null && !PreviousScrollOffset(follow,out previous)){
+                    ScrollFailure="The previous scroll no longer matches. Say scroll up or scroll down.";
+                    TraceMark(CommandTrace.Code.PreviousScrollMismatch);return false;
+                }
                 int direction=Math.Sign(step);
                 ScrollFailure="Point inside the pane you want to scroll, away from text fields.";
                 var pane=Page.ActiveScrollPane(page.Document,direction,focused(),TraceAttempt);
                 if(pane==null)return false;
-                if(follow!=null && (follow.movedPane==null || Page.Client.CompareElements(pane,follow.movedPane)==0)){TraceMark(CommandTrace.Code.PreviousScrollMismatch);return false;}
+                if(follow!=null && (follow.movedPane==null || Page.Client.CompareElements(pane,follow.movedPane)==0)){
+                    ScrollFailure="The previous scroll no longer matches. Say scroll up or scroll down.";
+                    TraceMark(CommandTrace.Code.PreviousScrollMismatch);return false;
+                }
                 TraceMark(CommandTrace.Code.PaneSelected);
                 ScrollFailure="The page or scroll target changed. Repeat the command.";
                 var currentPage=Page.Read(owner,false);
@@ -522,7 +528,7 @@ namespace Batto {
                 IUIAutomationScrollPattern scroll;double before;
                 if(!Page.CurrentScrollPosition(check,out scroll,out before) || !ScrollMeasurement.CanMove(before,direction)){TraceMark(CommandTrace.Code.Boundary);return false;}
                 if(follow!=null && (!follow.Valid || !ScrollMeasurement.SamePosition(previous,before))){TraceMark(CommandTrace.Code.PreviousScrollMismatch);return false;}
-                var geometry=new ScrollGeometry(check,scroll);
+                var geometry=new ScrollGeometry(check,scroll,IsBrowser);
                 if(!geometry.Matches(check,scroll) ||
                     (follow!=null && !follow.verifiedGeometry.Matches(check,scroll)))return false;
                 bool viewport=explicitPage || (follow!=null && follow.exactPage && step==follow.VerifiedScrollStep);

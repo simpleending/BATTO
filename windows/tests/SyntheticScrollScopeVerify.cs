@@ -32,6 +32,9 @@ internal static class SyntheticScrollScopeVerify {
         internal volatile bool ReflowOnly,DelaySet;
         internal double LayoutPercent=-1;
         internal int CompletedPages;
+        // Times relative to entry into the synthetic provider. No input or
+        // target contents are collected, only the two scheduled frame times.
+        internal volatile int FirstTickMs=-1,SecondTickMs=-1;
         protected override AutomationPeer OnCreateAutomationPeer() { return new DelayedPeer(this); }
         sealed class DelayedPeer : ScrollViewerAutomationPeer, IScrollProvider {
             readonly DelayedViewer viewer;
@@ -53,10 +56,12 @@ internal static class SyntheticScrollScopeVerify {
                     viewer.UpdateLayout();
                     return;
                 }
+                var invoked=Stopwatch.StartNew();
                 var timer=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
                 timer.Interval=TimeSpan.FromMilliseconds(260);
                 timer.Tick+=(s,e)=>{
                     timer.Stop();
+                    viewer.FirstTickMs=(int)invoked.ElapsedMilliseconds;
                     if(v==System.Windows.Automation.ScrollAmount.LargeIncrement ||
                         v==System.Windows.Automation.ScrollAmount.LargeDecrement) {
                         // A real provider may expose a partial offset before delayed
@@ -64,7 +69,8 @@ internal static class SyntheticScrollScopeVerify {
                         if(v==System.Windows.Automation.ScrollAmount.LargeIncrement)viewer.LineDown();else viewer.LineUp();
                         var stage=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
                         stage.Interval=TimeSpan.FromMilliseconds(320);
-                        stage.Tick+=(a,b)=>{stage.Stop();if(v==System.Windows.Automation.ScrollAmount.LargeIncrement)viewer.PageDown();else viewer.PageUp();
+                        stage.Tick+=(a,b)=>{stage.Stop();viewer.SecondTickMs=(int)invoked.ElapsedMilliseconds;
+                        if(v==System.Windows.Automation.ScrollAmount.LargeIncrement)viewer.PageDown();else viewer.PageUp();
                         viewer.UpdateLayout();System.Threading.Interlocked.Increment(ref viewer.CompletedPages);};
                         stage.Start();
                     }
@@ -128,6 +134,40 @@ internal static class SyntheticScrollScopeVerify {
     static double Pos(IUIAutomationElement pane) {
         return ((IUIAutomationScrollPattern)pane.GetCurrentPattern(10004)).CurrentVerticalScrollPercent;
     }
+    static readonly bool EndpointsOnly=
+#if SCROLL_ENDPOINTS
+        true;
+#else
+        false;
+#endif
+    // A peer far outside the visible area can be measured in a different
+    // coordinate space on mixed-DPI desktops. Read actual WPF layout separately.
+    static void Endpoints(Scope scope,ScrollViewer left,ScrollViewer right,IUIAutomationElement focus) {
+        Func<ScrollViewer,double[]> layout=v=>v.Dispatcher.Invoke(new Func<double[]>(
+            ()=>new[]{v.VerticalOffset,v.ViewportHeight,v.ScrollableHeight}));
+        var initial=layout(left);
+        Assert(initial[0]==0 && initial[2]>initial[1]*10,"long native pane starts at top");
+        foreach(bool bottom in new[]{true,true,false,false,true,false}) {
+            using(var target=new Target(scope)){
+                var trace=new CommandTrace();trace.Start();
+                target.TraceAttempt=trace.Begin(CommandTrace.Input.Typed);
+                var prior=layout(left);var other=layout(right);
+                double goal=bottom?prior[2]:0;
+                bool move=prior[0]!=goal;
+                string command=bottom?"scroll to bottom":"scroll to top";
+                Assert(target.Pin(),"native endpoint target pinned");
+                bool result=target.MovePaneWithFocus(command,null,()=>focus);
+                var current=layout(left);string report=trace.Snapshot(1);
+                Console.WriteLine("{0} y={1}->{2} span={3} verified={4}",command,prior[0],current[0],current[2],result);
+                Assert(current[0]==goal && current[1]==prior[1] && current[2]==prior[2] &&
+                    layout(right)[0]==other[0],"actual endpoint and peer layout");
+                Assert(result==move && target.VerifiedScrollDirection==(move?(bottom?1:-1):0) &&
+                    report.Contains(move?"dispatch=1 observed":"dispatch=0 observed") &&
+                    report.Contains("ms EffectVerified")==move && !report.Contains("intermediate stages truncated"),
+                    "one verified request or a stationary refusal");
+            }
+        }
+    }
     [STAThread] static int Main() {
         if(Win.GetForegroundWindow()!=IntPtr.Zero){Console.Error.WriteLine("An empty private fixture desktop is required.");return 4;}
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -159,6 +199,7 @@ internal static class SyntheticScrollScopeVerify {
                     Assert(Page.ActiveScrollPane(pinned.Document,1,pf)==null,"password focus is protected");
                     Assert(Page.ActiveScrollPane(pinned.Document,-1,lf)==null,"top boundary cannot spill into peer");
                     Assert(pinned.SameDocument(Page.Read(scope,false)),"cheap scroll recheck retains exact multi-pane root");
+                    if(EndpointsOnly){Endpoints(scope,left,right,lf);return;}
                     // A browser-style group is layout, never the motion witness itself.
                     // The independent oracle is WPF's actual content offset.
                     var original=left.Dispatcher.Invoke(new Func<object>(()=>left.Content));
@@ -191,19 +232,36 @@ internal static class SyntheticScrollScopeVerify {
                     double l0=Pos(l),r0=Pos(r);
                     using(var t=new Target(scope)){
                         Assert(t.Pin(),"native target pinned");
-                        Assert(t.ScrollWithFocus(2,null,()=>lf),"production scrolling proves focused left");
+                        var immediateTrace=new CommandTrace();immediateTrace.Start();
+                        t.TraceAttempt=immediateTrace.Begin(CommandTrace.Input.Typed);
+                        bool immediate=t.ScrollWithFocus(2,null,()=>lf);
+                        if(!immediate)Console.WriteLine(immediateTrace.Snapshot(1));
+                        Assert(immediate,"production scrolling proves focused left");
                         Assert(Pos(l)>l0&&Pos(r)==r0,"only left pane moved");
                     }
                     double l1=Pos(l);
                     using(var last=new Target(scope)){
                         Assert(last.Pin(),"delayed pane turn pinned");
+                        var trace=new CommandTrace();trace.Start();
+                        last.TraceAttempt=trace.Begin(CommandTrace.Input.Typed);
+                        var providerTiming=(DelayedViewer)right;
                         var watch=Stopwatch.StartNew();
-                        Assert(last.ScrollWithFocus(2,null,()=>rf),"production scrolling verifies delayed provider movement");
-                        Assert(watch.ElapsedMilliseconds>=200&&Pos(r)>r0&&Pos(l)==l1,"late movement on pinned right only");
-                        Assert(((DelayedViewer)right).Requests==1&&((DelayedViewer)right).SetRequests==0,"one UIA request only; no retry");
+                        bool verified=last.ScrollWithFocus(2,null,()=>rf);
+                        long returned=watch.ElapsedMilliseconds;
+                        // Observe the position on return, before logging or
+                        // sampling another pane can consume the inter-stage gap.
                         double initialProof=Pos(r);
+                        Console.WriteLine("Delayed first observation: return={0}ms read={1}ms firstTick={2}ms secondTick={3}ms position={4}",
+                            returned,watch.ElapsedMilliseconds,providerTiming.FirstTickMs,providerTiming.SecondTickMs,initialProof);
+                        Console.WriteLine(trace.Snapshot(1));
+                        Assert(verified,"production scrolling verifies delayed provider movement");
+                        Assert(returned>=200 && initialProof>r0&&Pos(l)==l1,"late movement on pinned right only");
+                        Assert(providerTiming.Requests==1&&providerTiming.SetRequests==0,"one UIA request only; no retry");
                         System.Threading.Thread.Sleep(395);
-                        Assert(Pos(r)>initialProof&&Pos(l)==l1&&((DelayedViewer)right).Requests==1,
+                        double settledProof=Pos(r);
+                        Console.WriteLine("Delayed next observation: read={0}ms secondTick={1}ms position={2}",
+                            watch.ElapsedMilliseconds,providerTiming.SecondTickMs,settledProof);
+                        Assert(settledProof>initialProof&&Pos(l)==l1&&providerTiming.Requests==1,
                             "first action returned before second stage; same provider later settled with no second request");
                         using(var follow=new Target(scope)){
                             Assert(follow.Pin(),"follow-on turn pinned");
@@ -379,7 +437,7 @@ internal static class SyntheticScrollScopeVerify {
                     }));
                     double initialBarX=renderedBarX();
                     var patternBeforeFlip=r.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
-                    var geometryBeforeFlip=new ScrollGeometry(r,patternBeforeFlip);
+                    var geometryBeforeFlip=new ScrollGeometry(r,patternBeforeFlip,scope.Browser);
                     Assert(geometryBeforeFlip.HasAnchor && geometryBeforeFlip.Matches(r),
                         "stable visible row and track before changing layout");
                     int beforeFlipRequests=delayed.Requests+delayed.SetRequests;
@@ -437,7 +495,7 @@ internal static class SyntheticScrollScopeVerify {
                     Assert(ScrollMeasurement.Progressed(50,49,-1)&&ScrollMeasurement.Progressed(49,50,1)&&
                         !ScrollMeasurement.Progressed(50,49,1),"proof requires requested direction");
                 });
-                Console.WriteLine(total+" private native/UIA scroll assertions passed");
+                Console.WriteLine(total+(EndpointsOnly?" private endpoint assertions passed":" private native/UIA scroll assertions passed"));
                 window.Close();app.Shutdown(0);
             }catch(Exception ex){Console.Error.WriteLine(ex);window.Close();app.Shutdown(1);}
         }));

@@ -399,24 +399,28 @@ sealed partial class Private : IWindowScope {
         if(!m.Success)throw new Exception("Missing private page measurement");
         return new[]{int.Parse(m.Groups[1].Value),int.Parse(m.Groups[2].Value),int.Parse(m.Groups[3].Value)};
     }
-#if !SCROLL_SPEECH
-    async Task ScrollDocument() {
+    async Task<int[]> StableLayout(int initialPages,int minimumPages) {
         // A matching window title can precede the accessibility tree. Wait for
         // the fixture's independent layout before constructing the first turn.
         // Never retry Pin, dispatch or verification.
-        int[] first=null;
+        int[] first=null,observed=null;
         for(int i=0;i<30;i++) {
             if(!Active)throw new Exception("Lost private fixture before readiness");
             int[] layout=null;
             try {layout=await Task.Run(()=>Layout(true));}
             catch(System.Runtime.InteropServices.COMException) {}
-            if(layout!=null && layout[0]==0 && layout[1]>0 && layout[2]>=layout[1]*3) {
-                if(first!=null && first.SequenceEqual(layout))break;
+            if(layout!=null)observed=layout;
+            if(layout!=null && layout[0]==initialPages*layout[1] && layout[1]>0 && layout[2]>=layout[1]*minimumPages) {
+                if(first!=null && first.SequenceEqual(layout))return layout;
                 first=layout;
             }else first=null;
-            if(i==29)throw new Exception("Private fixture layout did not settle");
             await Task.Delay(120);
         }
+        throw new Exception("Private fixture layout did not settle "+(observed==null?"no readings":String.Join("/",observed)));
+    }
+#if !SCROLL_SPEECH
+    async Task ScrollDocument() {
+        var first=await StableLayout(0,3);
         foreach(int step in new[]{2,-2,1,-1,-2}){
             using(var target=new Target(this)){
                 if(!await Task.Run(()=>target.Pin()))throw new Exception("Unbound private browser");
@@ -482,6 +486,7 @@ sealed partial class Private : IWindowScope {
             Pid=process.Id;
             // Retain the original process handle for an accurate exit code.
             var handle=process.Handle;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo failed=null;
             try {
                 for(int i=0;i<220&&!process.HasExited;i++) {
                     await Task.Delay(150);
@@ -529,16 +534,32 @@ sealed partial class Private : IWindowScope {
                     (process.HasExited ? "exited "+process.ExitCode : "running"));
                 await Task.Delay(600);
                 if(mode=="scroll")await ScrollDocument();else if(mode=="tabchrome" || mode=="dirtytab")await NativeTabs(mode=="dirtytab");else if(mode=="guide")await Guides();else if(mode=="tabs"){await Tabs();await SwitchDuringSpeech();}else if(mode=="voice")await VoiceTest();else await Test();
+            } catch(Exception e) {
+                if(mode!="scroll")throw;
+                failed=System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
             } finally {
                 Intent.KeepReady(false);
                 int pid;
                 if(Hwnd!=IntPtr.Zero && Win.GetWindowThreadProcessId(Hwnd,out pid)!=0 && pid==Pid &&
                     (!process.HasExited || (pid!=process.Id && Desk(Win.GetWindowThreadProcessId(Hwnd,out pid))==desktop)))
                     PostMessage(Hwnd,16,0,0);
-                if(mode=="scroll") {
-                    if(!process.WaitForExit(15000))throw new TimeoutException("Private browser did not exit");
-                }else if(!process.WaitForExit(4000)) {process.Kill();process.WaitForExit(2000);}
+                if(mode!="scroll" && !process.WaitForExit(4000)) {process.Kill();process.WaitForExit(2000);}
             }
+            // Keep the fixture's UI thread responsive during browser teardown.
+            // A slow close must never hide a failed assertion or become a pass.
+            if(mode=="scroll") {
+                // Only cleanup waits for the private browser's profile flush.
+                // All movement evidence is already fixed before WM_CLOSE.
+                var shutdown=Stopwatch.StartNew();
+                bool exited=await Task.Run(()=>process.WaitForExit(45000));
+                Console.WriteLine("Private browser cleanup {0}ms, exited={1}",shutdown.ElapsedMilliseconds,exited);
+                if(!exited) {
+                    var timeout=new TimeoutException("Private browser did not exit");
+                    if(failed!=null)throw new AggregateException(failed.SourceException,timeout);
+                    throw timeout;
+                }
+            }
+            if(failed!=null)failed.Throw();
         }
     }
 

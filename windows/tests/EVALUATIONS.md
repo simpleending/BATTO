@@ -13,6 +13,8 @@ The Windows runner registers the methods independently from case generation. Eac
 
 Inspect `counts.tsv`, `failures.tsv` and `inventory.tsv` under `windows-verification\evaluations`. Keep the exact argument values or a one-to-one fixture description in each case key. Adding a loop counter to an unchanged input is invalid. Use the same oracle on the baseline and candidate. The capture cases compare generated audio at the recognizer stream boundary. They measure timing and sample preservation. Speech accuracy requires a separate run.
 
+The replay checks feed synthetic bytes through the production stream and an injected in-memory reader. They exercise cancellation, one-time wake prefix accounting, final sample boundaries and fragmented local decoder responses. The grammar checks use an in-memory catalog with synthetic apps and reserved example.org names. They invoke the production decision methods, including private helpers with signature checks. No method needs to be made public for the fixture.
+
 The Rust tests use 1,024 distinct fixture snapshots in each of four scenarios. They exercise in-memory state, selection and consent. The Rust fixture cannot establish Windows behavior.
 
 ## Actual page movement
@@ -24,6 +26,15 @@ The Rust tests use 1,024 distinct fixture snapshots in each of four scenarios. T
 
 Each invocation uses separate noninteractive desktops and fresh profiles for the original variable-height page, a fixed button and a fixed link. Each page reports its own scroll position, viewport and extent. The checks cover large and small moves in both directions and an attempt at the upper boundary. If fixture setup fails, the test stops before sending the request. Movement cannot be retried to rescue a failed observation.
 
+Browser shutdown has its own 45-second limit. The fixture logs the elapsed cleanup time and exit status. A browser that stays open fails the run. The movement deadlines remain 2,000 ms in browsers and 650 ms in the native pane fixture.
+
+```powershell
+.\windows\tests\check.ps1 -ScrollEndpoints
+.\windows\tests\check.ps1 -ScrollScope
+```
+
+Run these separately. The first repeatedly moves a native pane between its endpoints. It checks actual WPF offsets, untouched peer position, dispatch count and the result for each move or boundary. Run on mixed-scale displays to exercise coordinate conversion as a row leaves the viewport. The second covers the full native suite, including the delayed two-stage provider. Its timing log distinguishes time since the command began from provider ticks measured after dispatch. A pass in the focused sequence does not replace the full run.
+
 ## Synthetic spoken scroll checks
 
 The optional voice run requires the local pinned speech package and the authorized raw synthetic samples listed in `scroll-speech.tsv`. Supply the directory containing the named PCM files and the directory containing the bundled speech model and workers. This mode does not fetch audio or models.
@@ -33,6 +44,19 @@ The optional voice run requires the local pinned speech package and the authoriz
 .\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser edge -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder
 ```
 
-The hold-to-talk fixture replaces physical capture and key state. It checks file hashes, includes the final short block, and adds no trailing silence. The page starts three viewports from the top. An intended low-confidence prompt may receive explicit test consent only after the direction and unchanged page offset agree. A pending proposal on a negative input fails immediately. A correct result requires an independent position change, correct distance and a matching BATTO report. The small-step fixture expects 40 pixels in the tested Chromium configuration.
+The hold-to-talk fixture replaces physical capture and key state. It checks file hashes, includes the final short block and sends only the recorded samples. The bundled Whisper worker internally extends short inputs to at least 65,536 samples. Record the original and worker sample counts separately when comparing decoders.
 
-All eight directions, sixteen controls and four preference checks must pass on each browser. A miss fails the run even if the recognizer safely abstains. This focused test leaves the broader cold and warm voice acceptance requirements unchanged.
+The page starts three viewports from the top. An intended low-confidence prompt may receive explicit test consent only after the direction and unchanged page offset agree. A pending proposal on a negative input fails immediately. A correct result requires an independent position change, correct distance and a matching BATTO report. The small-step fixture expects 40 pixels in the tested Chromium configuration.
+
+The fixture checks every attempt since the trace reset. A move requires one dispatch and one timestamped verification event. A refusal or pending proposal requires zero of both. The page must independently corroborate the result. All eight directions, sixteen controls and four preference checks must pass on each browser. A miss fails the run even if the recognizer safely abstains. This focused test leaves the broader cold and warm voice acceptance requirements unchanged.
+
+## Spoken follow-ups
+
+Use the separate frozen PCM directory containing the six named files in `scroll-continuations.tsv`. Run each command for both Chrome and Edge with a fresh output directory.
+
+```powershell
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollSpeechPcm $continuationPcm -PinnedModelFolder $speechFolder -ScrollContinuations
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollSpeechPcm $continuationPcm -PinnedModelFolder $speechFolder -ScrollReplacement
+```
+
+The first sequence checks 14 turns including an expired repeat, an endpoint, a boundary and repeated page, half-page and small movements. Each turn checks the dispatch count and the independent page position. The second sequence replaces the pane at the same offset. P46 and N22 use identical “repeat that” audio. Only the turn with a valid prior scroll on the original pane may act. Neither sequence contributes extra passes to the eight-direction score.

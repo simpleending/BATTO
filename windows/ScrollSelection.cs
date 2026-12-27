@@ -131,6 +131,26 @@ namespace Batto {
     // A changing view ratio or pane rectangle invalidates normalized proof.
     // Stable values alone do not establish physical offset on arbitrary providers.
     internal sealed class ScrollGeometry {
+        [System.Runtime.InteropServices.DllImport("user32.dll",ExactSpelling=true)]
+        static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+        // Chromium can virtualize an offscreen row at another monitor's
+        // scale. Pin its physical coordinate space for each synchronous read.
+        // A native WPF peer already reports consistent bounds in the caller's
+        // context. Overriding that context can instead scale the row twice.
+        readonly bool browser;
+        tagRECT Bounds(IUIAutomationElement node) {
+            if(!browser)return node.CurrentBoundingRectangle;
+            IntPtr prior;
+            try {prior=SetThreadDpiAwarenessContext(new IntPtr(-3));} // PER_MONITOR_AWARE
+            catch(EntryPointNotFoundException){return node.CurrentBoundingRectangle;}
+            if(prior==IntPtr.Zero)return default(tagRECT);
+            try {return node.CurrentBoundingRectangle;}
+            finally {
+                if(SetThreadDpiAwarenessContext(prior)==IntPtr.Zero)
+                    throw new InvalidOperationException("Could not restore the scroll observer's display context.");
+            }
+        }
         internal readonly double View;
         readonly int left,top,right,bottom;
         readonly IUIAutomationElement anchor,track,horizontal;
@@ -141,9 +161,10 @@ namespace Batto {
         internal bool HasAnchor { get { return anchor!=null; } }
         int ViewportHeight { get { return clipBottom-clipTop; } }
         readonly int anchorTop,anchorHeight,anchorLeft,anchorRight;
-        internal ScrollGeometry(IUIAutomationElement pane,IUIAutomationScrollPattern pattern) {
+        internal ScrollGeometry(IUIAutomationElement pane,IUIAutomationScrollPattern pattern,bool browser) {
+            this.browser=browser;
             View=pattern.CurrentVerticalViewSize;
-            var box=pane.CurrentBoundingRectangle;
+            var box=Bounds(pane);
             left=box.left;top=box.top;right=box.right;bottom=box.bottom;
             // Inspect only this pane's visible controls and bounded layout groups.
             // No global hit testing, accessible text, editable or password values.
@@ -170,7 +191,7 @@ namespace Batto {
                 var child=children.GetElement(i);
                 if(child==null || child.CurrentIsPassword!=0)continue;
                 int type=child.CurrentControlType;
-                var bounds=child.CurrentBoundingRectangle;
+                var bounds=Bounds(child);
                 if(bounds.right<=bounds.left || bounds.right<=left || bounds.left>=right)continue;
                 if(type==50004 || type==50014 || !DirectChild(pane,child))continue;
                 int rank=ScrollMeasurement.AnchorRank(type,child.CurrentIsOffscreen!=0,OwnsScroll(child),
@@ -193,7 +214,7 @@ namespace Batto {
                 VisibleText(pane,children,visible,pick,document);
                 if(pick.Node==null)return;
                 groups.AddRange(pick.Path);
-                var bounds=pick.Node.CurrentBoundingRectangle;
+                var bounds=Bounds(pick.Node);
                 textPeer=true;anchor=pick.Node;anchorType=pick.Role;anchorRow=anchorColumn=-1;
                 anchorTop=bounds.top;anchorHeight=bounds.bottom-bounds.top;
                 anchorLeft=bounds.left;anchorRight=bounds.right;
@@ -227,7 +248,7 @@ namespace Batto {
                         VisibleText(node,node.FindAll(TreeScope.TreeScope_Children,visible),visible,pick,document,depth+1);
                     }
                 } else {
-                    var b=node.CurrentBoundingRectangle;
+                    var b=Bounds(node);
                     int rank=ScrollMeasurement.BodyRank(role,b.top,b.bottom,clipTop,clipBottom);
                     if(rank>pick.Rank && b.right>b.left && b.right>left && b.left<right && node.CurrentIsContentElement!=0) {
                         pick.Rank=rank;pick.Role=role;pick.Node=node;pick.Path=groups.ToArray();
@@ -294,7 +315,7 @@ namespace Batto {
                 if(bar==null || bar.CurrentControlType!=50014)return false;
                 if(bar.CurrentIsOffscreen!=0 || bar.CurrentIsControlElement==0)continue;
                 if(!DirectChild(pane,bar))return false;
-                var box=bar.CurrentBoundingRectangle;
+                var box=Bounds(bar);
                 var span=new ScrollTrack(box.left,box.top,box.right,box.bottom,(int)bar.CurrentOrientation);
                 if(span.Horizontal) {
                     if(across!=null || !span.AcrossInside(left,top,right,bottom))return false;
@@ -322,7 +343,7 @@ namespace Batto {
             int row,column;
             if(anchorRow>=0 && (!GridRow(pane,anchor,out row,out column) ||
                 row!=anchorRow || column!=anchorColumn))return false;
-            var bounds=anchor.CurrentBoundingRectangle;
+            var bounds=Bounds(anchor);
             if(bounds.left!=anchorLeft || bounds.right!=anchorRight)return false;
             return before==now ? bounds.top==anchorTop && bounds.bottom-bounds.top==anchorHeight && anchor.CurrentIsOffscreen==0 :
                 ScrollMeasurement.RowMoved(anchorTop,anchorHeight,bounds.top,bounds.bottom,before,now,ViewportHeight,View);
@@ -331,7 +352,7 @@ namespace Batto {
             if(pane==null || right<=left || bottom<=top || !SameTrack(pane))return false;
             if(pattern==null)pattern=pane.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
             if(pattern==null || !ScrollMeasurement.SameView(View,pattern.CurrentVerticalViewSize))return false;
-            var box=pane.CurrentBoundingRectangle;
+            var box=Bounds(pane);
             return box.left==left && box.top==top && box.right==right && box.bottom==bottom;
         }
     }
@@ -545,7 +566,7 @@ namespace Batto {
         }
         // The explicit focus overload lets private WPF fixtures exercise their
         // own synthetic pane without ever asking for the user's focused element.
-        internal static IUIAutomationElement ActiveScrollPane(IUIAutomationElement root,int direction,IUIAutomationElement focus,CommandTrace.Attempt trace=null) {
+        internal static IUIAutomationElement ActiveScrollPane(IUIAutomationElement root,int direction,IUIAutomationElement focus,CommandTrace.Attempt trace=null,Action boundary=null) {
             if(root==null || (direction!=-1&&direction!=1))return RefuseTrace(trace,CommandTrace.Code.ScopeFailed);
             if(focus==null)return RefuseTrace(trace,CommandTrace.Code.FocusMissing);
             if(!WithinDocument(focus,root))return RefuseTrace(trace,CommandTrace.Code.ProtectedOrForeignFocus);
@@ -557,7 +578,15 @@ namespace Batto {
             }
             if(ordered.Count==0||Client.CompareElements(ordered[ordered.Count-1],root)==0)return RefuseTrace(trace,CommandTrace.Code.ProtectedOrForeignFocus);
             bool can;
-            foreach(var node in ordered)if(Vertical(node,direction,out can))return can?node:RefuseTrace(trace,CommandTrace.Code.Boundary);
+            foreach(var node in ordered) {
+                IUIAutomationScrollPattern pattern;double position;
+                if(!CurrentScrollPosition(node,out pattern,out position))continue;
+                if(ScrollMeasurement.CanMove(position,direction))return node;
+                // Only the focused pane can attest its own boundary. This is
+                // status information, never a successful or repeatable move.
+                if(boundary!=null && position==(direction<0?0:100))boundary();
+                return RefuseTrace(trace,CommandTrace.Code.Boundary);
+            }
             // Without a focused scrollable ancestor, only a single visible pane on
             // this exact document is unambiguous. An embedded document is not this one.
             var hits=root.FindAll(Descendants,queries.Value.Scrollable);

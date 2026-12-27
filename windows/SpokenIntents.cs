@@ -23,7 +23,8 @@ namespace Batto {
     // Voice owns the target, expiry and named pending confirmation. A yes alone names nothing.
     static class SpokenIntents {
         static readonly Regex Correction = new Regex(@"(?:\s*,\s*|\s+)(?:actually|i mean)\s+",RegexOptions.CultureInvariant);
-        static readonly Regex Refusal = new Regex(@"\b(?:no|not|never|stop|cancel|pay|password|send|submit|delete|buy|remove|execute)\b",RegexOptions.CultureInvariant);
+        // Keep the spoken preview gate and the final routing gate consistent.
+        internal static readonly Regex Refusal = new Regex(@"\b(?:no|not|never|stop|cancel|pay|password|send|submit|delete|buy|remove|execute)\b",RegexOptions.CultureInvariant);
 
         internal static SpokenIntent Resolve(Catalog catalog, Transcript transcript) {
             if (transcript == null || String.IsNullOrWhiteSpace(transcript.Text))

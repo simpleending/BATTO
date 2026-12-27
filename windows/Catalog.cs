@@ -381,7 +381,7 @@ namespace Batto {
 
         internal bool CanShow(string phrase) {
             var q = Clean(phrase);
-            if (q.Length == 0 || q.Length > 128 || Regex.IsMatch(q, @"\b(no|cancel|stop|pay|password|send|delete|buy|submit)\b")) return false;
+            if (q.Length == 0 || q.Length > 128 || SpokenIntents.Refusal.IsMatch(q)) return false;
             return q.StartsWith("search ") || q.StartsWith("find ") || Search(q).Count > 0;
         }
     }

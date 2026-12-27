@@ -108,9 +108,10 @@ namespace Batto {
 
     sealed class Transcript {
         internal readonly string Text;
-        internal readonly bool Clear, Website, Guided, ReviewApp, ReviewTab, Offline;
-        internal Transcript(string text,bool clear,bool website=false,bool guided=false,bool reviewApp=false,bool reviewTab=false,bool offline=false) {
+        internal readonly bool Clear, Website, Guided, ReviewApp, ReviewTab, Offline, Fragmented;
+        internal Transcript(string text,bool clear,bool website=false,bool guided=false,bool reviewApp=false,bool reviewTab=false,bool offline=false,bool fragmented=false) {
             Text=text;Clear=clear;Website=website;Guided=guided;ReviewApp=reviewApp;ReviewTab=reviewTab;Offline=offline;
+            Fragmented=fragmented;
         }
     }
 
@@ -428,7 +429,8 @@ namespace Batto {
                     if(reviewApp!=null && parts.Count+rejected==1 && (!clear || rejected!=0))
                         return new Transcript(reviewApp,false,false,false,true);
                     if (parts.Count==0) return rejected==1 && reviewNewTab ? new Transcript("new tab",false,true) : null;
-                    return new Transcript(string.Join(" ", parts), clear && parts.Count == 1, website && parts.Count == 1,guided && parts.Count==1);
+                    return new Transcript(string.Join(" ", parts), clear && parts.Count == 1, website && parts.Count == 1,guided && parts.Count==1,
+                        fragmented:parts.Count!=1 || rejected!=0);
                 }
             } catch (Exception) { return null; }
             finally { Monitor.Exit(gate); }

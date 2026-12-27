@@ -296,6 +296,16 @@ namespace Batto {
             if(lex!=null && native!=null && !native.ReviewApp && !native.ReviewTab) {
                 string control=PausedControl(lex,native.Text);
                 if(control!="" && control==PausedControl(lex,alternate))return new Transcript(control,true,offline:true);
+                // A weak Windows result may contain several joined segments or omit
+                // rejected speech. Only one whole, independent match can corroborate
+                // an endpoint or the existing document-bound repeat operation.
+                if(!native.Fragmented && !native.Website && !native.Offline && before==heard && heard.Contains(" ")) {
+                    var pane=PaneRequest.Parse(heard);
+                    var action=Guided.Parse(heard);
+                    if(action!=null && action.Text==heard &&
+                       (action.Verb=="again" || (action.Verb=="pane" && pane!=null && pane.Endpoint && pane.Name=="")))
+                        return new Transcript(heard,true,offline:true);
+                }
             }
             var c=Command(heard);
             // A weak constrained grammar may hear only a prefix of unrelated or negated
