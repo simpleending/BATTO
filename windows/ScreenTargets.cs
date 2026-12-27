@@ -114,11 +114,18 @@ namespace Batto {
         }
         internal static IUIAutomationElement ScrollPane(IUIAutomationElement root,string name) {
             if(name=="")return root;
-            var panes=root.FindAll(Descendants,queries.Value.Scrollable);
+            return UniqueScrollPane(root.FindAll(Descendants,queries.Value.Scrollable),name);
+        }
+        internal static IUIAutomationElement UniqueScrollPane(IUIAutomationElementArray panes,string name) {
+            if(panes==null || String.IsNullOrWhiteSpace(name))return null;
+            // Composer aliases and partial words can select a different pane
+            // or obscure a unique full label when two panes share a word.
+            string wanted=Catalog.Clean(name);
             IUIAutomationElement found=null;
             for(int i=0;i<panes.Length;i++) {
                 var n=panes.GetElement(i);
-                if(n.CurrentIsPassword!=0 || !Hit.Matches(n.CurrentName??"",name))continue;
+                if(n==null)return null;
+                if(n.CurrentIsPassword!=0 || Catalog.Clean(n.CurrentName??"")!=wanted)continue;
                 if(found!=null)return null;
                 found=n;
             }

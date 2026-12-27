@@ -1,9 +1,13 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,
-    [string]$ScrollSpeechStagePcm,[switch]$ScrollTargets,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
+    [string]$ScrollSpeechStagePcm,[switch]$ScrollTargets,[switch]$ScrollNames,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 if ($ScrollSpeechPcm -and (!$PrivateScroll -or !$PinnedModelFolder)) {throw 'Use -PrivateScroll and -PinnedModelFolder with -ScrollSpeechPcm'}
+if ($ScrollNames) {
+    if ($ScrollTargets -or $ScrollSpeechStagePcm) {throw 'Run the two named scroll fixtures separately'}
+    $ScrollTargets=$true
+}
 if ($ScrollTargets -and (!$ScrollSpeechPcm -or $ScrollReplacement -or $ScrollContinuations)) {throw 'Use a separate private speech run for named targets'}
 if ($ScrollList -and (!$PrivateScroll -or $ScrollSpeechStagePcm -or $ScrollTargets -or $ScrollReplacement -or $ScrollContinuations -or ($ScrollSpeechPcm -and $ScrollList -ne 'header'))) {
     throw 'Use -PrivateScroll with -ScrollList. Only the header layout supports the separate direction recordings.'
@@ -207,7 +211,8 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
         if ($ScrollTargets) {
             $resources+='/define:SCROLL_TARGETS'
             $resources+="/resource:$PSScriptRoot\scroll-pane-speech.tsv,ScrollSpeech"
-            $resources+="$PSScriptRoot\ScrollTargetsVerify.cs"
+            if ($ScrollNames) { $resources+="$PSScriptRoot\ScrollNamesVerify.cs" }
+            else { $resources+="$PSScriptRoot\ScrollTargetsVerify.cs" }
         } elseif ($ScrollContinuations) {
             $resources+='/define:SCROLL_CONTINUATIONS'
             if ($ScrollReplacement) {$resources+='/define:SCROLL_REPLACEMENT'}
@@ -283,6 +288,10 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
             if ($ScrollTargets) {
                 $fixture=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$PSScriptRoot\scroll-targets.html").Replace("`r`n","`n"))
                 if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '2B46DE6BB8FDCEFD68CB883CCEF598732AD30A930A522DBE9FB79D43FED29FD9') {throw 'Named pane page mismatch'}
+            }
+            if ($ScrollNames) {
+                $fixture=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$PSScriptRoot\scroll-names.html").Replace("`r`n","`n"))
+                if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne 'B1FAC05F7EAF484F5F27E6538A74B11DABFF0FACDA99AA387F66BB2675BF8A81') {throw 'Named scroll controls mismatch'}
             }
             [IO.File]::WriteAllBytes((Join-Path $out 'scroll.html'),$fixture)
             $oldPcm=$env:BATTO_FIXTURE_PCM

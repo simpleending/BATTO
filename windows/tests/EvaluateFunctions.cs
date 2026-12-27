@@ -128,6 +128,7 @@ internal static partial class FunctionEvaluations {
         Expect("Voice.Cell");
         Expect("Voice.GuideConfidence");
         Expect("ScrollMeasurement.ListPath");
+        Expect("Page.UniqueScrollPane");
         Expect("Page.ElementContains Page.CurrentScrollPosition Page.Vertical Page.SameDocument Page.Same");
         Expect("ScrollGeometry.OwnsScroll",3);
         Expect("CommandTrace.Current CommandTrace.Live CommandTrace.Add CommandTrace.Identify CommandTrace.Dispatch CommandTrace.Close CommandTrace.Clamp");
@@ -164,6 +165,7 @@ internal static partial class FunctionEvaluations {
         PaneAgreement();
         PaneAutoEvidence();
         ReadingLists();
+        PaneNames();
         ProviderBounds();
         ProviderPositions();
         ProviderDocuments();

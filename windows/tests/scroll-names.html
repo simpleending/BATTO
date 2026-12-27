@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BATTO isolated navigation</title>
+<style>
+body,p{margin:0}
+body{overflow:hidden;display:grid;grid-template-columns:repeat(5,1fr)}
+section{height:100vh;overflow-y:scroll}
+#measurements{position:fixed;bottom:0}
+</style>
+<section tabindex="0" role="region" aria-label="Archived Reports"></section>
+<section tabindex="0" role="region" aria-label="Message"></section>
+<section tabindex="0" role="region" aria-label="Reports"></section>
+<section tabindex="0" role="region" aria-label="Support"></section>
+<section tabindex="0" role="region" aria-label="SUPPORT"></section>
+<div id="measurements" role="status" aria-live="off"></div>
+<script>
+const panes = Array.from(document.querySelectorAll('section'));
+const statusRow = document.getElementById('measurements');
+let start = null, locked = false;
+function measure() {
+  if (start && panes.some((p,i) => p.scrollTop !== start[i])) locked = true;
+  const readings = panes.flatMap(p => [Math.round(p.scrollTop), p.clientHeight, p.scrollHeight]);
+  statusRow.setAttribute('aria-label','Panes ' + readings.concat([Math.round(scrollY)]).join('/'));
+}
+for (const p of panes) {
+  for (let i=0;i<68;i++) {
+    const row = document.createElement('p');
+    row.style.height = (70 + i % 4 * 13) + 'px';
+    row.textContent = p.getAttribute('aria-label') + ' row ' + i;
+    p.append(row);
+  }
+  p.addEventListener('scroll',measure);
+}
+function initialize() {
+  if (!locked && (!start || panes.every((p,i) => p.scrollTop === start[i]))) {
+    for (const p of panes) p.scrollTop = 3*p.clientHeight;
+    start = panes.map(p => p.scrollTop);
+  }
+  measure();
+}
+addEventListener('resize',initialize);
+addEventListener('scroll',measure);
+initialize();
+panes[1].focus({preventScroll:true});
+</script>
+</html>

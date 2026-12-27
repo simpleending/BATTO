@@ -121,3 +121,16 @@ Run the direct page tests and the recorded directions separately. Use a fresh ou
 The original test covers paragraphs, a fixed button and a fixed link. The list pages use 72 rows with varying heights. The header case adds an immobile link before the list. Every direct run checks large and small movements in both directions, then an upward refusal at the top. The independent page offset must agree with the trace, dispatch count and movement verdict. The spoken list starts three viewports down and uses the same pinned eight directions, sixteen controls and four size checks.
 
 Three guards exercise a document with no other moving evidence. Its only list accepts keyboard focus, scrolls independently or contains links. An outer page request must stop before dispatch. Neither the list nor the document may move. These checks concern which rows can verify a request to the document. They do not test a request explicitly aimed at the inner list.
+
+## Named scrolls with overlapping labels
+
+Run the private five-pane test from the repository root with the pinned PCM and speech model folders.
+
+```powershell
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder -ScrollNames
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser edge -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder -ScrollNames
+```
+
+The local page starts with focus in Message. The recorded synthetic P42 command “scroll up in Reports” must move Reports by one viewport while Archived Reports and every other pane stay still. The next five checks call the command path directly. Missing Reply, duplicate Support and partial Archived must each make zero requests. Message and Archived Reports must each move exactly once in the requested direction. The page exposes all five offsets, viewport heights, content heights and the outer offset for an independent comparison with BATTO’s trace.
+
+The direct pane selection suite checks 1,506 layouts against full labels. Case and whitespace can vary. A field alias such as Reply cannot stand in for a pane name. The five direct browser cases do not count as spoken commands. Keep the original three-pane `-ScrollTargets` test for conflicting speech hypotheses.
