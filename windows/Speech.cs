@@ -417,6 +417,7 @@ namespace Batto {
                     if(reply && !clear && weakShortDictation && parts.Count==1 && rejected==0 && live!=null) {
                         using(var replay=live.ReplyReplay()) {
                             if(replay!=null) {
+                                live.ReplyReplayTried=true;
                                 // A single weak free-dictation guess is not an instruction. Require a
                                 // separate high-confidence exact reply, plus complete-input and ambiguity checks.
                                 var checkedReply=DecodeStreamInner(replay,commands,cancel,1100,"",true);
@@ -434,6 +435,18 @@ namespace Batto {
                 }
             } catch (Exception) { return null; }
             finally { Monitor.Exit(gate); }
+        }
+
+        // Keep the ordinary short-reply cap, competing grammar and confidence
+        // rules. No affirmative can originate from the secondary decoder.
+        internal static Transcript ConfirmScrollReply(byte[] pcm,string expected,string observed,CancellationToken cancel) {
+            if(cancel.IsCancellationRequested || pcm==null || pcm.Length<4800 || pcm.Length>LiveSpeech.ReplyLimit ||
+               (pcm.Length&1)!=0 || !Affirms(expected) || OfflineGrammar.Clean(observed)!=expected)return null;
+            using(var stream=new MemoryStream(pcm,false)){
+                var answer=DecodeStreamInner(stream,Voice.ApprovalWords,cancel,1100,"",true);
+                return !cancel.IsCancellationRequested && answer!=null && answer.Clear &&
+                    OfflineGrammar.Clean(answer.Text)==expected?answer:null;
+            }
         }
 
         static bool ReplaySource(int bytes,string expected,HashSet<string> vocabulary,string observed,out bool scroll) {

@@ -189,6 +189,9 @@ namespace Batto {
             bool close=BoundClose(offered);
             var words=close ? CloseApprovalWords : offered.Item.Kind==Kind.App ? AppApprovalWords : ConfirmPhrase(offered.Item.Kind)=="" ? ApprovalWords : GuardedWords;
             speech=NewVoiceTurn(words,offered.Target, System.Threading.Tasks.Task.FromResult(true),"",close ? RecoveryScope.ReplyBoundCloseTab : OfflineGrammar.ForProposal(offered.Item));
+            // Set before the first audio write. All existing checks on the exact
+            // pending ticket, its deadline and the original target still apply.
+            speech.Audio.PendingScrollReply=offered.Item.Kind==Kind.Scroll;
             Mark(CommandTrace.Code.ReplyCapture);speech.Audio.Diagnostics=Diagnostics.Begin(traceAttempt);
             approvalCapture=true;
             return speech.Audio;

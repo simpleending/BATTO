@@ -108,6 +108,10 @@ internal static partial class FunctionEvaluations {
         Expect("Needle.Eligible Needle.Match");
         Expect("OfflineGrammar.CanTry OfflineGrammar.DiagnosticKnownRoutine OfflineGrammar.MissingRoutineConfirmation OfflineGrammar.Pick");
         Expect("OfflineGrammar.NeedsReplyCheck OfflineGrammar.CheckReply");
+        Expect("OfflineGrammar.ScrollReplyWord Speech.ConfirmScrollReply");
+        Expect("Arithmetic.Factor Arithmetic.Product Arithmetic.Sum Arithmetic.Take");
+        Expect("LocalModels.DrivePath LocalModels.AvailableAttributes LocalModels.NamedTrial");
+        Expect("ReviewField.Digest NamedWindowPresentation.SameFile");
         Expect("OfflineGrammar.RoutineName OfflineGrammar.ScrollReplayName OfflineGrammar.ScrollReviewStep");
         Expect("PaneRequest.PageGoal PaneRequest.Parse PaneRequest.Goal");
         Expect("PageKey.Same PageKey.SameDocument");
@@ -145,6 +149,8 @@ internal static partial class FunctionEvaluations {
         Expect("VoiceDiagnostics.DescribeStages",216);
         Expect("SpokenIntents.Resolve");
         Expect("StartupUpdates.Allowed StartupUpdates.Check");
+        Expect("StartupUpdates.Hash StartupUpdates.Bytes StartupUpdates.Copy StartupUpdates.Parse");
+        Expect("StartupUpdates.Digest StartupUpdates.CheckAsset StartupUpdates.Decode StartupUpdates.FileList");
         Expect("Voice.ApplyScrollSize Voice.ApprovesSpeech Voice.BoundCloseWord Voice.GuardedAffirm");
         Expect("Voice.MovementItem Voice.Negative Voice.NormalizeReply");
         Expect("Intent.Accepts",168);
@@ -202,6 +208,9 @@ internal static partial class FunctionEvaluations {
         ConfirmationWords();
         ApprovalPrompts();
         ReplyEvidence();
+        ScrollReplyReplay();
+        ArithmeticBoundaries();
+        IdentityBoundaries();
         ShortcutDisplay();
         GridExtent();
         TraceOwnership();
@@ -234,6 +243,9 @@ internal static partial class FunctionEvaluations {
         ConflictingNames();
         DisplayBindings();
         UpdatePolicy();
+        TransferLimits();
+        AssetContracts();
+        ManifestContracts();
         Consent();
         FinalRequests();
         WakeAndLabels();

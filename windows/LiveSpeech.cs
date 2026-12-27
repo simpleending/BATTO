@@ -15,6 +15,9 @@ namespace Batto {
         internal Task<Transcript> Completed { get { return result; } }
         internal volatile string Partial = "";
         internal volatile bool ShortCommand;
+        internal const int ReplyLimit=72000;
+        internal volatile bool PendingScrollReply;
+        internal bool ReplyReplayTried;
         internal bool CommandCapture; // capture mode, independent of optional decoder availability
         // Per-turn non-routing evidence only. Never store, display or log the words.
         internal bool LocalWordsUnmatched { get; private set; }
@@ -78,19 +81,23 @@ namespace Batto {
                         if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.NativeSettled);
                         var local=Offline;
                         bool checkReply=local!=null && OfflineGrammar.NeedsReplyCheck(grammar,transcript);
+                        string weakReply=local!=null && native==null && PendingScrollReply &&
+                            !ReplyReplayTried && wake=="" && !CommandCapture ?
+                            OfflineGrammar.ScrollReplyWord(grammar,scope,transcript):"";
+                        bool reviewReply=checkReply || weakReply!="";
                         string evidence=null;
-                        FallbackObservation=checkReply ? VoiceDiagnostics.FallbackStage.Withheld :
+                        FallbackObservation=reviewReply ? VoiceDiagnostics.FallbackStage.Withheld :
                             scope==RecoveryScope.None || local==null ? VoiceDiagnostics.FallbackStage.NotAvailable :
                             transcript!=null && transcript.Clear ? VoiceDiagnostics.FallbackStage.NotNeeded : VoiceDiagnostics.FallbackStage.Withheld;
                         // An absent OS recognizer can return before the first block. The bundled
                         // decoder must see this one normally ended input, not the next microphone turn.
-                        if(local!=null && local.Enabled && (scope!=RecoveryScope.None || checkReply)){
+                        if(local!=null && local.Enabled && (scope!=RecoveryScope.None || reviewReply)){
                             var wait=System.Diagnostics.Stopwatch.StartNew();
                             lock(buffer)while(!sealedInput && !aborted && !cancel.IsCancellationRequested && wait.ElapsedMilliseconds<20000)
                                 Monitor.Wait(buffer,Math.Max(1,20000-(int)wait.ElapsedMilliseconds));
                         }
                         if(local!=null && local.Enabled && !cancel.IsCancellationRequested &&
-                           (checkReply || OfflineGrammar.CanTry(transcript,scope,OfflineRoutines))){
+                           (reviewReply || OfflineGrammar.CanTry(transcript,scope,OfflineRoutines))){
                             var pcm=BoundedReplay();
                             FallbackObservation=pcm==null ? VoiceDiagnostics.FallbackStage.OutsideWindow : VoiceDiagnostics.FallbackStage.NoFinal;
                             if(pcm!=null)try{
@@ -101,7 +108,17 @@ namespace Batto {
                                 if(text!=null)FallbackObservation=String.IsNullOrWhiteSpace(text) ? VoiceDiagnostics.FallbackStage.NoWords :
                                     Diagnostics!=null && scope==RecoveryScope.Command && OfflineGrammar.DiagnosticKnownRoutine(OfflineRoutines,text) ?
                                         VoiceDiagnostics.FallbackStage.KnownRoutine : VoiceDiagnostics.FallbackStage.OtherWords;
-                                if(checkReply)evidence=text;
+                                if(weakReply!="") {
+                                    ReplayObservation=VoiceDiagnostics.ReplayStage.NotEligible;
+                                    if(!cancel.IsCancellationRequested && pcm.Length<=ReplyLimit && OfflineGrammar.Clean(text)==weakReply) {
+                                        if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.ReplayStarted);
+                                        var verified=Speech.ConfirmScrollReply(pcm,weakReply,text,cancel);
+                                        if(observed!=null && observed.Trace!=null)observed.Trace.Mark(CommandTrace.Code.ReplaySettled);
+                                        ReplayObservation=verified==null ? VoiceDiagnostics.ReplayStage.Rejected : VoiceDiagnostics.ReplayStage.Confirmed;
+                                        if(verified!=null)transcript=verified;
+                                    }
+                                }
+                                else if(checkReply)evidence=text;
                                 else if(text!=null && !cancel.IsCancellationRequested) {
                                     var first=transcript;
                                     transcript=OfflineGrammar.Pick(first,text,scope,OfflineRoutines,wake);
@@ -138,7 +155,7 @@ namespace Batto {
 
         // Borrow only this completed short reply, until this worker clears its existing buffer.
         internal MemoryStream ReplyReplay() {
-            lock(buffer) return !aborted && sealedInput && written<=72000 ?
+            lock(buffer) return !aborted && sealedInput && written<=ReplyLimit ?
                 new MemoryStream(buffer,0,written,false,false) : null;
         }
         internal Task<Transcript> Finish() {

@@ -6,7 +6,7 @@ namespace Batto {
     // The decoder only suggests words. This narrow vocabulary is deliberately not the general
     // control resolver. No dictation, shell, URL, send, payments, filenames or arbitrary apps.
     static class OfflineGrammar {
-        static string Clean(string value) {
+        internal static string Clean(string value) {
             if(String.IsNullOrEmpty(value) || value.Length>96)return "";
             foreach(char c in value)if(c<32 || c>126)return "";
             var s=value.Trim().ToLowerInvariant().TrimEnd('.','!');
@@ -45,6 +45,15 @@ namespace Batto {
             }
             if(before=="" || heard=="" || native.Fragmented || native.Guided || native.ReviewApp || native.ReviewTab)return null;
             return before==heard || (Affirm(before) && Affirm(heard) && Array.IndexOf(grammar,heard)>=0)?native:null;
+        }
+        // An ordinary weak answer can nominate a replay only on the registered
+        // grammar. A generic dictation or another pending action cannot opt in.
+        internal static string ScrollReplyWord(string[] grammar,RecoveryScope scope,Transcript native) {
+            if(scope!=RecoveryScope.None || !Object.ReferenceEquals(grammar,Voice.ApprovalWords) ||
+               native==null || native.Clear || native.Guided || native.ReviewApp || native.ReviewTab ||
+               native.Fragmented || native.Offline)return "";
+            string word=Clean(native.Text);
+            return Affirm(word)?word:"";
         }
         static bool Blocks(string s){
             foreach(var w in s.Replace("'","").Replace(","," ").Replace("."," ").Split(' '))
