@@ -119,6 +119,13 @@ internal static partial class FunctionEvaluations {
         Expect("SoundGate.FastEscape SoundGate.FastFinal SoundGate.Feed");
         Expect("Speech.Affirms Speech.ReviewableApp");
         Expect("SpeechTurn.Finish");
+        Expect("Catalog.AddTab Speech.Commands Voice.ApprovalCue");
+        Expect("Voice.CloseReplies Voice.AppReplies Voice.SizePhrases Guided.Read",1);
+        Expect("Voice.CombineReplies",2);
+        Expect("Voice.EchoPhrase",24);
+        Expect("Voice.voiceEcho",9);
+        Expect("BindingKey.ToString",416);
+        Expect("Voice.Cell");
         Expect("CommandTrace.Current CommandTrace.Live CommandTrace.Add CommandTrace.Identify CommandTrace.Dispatch CommandTrace.Close CommandTrace.Clamp");
         Expect("VoiceDiagnostics.Amplitude VoiceDiagnostics.Level VoiceDiagnostics.Current VoiceDiagnostics.AggregateCurrent");
         Expect("VoiceDiagnostics.Retire VoiceDiagnostics.Finish VoiceDiagnostics.TraceStages");
@@ -163,6 +170,12 @@ internal static partial class FunctionEvaluations {
         CaptureTiming();
         Streams();
         TurnPublication();
+        CommandCatalogs();
+        FixedGrammars();
+        ConfirmationWords();
+        ApprovalPrompts();
+        ShortcutDisplay();
+        GridExtent();
         TraceOwnership();
         DiagnosticLevels();
         DiagnosticOutcomes();
