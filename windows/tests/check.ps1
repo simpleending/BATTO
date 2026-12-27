@@ -1,8 +1,10 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,
+    [string]$ScrollSpeechStagePcm,[switch]$ScrollTargets,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 if ($ScrollSpeechPcm -and (!$PrivateScroll -or !$PinnedModelFolder)) {throw 'Use -PrivateScroll and -PinnedModelFolder with -ScrollSpeechPcm'}
+if ($ScrollTargets -and (!$ScrollSpeechPcm -or $ScrollReplacement -or $ScrollContinuations)) {throw 'Use a separate private speech run for named targets'}
 if ($ScrollReplacement) {$ScrollContinuations=$true}
 if ($ScrollContinuations -and !$ScrollSpeechPcm) {throw 'Supply -ScrollSpeechPcm for the separate continuation test'}
 $windows=Split-Path -Parent $PSScriptRoot
@@ -36,6 +38,15 @@ foreach($surface in 'Panel','Dialog','Pill','Note'){
         $resource="$surface$theme"
         $resources+="/resource:$out\$resource.deflate,$resource"
     }
+}
+if ($ScrollSpeechStagePcm) {
+    if (!$PinnedModelFolder) {throw 'Supply a pinned local speech folder for stage checks'}
+    $check=Join-Path $out 'Batto.ScrollSpeechStage.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:ScrollSpeechStageVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\ScrollSpeechStageVerify.cs" "$PSScriptRoot\EnglishRoutingVerify.cs"
+    if ($LASTEXITCODE) {throw 'Speech stage build failed'}
+    & $check $PSScriptRoot $ScrollSpeechStagePcm $PinnedModelFolder (Join-Path $out 'stages.tsv')
+    if ($LASTEXITCODE) {throw 'Speech stage checks incomplete'}
+    return
 }
 if ($Evaluations) {
     $check=Join-Path $out 'Batto.FunctionEvaluations.exe'
@@ -185,7 +196,11 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
     $resources+="/define:FIELD_FIXTURE"
     if ($ScrollSpeechPcm) {
         $resources+='/define:SCROLL_SPEECH'
-        if ($ScrollContinuations) {
+        if ($ScrollTargets) {
+            $resources+='/define:SCROLL_TARGETS'
+            $resources+="/resource:$PSScriptRoot\scroll-pane-speech.tsv,ScrollSpeech"
+            $resources+="$PSScriptRoot\ScrollTargetsVerify.cs"
+        } elseif ($ScrollContinuations) {
             $resources+='/define:SCROLL_CONTINUATIONS'
             if ($ScrollReplacement) {$resources+='/define:SCROLL_REPLACEMENT'}
             $resources+="/resource:$PSScriptRoot\scroll-continuations.tsv,ScrollSpeech"
@@ -230,6 +245,10 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
             if ($ScrollReplacement) {
                 $fixture=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$PSScriptRoot\scroll-replacement.html").Replace("`r`n","`n"))
                 if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '628D1A400259A659ED663C5FF4FEED9F8E142417A61F4A7C724B8746AC7A0172') {throw 'Replacement page mismatch'}
+            }
+            if ($ScrollTargets) {
+                $fixture=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$PSScriptRoot\scroll-targets.html").Replace("`r`n","`n"))
+                if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '2B46DE6BB8FDCEFD68CB883CCEF598732AD30A930A522DBE9FB79D43FED29FD9') {throw 'Named pane page mismatch'}
             }
             [IO.File]::WriteAllBytes((Join-Path $out 'scroll.html'),$fixture)
             $oldPcm=$env:BATTO_FIXTURE_PCM

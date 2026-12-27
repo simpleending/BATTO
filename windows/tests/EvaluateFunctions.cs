@@ -126,6 +126,7 @@ internal static partial class FunctionEvaluations {
         Expect("Voice.voiceEcho",9);
         Expect("BindingKey.ToString",416);
         Expect("Voice.Cell");
+        Expect("Voice.GuideConfidence");
         Expect("CommandTrace.Current CommandTrace.Live CommandTrace.Add CommandTrace.Identify CommandTrace.Dispatch CommandTrace.Close CommandTrace.Clamp");
         Expect("VoiceDiagnostics.Amplitude VoiceDiagnostics.Level VoiceDiagnostics.Current VoiceDiagnostics.AggregateCurrent");
         Expect("VoiceDiagnostics.Retire VoiceDiagnostics.Finish VoiceDiagnostics.TraceStages");
@@ -157,6 +158,8 @@ internal static partial class FunctionEvaluations {
         Timing();
         SpeechDecisions();
         MovementAgreement();
+        PaneAgreement();
+        PaneAutoEvidence();
         AnchoredPage();
         SignalTransitions();
         KeyBindings();

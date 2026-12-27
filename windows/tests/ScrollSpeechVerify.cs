@@ -32,7 +32,11 @@ sealed partial class Private {
                 if(StartupUpdates.Hash(new MemoryStream(data))!=cols[2])throw new InvalidDataException(cols[0]);
                 return new Example{Id=cols[0],Command=cols[1],Bytes=data};
             }).ToArray();
-#if SCROLL_CONTINUATIONS
+#if SCROLL_TARGETS
+            if(!cases.Select(x=>x.Id).SequenceEqual(new[]{"P37","P38","P39","P40","P41","P42","N34","N43"}) ||
+                !cases[0].Bytes.SequenceEqual(cases[6].Bytes) || !cases[4].Bytes.SequenceEqual(cases[7].Bytes))
+                throw new InvalidDataException("Unexpected target fixtures");
+#elif SCROLL_CONTINUATIONS
             if(!cases.Select(x=>x.Id).SequenceEqual(new[]{"pos_kal16_0","pos_kal16_1","P35","P46","N21","N22"}) ||
                !cases[3].Bytes.SequenceEqual(cases[5].Bytes))
                 throw new InvalidDataException("Unexpected continuation fixtures");
@@ -148,18 +152,21 @@ sealed partial class Private {
         var examples=Examples();
         Prefs=new Preferences("unused"){Voice=true,Auto=true,Mode=ListenMode.Hold,UsePotion=false,UseNeedle=false};
         voice=new Voice(this);
-#if !SCROLL_CONTINUATIONS
+#if !SCROLL_CONTINUATIONS && !SCROLL_TARGETS
         int automatic=0,confirmed=0,missed=0,negative=0,preference=0;
 #endif
         try {
             string model=Path.Combine(Environment.GetEnvironmentVariable("BATTO_FIXTURE_MODEL"),"ggml-base.en.bin");
             if(!voice.Offline.Configure(model))throw new Exception("Pinned local speech package unavailable");
             for(int i=0;i<20 && !await Task.Run(()=>Page.Read(this)!=null);i++)await Task.Delay(100);
+#if SCROLL_TARGETS
+            await CheckPaneTargets(examples);
+#elif SCROLL_CONTINUATIONS
             int[] start=await StableLayout(3,6);
-#if SCROLL_CONTINUATIONS
             Console.WriteLine("Initial position {0}/{1}/{2}",start[0],start[1],start[2]);
             await CheckSeries(examples);
 #else
+            int[] start=await StableLayout(3,6);
             foreach(byte setting in new byte[]{0,1,2}) {
                 Prefs.ScrollBy=setting;
                 foreach(var test in examples) {

@@ -86,4 +86,18 @@ Use the separate frozen PCM directory containing the six named files in `scroll-
 .\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollSpeechPcm $continuationPcm -PinnedModelFolder $speechFolder -ScrollReplacement
 ```
 
-The first sequence checks 14 turns including an expired repeat, an endpoint, a boundary and repeated page, half-page and small movements. Each turn checks the dispatch count and the independent page position. The second sequence replaces the pane at the same offset. P46 and N22 use identical “repeat that” audio. Only the turn with a valid prior scroll on the original pane may act. Neither sequence contributes extra passes to the eight-direction score.
+The first sequence checks 14 turns including an expired repeat, an endpoint, a boundary and repeated page, half-page and small movements. Each turn checks the dispatch count and the independent page position. The second sequence replaces the pane at the same offset. P46 and N22 use identical "repeat that" audio. Only the turn with a valid prior scroll on the original pane may act. Neither sequence contributes extra passes to the eight-direction score.
+
+## Named scroll recognition and target checks
+
+Use a fresh output directory for each run. The PCM folder must contain the original inputs pinned in `scroll-speech.tsv` and `scroll-pane-speech.tsv`. The speech folder must contain the pinned offline worker and model.
+
+```powershell
+.\windows\tests\check.ps1 -ScrollSpeechStagePcm $pcmFolder -PinnedModelFolder $speechFolder
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder -ScrollTargets
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser edge -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder -ScrollTargets
+```
+
+The stage check runs Windows recognition alone, local transcription alone and the combined recognizer separately on the same bytes. The grammar uses a fixture catalog with notes enabled. The standalone observations may differ from what the combined recognizer heard. A candidate supplies no evidence of dispatch or movement. N34 and N43 reuse P37 and P41 audio with different target conditions. Only an independent context check can score those controls.
+
+The target check uses an isolated local page with three scrollable panes and initial focus on Discount. P42 must move only Reports up by its own viewport. P39 must move only Desktop down by its own viewport. The page records all three offsets, heights, extents and the outer page offset. A pending prompt must name the right target and direction before the fixture can approve it. Each move must match the trace and status. A wrong target, an unexplained movement or an abstention on an intended request fails the check. These synthetic turns leave the original direction, follow-up, cold and warm requirements intact.

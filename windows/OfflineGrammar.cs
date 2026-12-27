@@ -214,10 +214,16 @@ namespace Batto {
         internal static bool CanTry(Transcript native,RecoveryScope scope,HashSet<string> routines=null) {
             if(scope==RecoveryScope.None)return false;
             if(native==null)return true;
-            if(native.Clear || native.Guided || Blocks(Clean(native.Text)))return false;
+            string word=Clean(native.Text);
+            if(native.Clear || Blocks(word))return false;
+            // Windows assigns the direction to a fixed rule but dictates the
+            // pane name. Only these two slots may seek independent evidence.
+            if(native.Guided)return scope==RecoveryScope.Command && !native.Fragmented &&
+                !native.Website && !native.ReviewApp && !native.ReviewTab && !native.Offline &&
+                (word.StartsWith("scroll down in ",StringComparison.Ordinal) ||
+                 word.StartsWith("scroll up in ",StringComparison.Ordinal));
             // Windows can label a perfectly ordinary weak local phrase as eligible
             // for its web grammar. Only a catalogued installed app may cross here.
-            string word=Clean(native.Text);
             if(native.Website && scope!=RecoveryScope.Command) {
                 // SAPI also marks literal words from its local grammar as web-eligible.
                 // No URLs, generic browser commands or unrelated words enter the reply path.
@@ -234,6 +240,15 @@ namespace Batto {
         internal static Transcript Pick(Transcript native,string alternate,RecoveryScope scope,HashSet<string> routines=null,string wake="") {
             if(!CanTry(native,scope,routines))return native;
             string before=native==null?"":Clean(native.Text), heard=Clean(alternate);
+            if(native!=null && native.Guided) {
+                // CanTry admits only a completed named scroll here. Keep
+                // the original name and never substitute the other guess.
+                var pane=PaneRequest.Parse(before);
+                var other=PaneRequest.Parse(heard);
+                if(pane==null || other==null || pane.Name=="" || pane.Name!=other.Name ||
+                    pane.Direction!=other.Direction || Blocks(heard))return null;
+                return new Transcript(native.Text,false,guided:true,offline:true);
+            }
             // A complete, literal fallback for the brand name; never accept approximate people/nouns
             // (e.g. "Beto", "battle", "bottle") or a wake-plus-command from free transcription.
             if(scope==RecoveryScope.Wake)return wake!="" && (heard==wake || wake=="hey batto" && heard=="start voice") &&

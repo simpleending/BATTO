@@ -366,7 +366,8 @@ namespace Batto {
                     if(!spoken.StartsWith(Wake+" ",StringComparison.OrdinalIgnoreCase))spoken="";
                     else spoken=spoken.Substring(Wake.Length+1);
                 }
-                if(TryGuide(current,spoken,false,result.Clear || result.Guided,result.Clear))return;
+                if(TryGuide(current,spoken,false,result.Clear || result.Guided,result.Clear,
+                    result.Guided && result.Offline))return;
             }
             if(!dictation && !approvalCapture && pending==null && result!=null && result.Clear) {
                 string utterance=Listening.Match(result,handsFree && !afterWake ? Wake : "");
