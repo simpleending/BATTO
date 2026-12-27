@@ -11,9 +11,9 @@ internal static partial class FunctionEvaluations {
         using(var reader=new StreamReader(stream))catalog=new Catalog(reader);
         var vocabulary=OfflineGrammar.RoutineVocabulary(catalog);
         foreach(int sign in Directions)
-        foreach(string amount in new[]{""," a bit"," a little"}) {
-            string command="scroll "+(sign>0?"down":"up")+amount;
-            string other="scroll "+(sign>0?"up":"down")+amount;
+        foreach(string form in new[]{"scroll {0}","scroll {0} a bit","scroll {0} a little","scroll the page {0}"}) {
+            string command=String.Format(form,sign>0?"down":"up");
+            string other=String.Format(form,sign>0?"up":"down");
             foreach(string firstWord in new[]{"scroll","Scroll","SCROLL"})
             foreach(string delimiter in new[]{" ",", ",". ","  "})
             foreach(string ending in new[]{"",".","?"})
@@ -25,13 +25,30 @@ internal static partial class FunctionEvaluations {
                     ()=>OfflineGrammar.ScrollReplayName(vocabulary,guess));
                 Check("OfflineGrammar.MissingRoutineConfirmation",Key("scroll",guess),expected,
                     ()=>OfflineGrammar.MissingRoutineConfirmation(new Transcript("scroll",false),guess,vocabulary));
-                Check("OfflineGrammar.ScrollReviewStep",Key(null,guess),valid && amount==""?2*sign:0,
+                Check("OfflineGrammar.ScrollReviewStep",Key(null,guess),valid && form=="scroll {0}"?2*sign:0,
                     ()=>OfflineGrammar.ScrollReviewStep(null,guess,vocabulary));
                 foreach(string primary in new[]{command,other,"no "+command}) {
                     Check("OfflineGrammar.Pick",Key(primary,guess),valid && primary==command?command:"",
                         ()=>{var t=OfflineGrammar.Pick(new Transcript(primary,false),guess,RecoveryScope.Command,vocabulary);
                             return t!=null && t.Clear?t.Text:"";});
                 }
+            }
+            if(form=="scroll the page {0}") {
+                // A missing Windows result only permits a second acoustic check.
+                // Neither the wording nor the primary may be shortened or retargeted.
+                Check("OfflineGrammar.MissingRoutineConfirmation",Key(null,command),command,
+                    ()=>OfflineGrammar.MissingRoutineConfirmation(null,command,vocabulary));
+                foreach(string prior in new[]{other,"do not "+command,command+" in messages",command+" or stop",
+                    command+" a bit","type "+command,"scroll up","scroll down","scroll","scroll the","scroll that",command})
+                foreach(bool clear in Bits) {
+                    bool compatible=prior=="scroll" || prior=="scroll the" || prior=="scroll that" || prior==command;
+                    Check("OfflineGrammar.MissingRoutineConfirmation",Key(prior,clear,command),!clear && compatible?command:"",
+                        ()=>OfflineGrammar.MissingRoutineConfirmation(new Transcript(prior,clear),command,vocabulary));
+                }
+                var missing=new Catalog(new StringReader(""));
+                var noGestures=OfflineGrammar.RoutineVocabulary(missing);
+                Check("OfflineGrammar.ScrollReplayName",Key("empty catalog",command),"",
+                    ()=>OfflineGrammar.ScrollReplayName(noGestures,command));
             }
             foreach(string prior in new[]{"stop","no","cancel","not now","open mail","delete it","scroll","pause","wait","don't",other,"go back",
                 "please pause","hold on","wait a second","never mind","wrong direction","actually wait","no thanks","not that","do not","undo","abort"})

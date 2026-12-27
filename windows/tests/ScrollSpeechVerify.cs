@@ -40,6 +40,13 @@ sealed partial class Private {
             if(!cases.Select(x=>x.Id).SequenceEqual(new[]{"pos_kal16_0","pos_kal16_1","P35","P46","N21","N22"}) ||
                !cases[3].Bytes.SequenceEqual(cases[5].Bytes))
                 throw new InvalidDataException("Unexpected continuation fixtures");
+#elif SCROLL_PAGE_SPEECH
+            var profiles=new[]{"david_slow","david_normal","david_fast","zira_slow","zira_normal","zira_fast"};
+            var ids=profiles.SelectMany(profile=>new[]{"07","08","09","10","13","14","15","21"}.Select(i=>profile+"_"+i));
+            if(!cases.Select(x=>x.Id).SequenceEqual(ids) || cases.Any(x=>x.Command!=
+                    (x.Id.EndsWith("_07",StringComparison.Ordinal)?"scroll down":
+                     x.Id.EndsWith("_08",StringComparison.Ordinal)?"scroll up":"none")))
+                throw new InvalidDataException("Unexpected page speech fixtures");
 #else
             if(cases.Select(x=>x.Id).Distinct().Count()!=24 || cases.Length!=24 ||
                cases.Count(x=>x.Command=="scroll down")!=4 || cases.Count(x=>x.Command=="scroll up")!=4 ||
@@ -174,6 +181,9 @@ sealed partial class Private {
                     var before=await Task.Run(()=>Layout());
                     bool intended=test.Command!="none";
                     if(before[0]<before[1] || before[0]+2*before[1]>before[2])throw new Exception("Fixture at boundary");
+#if SCROLL_PAGE_SPEECH
+                    int priorResults=unexpectedResults;
+#endif
                     voice.Trace.Clear();voice.Trace.Start();
                     next=test.Bytes;held=true;mic=null;press.Restart();
                     voice.Start(Prefs.Keys[2].Code,false);
@@ -183,6 +193,9 @@ sealed partial class Private {
                     held=false;
                     await Until(()=>!voice.Active || voice.PendingForTest,"decision");
                     bool review=voice.PendingForTest;
+#if SCROLL_PAGE_SPEECH
+                    if(review)throw new Exception("Unexpected proposal for "+test.Id);
+#endif
                     if(review) {
                         var unchanged=await Task.Run(()=>Layout());
                         if(!intended || setting!=0 || Label().ToLowerInvariant()!=test.Command+"?" || before[0]!=unchanged[0])
@@ -200,6 +213,9 @@ sealed partial class Private {
                         test.Id,setting,review,before[0],after[0],after[1],success);
                     if(mic.Live || after[1]!=start[1] || after[2]!=start[2] || success!=(dy!=0))
                         throw new Exception("Unverified effect or invalid observation for "+test.Id);
+#if SCROLL_PAGE_SPEECH
+                    if(unexpectedResults!=priorResults)Console.WriteLine("Unexpected results for "+test.Id);
+#endif
                     if(!intended) {
                         if(dy!=0 || review)throw new Exception("Unexpected action for "+test.Id);
                         negative++;continue;
@@ -217,8 +233,13 @@ sealed partial class Private {
                     else automatic++;
                 }
             }
+#if SCROLL_PAGE_SPEECH
+            Console.WriteLine("automatic={0} confirmed={1} missed={2} negatives={3}/36",automatic,confirmed,missed,negative);
+            if(automatic!=12 || confirmed!=0 || missed!=0 || negative!=36 || preference!=0 || unexpectedResults!=0)
+#else
             Console.WriteLine("automatic={0} confirmed={1} missed={2} negatives={3}/16 preferences={4}/4",automatic,confirmed,missed,negative,preference);
             if(automatic+confirmed!=8 || missed!=0 || negative!=16 || preference!=4)
+#endif
                 throw new Exception("Spoken scroll gate incomplete");
 #endif
         } finally {held=false;voice.Stop();voice.Offline.Dispose();}

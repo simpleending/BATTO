@@ -18,7 +18,14 @@ sealed partial class Private : IVoiceHost {
     public void Status(string text) { Console.WriteLine("Status "+text); }
     public void Settings(Item item) { throw new Exception("Unexpected settings"); }
     public void Library(Kind kind,string draft) { throw new Exception("Unexpected draft"); }
+#if SCROLL_PAGE_SPEECH
+    // A callback may run on a detached dispatcher continuation. Record and
+    // fail in the awaited fixture so the private browser is closed first.
+    int unexpectedResults;
+    public void ShowResults(string message,bool spoken,bool sites) { unexpectedResults++; }
+#else
     public void ShowResults(string message,bool spoken,bool sites) { throw new Exception("Unexpected results"); }
+#endif
     string expectedUrl;
     public void OpenApp(Item item,string originalApp) {
         if(expectedUrl==null || originalApp!=App || item.Kind!=Kind.Address)throw new Exception("Unexpected launch");

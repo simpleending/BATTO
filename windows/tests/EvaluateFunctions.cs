@@ -65,7 +65,7 @@ internal static partial class FunctionEvaluations {
         Expect("Catalog.CommandText Catalog.Exact Catalog.FollowUp Catalog.NavigationKey");
         Expect("Catalog.NeedsClarification Catalog.Search Catalog.TabScope Catalog.WebRequest");
         Expect("EnglishRequest.BareQuestion EnglishRequest.Body EnglishRequest.Field EnglishRequest.NavigationCandidate");
-        Expect("EnglishRequest.Scope EnglishRequest.Scroll");
+        Expect("EnglishRequest.Scope EnglishRequest.Scroll EnglishRequest.CompetingDirections");
         Expect("Guided.Parse Guided.Number");
         Expect("Hit.Matches Hit.ComposerQuery Voice.SafeZoom");
         Expect("BrowserLaunchPlan.Dispatch BrowserLaunchPlan.Resolve");
@@ -134,6 +134,8 @@ internal static partial class FunctionEvaluations {
         Expect("ScrollMeasurement.ListPath");
         Expect("Page.UniqueScrollPane");
         Expect("Page.ElementContains Page.CurrentScrollPosition Page.Vertical Page.SameDocument Page.Same");
+        Expect("Target.SameDocument Target.Changed Voice.RepeatScroll");
+        Expect("Target.TraceMark Target.TraceDispatch Target.TraceResult Target.Claim Target.Dispose Target.Interrupt");
         Expect("ScrollGeometry.OwnsScroll",3);
         Expect("ScrollGeometry.Bounds ScrollGeometry.SameViewport ScrollGeometry.Matches Page.WaitForScrollMovement");
         Expect("CommandTrace.Current CommandTrace.Live CommandTrace.Add CommandTrace.Identify CommandTrace.Dispatch CommandTrace.Close CommandTrace.Clamp");
@@ -176,6 +178,10 @@ internal static partial class FunctionEvaluations {
         PaneRectangleChecks();
         PollMovement();
         ProviderDocuments();
+        RepeatTargets();
+        TargetEvents();
+        TargetTraces();
+        RetireTargets();
         AnchoredPage();
         SignalTransitions();
         KeyBindings();
@@ -203,6 +209,7 @@ internal static partial class FunctionEvaluations {
         GrammarDecisions();
         FrameBoundaries();
         ReplaySources();
+        CompetingScrollDirections();
         DecoderBoundaries();
         ReplayLimits();
         Fields();

@@ -99,6 +99,15 @@ namespace Batto {
         static readonly Regex page=new Regex(@"\A(?:a|one)(?: (?:full|whole))? page\z",RegexOptions.CultureInvariant);
         static readonly Regex half=new Regex(@"\Ahalf (?:a |the |one )?page\z",RegexOptions.CultureInvariant);
 
+        // An unresolved movement with multiple directions is a request for
+        // clarification. Do not split it into unrelated launcher search terms.
+        internal static bool CompetingDirections(string phrase) {
+            var m=movement.Match(Body(phrase) ?? Catalog.CommandText(phrase));
+            if(!m.Success)return false;
+            string tail=m.Groups["body"].Value;
+            return !tail.StartsWith("to ",StringComparison.Ordinal) && direction.Matches(tail).Count>1;
+        }
+
         internal static LocalIntentFrame Scroll(string body) {
             if(body==null)return null;
             var m=movement.Match(body);if(!m.Success)return null;

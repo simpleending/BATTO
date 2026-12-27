@@ -51,6 +51,35 @@ internal static partial class FunctionEvaluations {
             }
         }
     }
+    static void CompetingScrollDirections() {
+        var catalog=GestureCatalog();
+        foreach(string prefix in new[]{"","please ","could you ","would you please "})
+        foreach(string verb in new[]{"scroll","scroll the page","move","go","page","nudge"})
+        foreach(string first in new[]{"up","down","upward","downward"})
+        foreach(string join in new[]{" or "," and "," then "," instead of "})
+        foreach(string second in new[]{"up","down","higher","lower"})
+        foreach(string end in new[]{"","."}) {
+            string text=prefix+verb+" "+first+join+second+end;
+            Check("EnglishRequest.CompetingDirections",Key(text),true,()=>EnglishRequest.CompetingDirections(text));
+            foreach(string context in new[]{"find ","type ","go to ","open "})
+                Check("EnglishRequest.CompetingDirections",Key(context+text),false,
+                    ()=>EnglishRequest.CompetingDirections(context+text));
+            foreach(bool clear in Bits)
+                Check("SpokenIntents.Resolve",Key(text,clear),SpokenDecision.NoMatch,()=>
+                    SpokenIntents.Resolve(catalog,new Transcript(text,clear)).Decision);
+        }
+        foreach(string verb in new[]{"scroll","scroll the page","move","go","page","nudge"})
+        foreach(string direction in new[]{"up","down","higher","lower"})
+        foreach(string suffix in new[]{""," a bit"," a page"," further"," in messages"}) {
+            string phrase=verb+" "+direction+suffix;
+            Check("EnglishRequest.CompetingDirections",Key(phrase),false,()=>EnglishRequest.CompetingDirections(phrase));
+        }
+        foreach(string phrase in new[]{"search scroll down or up","find scroll up or down",
+                "search for scroll up or scroll down","search scroll down or scroll up"})
+        foreach(bool clear in Bits)
+            Check("SpokenIntents.Resolve",Key(phrase,clear),SpokenDecision.Preview,()=>
+                SpokenIntents.Resolve(catalog,new Transcript(phrase,clear)).Decision);
+    }
     static void WakeAndLabels() {
         var catalog=GestureCatalog();
         string[] commands={"scroll up","scroll down","focus search","focus reply"};

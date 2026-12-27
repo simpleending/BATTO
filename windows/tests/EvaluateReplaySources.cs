@@ -28,6 +28,10 @@ internal static partial class FunctionEvaluations {
         BindDecision<Action<Catalog>>(typeof(Catalog),"IndexNamedTabs")(catalog);
         foreach(string direction in new[]{"up","down"})
         foreach(string amount in new[]{""," a little"," a bit"}) {
+            if(amount=="") {
+                string page="scroll the page "+direction;
+                forms.Add(page,new[]{page,"Scroll. The page, "+direction+"."});
+            }
             string phrase="scroll "+direction+amount;
             forms.Add(phrase,new[]{phrase,"Scroll. "+direction+amount+"."});
         }

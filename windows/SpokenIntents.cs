@@ -52,6 +52,7 @@ namespace Batto {
                 bool lowRisk = (item.Launchable && item.Kind!=Kind.Address) || item.MovesWindow || item.Kind == Kind.Scroll || item.Kind == Kind.Focus || item.Kind == Kind.SearchField;
                 return new SpokenIntent(SpokenDecision.Candidate,item,allowAuto:transcript.Clear && lowRisk);
             }
+            if (EnglishRequest.CompetingDirections(phrase)) return new SpokenIntent(SpokenDecision.NoMatch);
             return catalog.CanShow(phrase) && catalog.Search(phrase).Count != 0 ?
                 new SpokenIntent(SpokenDecision.Preview,query:phrase) :
                 new SpokenIntent(SpokenDecision.NoMatch);

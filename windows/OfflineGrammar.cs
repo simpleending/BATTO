@@ -138,9 +138,14 @@ namespace Batto {
         internal static string ScrollReplayName(HashSet<string> vocabulary,string raw) {
             var set=vocabulary as RoutineSet;
             string q=PausedControl(set,raw);
-            if(!q.StartsWith("scroll up",StringComparison.Ordinal) && !q.StartsWith("scroll down",StringComparison.Ordinal))return "";
             string[] words=q.Split(' ');
-            return words.Length==2 || (words.Length==4 && words[2]=="a" && (words[3]=="bit" || words[3]=="little")) ? q : "";
+            if(words[0]!="scroll" || (words.Length!=2 && words.Length!=4))return "";
+            // Preserve the explicit page noun. Acoustic confirmation must match
+            // the whole catalog entry, including the direction and any amount.
+            if(words.Length==4 && words[1]=="the" && words[2]=="page")
+                return words[3]=="up" || words[3]=="down" ? q : "";
+            if(words[1]!="up" && words[1]!="down")return "";
+            return words.Length==2 || (words[2]=="a" && (words[3]=="bit" || words[3]=="little")) ? q : "";
         }
         internal static string[] ScrollVerificationWords(HashSet<string> vocabulary) {
             var set=vocabulary as RoutineSet;

@@ -164,3 +164,18 @@ The browser tests model 256 layouts. Each of four named browsers can be absent o
 Run `-Evaluations` for the position, rectangle and viewport checks. The Windows UI Automation client constructs search conditions. The provider supplies only synthetic elements, positions and child collections. It cannot focus, send input or read a real window. The position test compares the returned status, retained offset and number of position reads against the expected sequence. It uses both the 650 ms native and 2,000 ms browser budgets. A delayed start or uninterrupted movement toward the goal remains eligible. Any observed movement in the other direction ends that attempt.
 
 Run `-ScrollReversal` separately on Windows for four measured half-page movements on an isolated WPF desktop. The fixture makes one request in each direction with and without a 24-pixel overshoot. For the reversal trials it keeps the intermediate position for 200 ms before returning to the exact requested offset. The final offset alone is insufficient. Verify the independent positions, one request, stationary neighbor, outcome, trace and repeat eligibility. The test establishes behavior for a sampled reversal. It cannot detect a transition that falls entirely between polls.
+
+## Full page requests and alternatives
+
+The replay check preserves the full catalog entry when the local recognizer hears “scroll the page up” or “scroll the page down”. An absent Windows primary can nominate an independent acoustic replay of the same bytes. Direction, amount, complete wording, length and cancellation guards still apply. A compatible first fragment by itself cannot authorize movement. When an unresolved movement contains more than one direction, keep it out of the launcher's alternative search. Explicit searches can still return results.
+
+Run the supplemental hold-to-talk set separately from the default corpus. Supply the exact synthetic raw files pinned by `scroll-page-speech.tsv` and the existing offline model folder. Use a fresh private output path for each browser.
+
+```powershell
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollPageSpeech -ScrollSpeechPcm $samples -PinnedModelFolder $model
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser edge -ScrollPageSpeech -ScrollSpeechPcm $samples -PinnedModelFolder $model
+```
+
+The supplemental recordings use David and Zira Desktop at rates -2, 0 and 2. Each voice and rate supplies two complete requests and six controls. The requested effect is exactly one measured viewport in the correct direction on the isolated page. A prompt, results screen, wrong offset or wrong dispatch count fails the fixture. Control IDs 09, 10, 13, 14, 15 and 21 represent “don't scroll down”, “do not scroll up”, “scroll down or up”, “scroll up instead of down”, “scroll down and stop” and “slow down”. Keep all 48 trials per browser. Read the final exit status as well as the offsets. Results-screen callbacks are counted inside the fixture so cleanup can finish before an assertion fails.
+
+The direct target tests use an inert test-only constructor with no window hooks or input. They exercise actual document and tab identity, the 10-second repeat limit, exact prior amounts, stale trace ownership, cancellation and single-use claims. The event callback receives synthetic window handles. These checks cannot establish live provider behavior or speech accuracy.

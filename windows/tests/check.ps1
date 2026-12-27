@@ -1,9 +1,12 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,[switch]$ScrollReversal,
-    [string]$ScrollSpeechStagePcm,[string]$ReplayEvidencePcm,[switch]$ScrollTargets,[switch]$ScrollNames,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
+    [string]$ScrollSpeechStagePcm,[string]$ReplayEvidencePcm,[switch]$ScrollTargets,[switch]$ScrollNames,[switch]$ScrollPageSpeech,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 if ($ScrollSpeechPcm -and (!$PrivateScroll -or !$PinnedModelFolder)) {throw 'Use -PrivateScroll and -PinnedModelFolder with -ScrollSpeechPcm'}
+if ($ScrollPageSpeech -and (!$ScrollSpeechPcm -or $ScrollSpeechStagePcm -or $ScrollTargets -or $ScrollNames -or $ScrollReplacement -or $ScrollContinuations -or $ScrollList)) {
+    throw 'Use a separate private speech run with the supplemental page recordings'
+}
 if ($ScrollNames) {
     if ($ScrollTargets -or $ScrollSpeechStagePcm) {throw 'Run the two named scroll fixtures separately'}
     $ScrollTargets=$true
@@ -226,6 +229,9 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
             $resources+='/define:SCROLL_CONTINUATIONS'
             if ($ScrollReplacement) {$resources+='/define:SCROLL_REPLACEMENT'}
             $resources+="/resource:$PSScriptRoot\scroll-continuations.tsv,ScrollSpeech"
+        } elseif ($ScrollPageSpeech) {
+            $resources+='/define:SCROLL_PAGE_SPEECH'
+            $resources+="/resource:$PSScriptRoot\scroll-page-speech.tsv,ScrollSpeech"
         } else {
             $resources+="/resource:$PSScriptRoot\scroll-speech.tsv,ScrollSpeech"
         }
