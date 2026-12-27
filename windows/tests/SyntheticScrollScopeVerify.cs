@@ -30,6 +30,7 @@ internal static class SyntheticScrollScopeVerify {
     sealed class DelayedViewer : ScrollViewer {
         internal int Requests, SetRequests;
         internal volatile bool ReflowOnly,DelaySet;
+        internal volatile int SecondDelay=320;
         internal double LayoutPercent=-1;
         internal int CompletedPages;
         // Times relative to entry into the synthetic provider. No input or
@@ -68,7 +69,7 @@ internal static class SyntheticScrollScopeVerify {
                         // animation settles. One request deliberately produces two stages.
                         if(v==System.Windows.Automation.ScrollAmount.LargeIncrement)viewer.LineDown();else viewer.LineUp();
                         var stage=new DispatcherTimer(DispatcherPriority.Normal,viewer.Dispatcher);
-                        stage.Interval=TimeSpan.FromMilliseconds(320);
+                        stage.Interval=TimeSpan.FromMilliseconds(viewer.SecondDelay);
                         stage.Tick+=(a,b)=>{stage.Stop();viewer.SecondTickMs=(int)invoked.ElapsedMilliseconds;
                         if(v==System.Windows.Automation.ScrollAmount.LargeIncrement)viewer.PageDown();else viewer.PageUp();
                         viewer.UpdateLayout();System.Threading.Interlocked.Increment(ref viewer.CompletedPages);};
@@ -133,6 +134,61 @@ internal static class SyntheticScrollScopeVerify {
     }
     static double Pos(IUIAutomationElement pane) {
         return ((IUIAutomationScrollPattern)pane.GetCurrentPattern(10004)).CurrentVerticalScrollPercent;
+    }
+    static readonly bool TimingOnly=
+#if SCROLL_TIMING
+        true;
+#else
+        false;
+#endif
+    // Same provider and input, but only the first animation settles in time.
+    // The second moves after the observer deadline and cannot authorize reuse.
+    static void FollowTiming(Scope scope,ScrollViewer left,DelayedViewer right,IUIAutomationElement focus) {
+        Func<ScrollViewer,double> y=v=>v.Dispatcher.Invoke(new Func<double>(()=>v.VerticalOffset));
+        double peer=y(left);
+        foreach(int secondDelay in new[]{320,650}) {
+            bool inTime=secondDelay==320;
+            int completed=right.CompletedPages,requests=right.Requests;
+            right.SecondDelay=secondDelay;
+            double start=y(right);
+            using(var first=new Target(scope))using(var follow=new Target(scope)){
+                Assert(first.Pin(),"timing target pinned");
+                var original=new CommandTrace();original.Start();first.TraceAttempt=original.Begin(CommandTrace.Input.Typed);
+                var watch=Stopwatch.StartNew();
+                bool verified=first.ScrollWithFocus(2,null,()=>focus);
+                long returned=watch.ElapsedMilliseconds;
+                // Sample before writing the trace or querying the other pane.
+                double firstPos=y(right);
+                Console.WriteLine("first return={0}ms read={1}ms position={2}",returned,watch.ElapsedMilliseconds,firstPos);
+                string firstReport=original.Snapshot(1);
+                Console.WriteLine(firstReport);
+                Assert(verified && firstReport.Contains("dispatch=1 observed") && firstReport.Contains("ms EffectVerified"),
+                    "first movement verified on the delayed pane");
+                Assert(firstPos>start && y(left)==peer && right.Requests==requests+1,"one request on the intended pane");
+                Assert(System.Threading.SpinWait.SpinUntil(()=>right.CompletedPages==completed+1,2000),
+                    "provider finished animation");
+                double settled=y(right);
+                Console.WriteLine("delay={0}ms first={1}ms final={2}ms y={3}->{4}->{5}",
+                    secondDelay,right.FirstTickMs,right.SecondTickMs,start,firstPos,settled);
+                Assert(settled>firstPos && (inTime?right.SecondTickMs<=650:right.SecondTickMs>800),
+                    "independent second movement on the intended side of the deadline");
+                Assert(follow.Pin(),"same pane pinned for timed repeat");
+                var trace=new CommandTrace();trace.Start();follow.TraceAttempt=trace.Begin(CommandTrace.Input.Typed);
+                bool result=follow.ScrollWithFocus(2,first,()=>focus);
+                string repeatReport=trace.Snapshot(1);
+                Console.WriteLine(repeatReport);
+                Assert(result==inTime && repeatReport.Contains(inTime?"dispatch=1 observed":"dispatch=0 observed") &&
+                    repeatReport.Contains("ms EffectVerified")==inTime && right.Requests==requests+(inTime?2:1) && y(left)==peer,
+                    "only an in-budget movement allows another request");
+                if(inTime) {
+                    Assert(System.Threading.SpinWait.SpinUntil(()=>right.CompletedPages==completed+2,2000)
+                        && y(right)>settled,"repeat moved the same pane again");
+                } else {
+                    Assert(y(right)==settled && repeatReport.Contains("ms PreviousScrollMismatch"),
+                        "late animation gave no repeat and no dispatch");
+                }
+            }
+        }
     }
     static readonly bool EndpointsOnly=
 #if SCROLL_ENDPOINTS
@@ -200,6 +256,7 @@ internal static class SyntheticScrollScopeVerify {
                     Assert(Page.ActiveScrollPane(pinned.Document,-1,lf)==null,"top boundary cannot spill into peer");
                     Assert(pinned.SameDocument(Page.Read(scope,false)),"cheap scroll recheck retains exact multi-pane root");
                     if(EndpointsOnly){Endpoints(scope,left,right,lf);return;}
+                    if(TimingOnly){FollowTiming(scope,left,(DelayedViewer)right,rf);return;}
                     // A browser-style group is layout, never the motion witness itself.
                     // The independent oracle is WPF's actual content offset.
                     var original=left.Dispatcher.Invoke(new Func<object>(()=>left.Content));
@@ -495,7 +552,8 @@ internal static class SyntheticScrollScopeVerify {
                     Assert(ScrollMeasurement.Progressed(50,49,-1)&&ScrollMeasurement.Progressed(49,50,1)&&
                         !ScrollMeasurement.Progressed(50,49,1),"proof requires requested direction");
                 });
-                Console.WriteLine(total+(EndpointsOnly?" private endpoint assertions passed":" private native/UIA scroll assertions passed"));
+                Console.WriteLine(total+(EndpointsOnly?" private endpoint assertions passed":
+                    TimingOnly?" private timing assertions passed":" private native/UIA scroll assertions passed"));
                 window.Close();app.Shutdown(0);
             }catch(Exception ex){Console.Error.WriteLine(ex);window.Close();app.Shutdown(1);}
         }));

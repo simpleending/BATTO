@@ -87,6 +87,11 @@ internal static partial class FunctionEvaluations {
         Expect("Motion.AdvanceFrame Motion.Ease Motion.FrameStep");
         Expect("NamedWindowPresentation.Choose");
         Expect("NavigationLexicon.Ambiguous NavigationLexicon.Parse NavigationLexicon.Result.SameDestination");
+        Expect("NavigationLexicon.Key NavigationLexicon.Of NavigationLexicon.One NavigationLexicon.Connector");
+        Expect("NavigationLexicon.Article NavigationLexicon.Fresh NavigationLexicon.TrimFrame NavigationLexicon.HasLabel");
+        Expect("NavigationLexicon.RegisteredEnding NavigationLexicon.RegisteredSpan NavigationLexicon.Register NavigationLexicon.BrowserAt");
+        Expect("NavigationLexicon.Unqualified NavigationLexicon.EntityAt NavigationLexicon.ParseCore NavigationLexicon.Add");
+        Expect("NavigationLexicon.AddAlias NavigationLexicon.Browser");
         Expect("Needle.Eligible Needle.Match");
         Expect("OfflineGrammar.CanTry OfflineGrammar.DiagnosticKnownRoutine OfflineGrammar.MissingRoutineConfirmation OfflineGrammar.Pick");
         Expect("OfflineGrammar.RoutineName OfflineGrammar.ScrollReplayName OfflineGrammar.ScrollReviewStep");
@@ -148,6 +153,7 @@ internal static partial class FunctionEvaluations {
         Dictation();
         ComposerTargets();
         Navigation();
+        DestinationDecisions();
         UpdatePolicy();
         Consent();
         FinalRequests();

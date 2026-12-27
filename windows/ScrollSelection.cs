@@ -389,6 +389,15 @@ namespace Batto {
                 IUIAutomationScrollPattern pattern; double now;
                 if(!CurrentScrollPosition(pane,out pattern,out now) || !ScrollMeasurement.Usable(now) || !geometry.Matches(pane,pattern) ||
                     clock.ElapsedMilliseconds>budget || !valid()){if(trace!=null)trace.Mark(CommandTrace.Code.EffectUnverified);return false;}
+                // For a native provider, the first frame can arrive during the
+                // layout traversal itself. Only resample a stationary proposal.
+                // Final document and independent row proof are still mandatory.
+                if(budget==NativeScrollProofMs && now==before) {
+                    now=pattern.CurrentVerticalScrollPercent;
+                    if(!ScrollMeasurement.Usable(now) || clock.ElapsedMilliseconds>budget || !valid()){
+                        if(trace!=null)trace.Mark(CommandTrace.Code.EffectUnverified);return false;
+                    }
+                }
                 bool forward=ScrollMeasurement.Progressed(before,now,direction);
                 progressed|=forward;
                 if(forward && (!goal.HasValue || ScrollMeasurement.Reached(before,now,direction,goal.Value))){
@@ -418,6 +427,16 @@ namespace Batto {
                 if(clock.ElapsedMilliseconds>budget)break;
                 if(ScrollMeasurement.Progressed(last,now,-direction) || (goal.HasValue && !ScrollMeasurement.Reached(before,now,direction,goal.Value)))return null;
                 last=now;
+                // A native layout traversal can span the provider's next
+                // frame. Read the same pattern once more while still in
+                // budget. Never use a late sample or a rebound as a ticket.
+                if(budget==NativeScrollProofMs && clock.ElapsedMilliseconds<budget) {
+                    if(!valid())return null;
+                    double latest=pattern.CurrentVerticalScrollPercent;
+                    if(clock.ElapsedMilliseconds>budget)break;
+                    if(!ScrollMeasurement.Confirmed(before,last,latest,direction,goal))return null;
+                    last=latest;
+                }
             }
             return valid() ? (double?)last : null;
         }

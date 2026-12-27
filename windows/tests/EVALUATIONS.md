@@ -31,9 +31,12 @@ Browser shutdown has its own 45-second limit. The fixture logs the elapsed clean
 ```powershell
 .\windows\tests\check.ps1 -ScrollEndpoints
 .\windows\tests\check.ps1 -ScrollScope
+.\windows\tests\check.ps1 -ScrollTiming
 ```
 
-Run these separately. The first repeatedly moves a native pane between its endpoints. It checks actual WPF offsets, untouched peer position, dispatch count and the result for each move or boundary. Run on mixed-scale displays to exercise coordinate conversion as a row leaves the viewport. The second covers the full native suite, including the delayed two-stage provider. Its timing log distinguishes time since the command began from provider ticks measured after dispatch. A pass in the focused sequence does not replace the full run.
+Run these separately. The first repeatedly moves a native pane between its endpoints. It checks actual WPF offsets, untouched peer position, dispatch count and the result for each move or boundary. Run on mixed-scale displays to exercise coordinate conversion as a row leaves the viewport.
+
+The second covers the full native suite, including the delayed two-stage provider. The third checks the same-pane repeat against an animation that settles before the original deadline and another that ends later. Both must return at the first verified motion. A late second movement must leave the next request blocked. Command elapsed times include target selection. The provider's two ticks are measured from its own request. Keep the actual timestamps and all failing runs when evaluating latency. A pass in a focused sequence does not replace the full run.
 
 ## Synthetic spoken scroll checks
 
