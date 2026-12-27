@@ -54,8 +54,10 @@ namespace Batto {
     sealed class SpeechTurn {
         internal readonly LiveSpeech Audio;
         internal readonly Task<bool> Binding;
+        readonly CancellationToken cancellation;
         internal SpeechTurn(string[] commands, CancellationToken stop, Func<bool> pin, Task<bool> existing = null, string wake="", OfflineSpeech offline=null, RecoveryScope scope=RecoveryScope.None,
             System.Collections.Generic.HashSet<string> routines=null,Func<LiveSpeech,Transcript> native=null) {
+            cancellation=stop;
             var elapsed = Stopwatch.StartNew();
             Binding = existing ?? Task.Run(() => {
                 try { return !stop.IsCancellationRequested && pin() && elapsed.ElapsedMilliseconds < 3200; }
@@ -65,7 +67,10 @@ namespace Batto {
         }
         internal async Task<Transcript> Finish() {
             var transcript = await Audio.Finish();
-            return await Binding ? transcript : null;
+            // The audio worker can finish before the target check. A cancelled
+            // turn cannot supply words to a command or a pending approval.
+            bool bound = await Binding;
+            return bound && !cancellation.IsCancellationRequested ? transcript : null;
         }
     }
 

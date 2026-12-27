@@ -118,6 +118,11 @@ internal static partial class FunctionEvaluations {
         Expect("ScrollTrack.AcrossInside ScrollTrack.ClipBottom ScrollTrack.Same ScrollTrack.VerticalInside");
         Expect("SoundGate.FastEscape SoundGate.FastFinal SoundGate.Feed");
         Expect("Speech.Affirms Speech.ReviewableApp");
+        Expect("SpeechTurn.Finish");
+        Expect("CommandTrace.Current CommandTrace.Live CommandTrace.Add CommandTrace.Identify CommandTrace.Dispatch CommandTrace.Close CommandTrace.Clamp");
+        Expect("VoiceDiagnostics.Amplitude VoiceDiagnostics.Level VoiceDiagnostics.Current VoiceDiagnostics.AggregateCurrent");
+        Expect("VoiceDiagnostics.Retire VoiceDiagnostics.Finish VoiceDiagnostics.TraceStages");
+        Expect("VoiceDiagnostics.DescribeStages",216);
         Expect("SpokenIntents.Resolve");
         Expect("StartupUpdates.Allowed StartupUpdates.Check");
         Expect("Voice.ApplyScrollSize Voice.ApprovesSpeech Voice.BoundCloseWord Voice.GuardedAffirm");
@@ -157,6 +162,11 @@ internal static partial class FunctionEvaluations {
         PersonalCommands();
         CaptureTiming();
         Streams();
+        TurnPublication();
+        TraceOwnership();
+        DiagnosticLevels();
+        DiagnosticOutcomes();
+        DiagnosticOwnership();
         GrammarDecisions();
         FrameBoundaries();
         ReplayLimits();
