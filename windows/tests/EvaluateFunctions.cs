@@ -127,6 +127,9 @@ internal static partial class FunctionEvaluations {
         Expect("BindingKey.ToString",416);
         Expect("Voice.Cell");
         Expect("Voice.GuideConfidence");
+        Expect("ScrollMeasurement.ListPath");
+        Expect("Page.ElementContains Page.CurrentScrollPosition Page.Vertical Page.SameDocument Page.Same");
+        Expect("ScrollGeometry.OwnsScroll",3);
         Expect("CommandTrace.Current CommandTrace.Live CommandTrace.Add CommandTrace.Identify CommandTrace.Dispatch CommandTrace.Close CommandTrace.Clamp");
         Expect("VoiceDiagnostics.Amplitude VoiceDiagnostics.Level VoiceDiagnostics.Current VoiceDiagnostics.AggregateCurrent");
         Expect("VoiceDiagnostics.Retire VoiceDiagnostics.Finish VoiceDiagnostics.TraceStages");
@@ -160,6 +163,10 @@ internal static partial class FunctionEvaluations {
         MovementAgreement();
         PaneAgreement();
         PaneAutoEvidence();
+        ReadingLists();
+        ProviderBounds();
+        ProviderPositions();
+        ProviderDocuments();
         AnchoredPage();
         SignalTransitions();
         KeyBindings();

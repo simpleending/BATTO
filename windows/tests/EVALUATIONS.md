@@ -21,6 +21,8 @@ The speech vocabulary tests build 1,024 in-memory app, website and browser catal
 
 The diagnostics tests cover the full signed 16-bit sample range, integer peak levels from silence through full scale, 216 stage descriptions and 2,160 combinations of stages and outcomes. They also check that retired attempts and earlier attempts with reused IDs cannot change the current trace. Count these as signal and state checks separately from the spoken browser results.
 
+The scroll provider tests supply in-memory UI Automation objects. They cover rectangle edges, negative screen origins, missing or stale position providers, protected controls, movement direction and replacement document, tab and field identities. The scroll ownership helper checks the three expected pattern states of absent, horizontal only and vertical. The browser and native page tests exercise actual provider behavior separately.
+
 The browser cases compare the exact destination, browser identity and new-tab flag. Mixed browser scopes and unsupported qualifiers in spoken paths must produce no address, no selected search result and a request for clarification. Test words that resemble punctuation and ordinary path segments such as `/in/home` as positive controls. The app and website rows use in-memory aliases, reserved example.org destinations and embedded icons. The tests never navigate or close a tab. A correct proposal still needs separate verification of the resulting effect.
 
 The Rust tests use 1,024 distinct fixture snapshots in each of four scenarios. They exercise in-memory state, selection and consent. The Rust fixture cannot establish Windows behavior.
@@ -101,3 +103,21 @@ Use a fresh output directory for each run. The PCM folder must contain the origi
 The stage check runs Windows recognition alone, local transcription alone and the combined recognizer separately on the same bytes. The grammar uses a fixture catalog with notes enabled. The standalone observations may differ from what the combined recognizer heard. A candidate supplies no evidence of dispatch or movement. N34 and N43 reuse P37 and P41 audio with different target conditions. Only an independent context check can score those controls.
 
 The target check uses an isolated local page with three scrollable panes and initial focus on Discount. P42 must move only Reports up by its own viewport. P39 must move only Desktop down by its own viewport. The page records all three offsets, heights, extents and the outer page offset. A pending prompt must name the right target and direction before the fixture can approve it. Each move must match the trace and status. A wrong target, an unexplained movement or an abstention on an intended request fails the check. These synthetic turns leave the original direction, follow-up, cold and warm requirements intact.
+
+## Reading lists in Chrome and Edge
+
+Run the direct page tests and the recorded directions separately. Use a fresh output folder per invocation and repeat with `-PrivateBrowser edge`.
+
+```powershell
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollList plain
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollList header
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollList focusable
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollList nested
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollList links
+.\windows\tests\check.ps1 -PrivateScroll -PrivateBrowser chrome -ScrollList header -ScrollSpeechPcm $pcmFolder -PinnedModelFolder $speechFolder
+```
+
+The original test covers paragraphs, a fixed button and a fixed link. The list pages use 72 rows with varying heights. The header case adds an immobile link before the list. Every direct run checks large and small movements in both directions, then an upward refusal at the top. The independent page offset must agree with the trace, dispatch count and movement verdict. The spoken list starts three viewports down and uses the same pinned eight directions, sixteen controls and four size checks.
+
+Three guards exercise a document with no other moving evidence. Its only list accepts keyboard focus, scrolls independently or contains links. An outer page request must stop before dispatch. Neither the list nor the document may move. These checks concern which rows can verify a request to the document. They do not test a request explicitly aimed at the inner list.

@@ -49,11 +49,20 @@ namespace Batto {
         }
         // Prefer text away from sticky header/footer strips. Ranking is only
         // for choosing the original witness. It never counts as movement.
-        internal static int BodyRank(int type,int top,int bottom,int start,int end) {
-            if((type!=50020 && type!=50005) || !ContentRow(type,false,top,bottom,start,end))return 0;
+        internal static int BodyRank(int type,int top,int bottom,int start,int end,bool listLeaf=false) {
+            if((type!=50020 && type!=50005 && !(listLeaf && type==50007)) ||
+                !ContentRow(type,false,top,bottom,start,end))return 0;
             double inset=((double)end-start)/4;
             if(bottom<=start+inset || top>=end-inset)return 1;
-            return type==50020?3:2;
+            return type==50005?2:3;
+        }
+        // A browser can expose an ordinary article list as List -> ListItem.
+        // Only follow a passive path to the individual content row. Never
+        // promote a selectable list box, layout container or native widget.
+        internal static bool ListPath(int role,int parent,bool browser,bool control,bool enabled,bool focusable) {
+            if(!browser || !control || !enabled || focusable)return false;
+            if(role==50007)return parent==50008;
+            return role==50008 && (parent==50030 || parent==50026);
         }
         // A layout container alone cannot establish membership of a moving row.
         internal static bool Eligible(int rank,bool content,bool belongs,int row,int column) {
@@ -162,7 +171,12 @@ namespace Batto {
         internal readonly double View;
         readonly int left,top,right,bottom;
         readonly IUIAutomationElement anchor,track,horizontal;
-        readonly List<IUIAutomationElement> groups=new List<IUIAutomationElement>();
+        struct LayoutPeer {
+            internal readonly IUIAutomationElement Node;
+            internal readonly int Role;
+            internal LayoutPeer(IUIAutomationElement node,int role){Node=node;Role=role;}
+        }
+        readonly List<LayoutPeer> groups=new List<LayoutPeer>();
         readonly ScrollTrack shape,horizontalShape;
         readonly int anchorType,anchorRow,anchorColumn,clipTop,clipBottom;
         readonly bool textPeer;
@@ -233,7 +247,7 @@ namespace Batto {
         sealed class TextPeer {
             internal int Remaining=96,Branches=12,Rank,Role;
             internal IUIAutomationElement Node;
-            internal IUIAutomationElement[] Path;
+            internal LayoutPeer[] Path;
         }
         void VisibleText(IUIAutomationElement parent,IUIAutomationElementArray children,
             IUIAutomationCondition visible,TextPeer pick,bool document,int depth=0) {
@@ -243,21 +257,34 @@ namespace Batto {
                 var node=children.GetElement(i);
                 if(node==null)continue;
                 int role=node.CurrentControlType;
-                if(role!=50026 && role!=50020 && role!=50005)continue;
+                if(groups.Count!=0 && groups[groups.Count-1].Role==50008 && role!=50007)continue;
+                bool list=browser && (role==50008 || role==50007);
+                if(role!=50026 && role!=50020 && role!=50005 && !list)continue;
                 if(node.CurrentIsPassword!=0 || node.CurrentIsOffscreen!=0 || OwnsScroll(node))continue;
                 int keep=groups.Count;
                 if(!AppendLayoutPath(parent,node)){
                     groups.RemoveRange(keep,groups.Count-keep);continue;
                 }
-                if(role==50026) {
-                    if(pick.Branches>0) {
+                // Chromium exposes a plain list item as a leaf with no text
+                // child. Never use a list box, a nested scroller or a row
+                // containing another control to vouch for document movement.
+                bool row=role==50007;
+                if(list && (!ScrollMeasurement.ListPath(role,groups.Count==0 ? parent.CurrentControlType : groups[groups.Count-1].Role,
+                    browser,node.CurrentIsControlElement!=0,node.CurrentIsEnabled!=0,node.CurrentIsKeyboardFocusable!=0) ||
+                    // Chromium may keep decorative text in the raw view.
+                    // A child in Control View makes this an ineligible row.
+                    (row && Page.Client.ControlViewWalker.GetFirstChildElement(node)!=null))) {
+                    groups.RemoveRange(keep,groups.Count-keep);continue;
+                }
+                if(role==50026 || role==50008) {
+                    if(pick.Branches>0 && groups.Count<10) {
                         pick.Branches--;
-                        groups.Add(node);
+                        groups.Add(new LayoutPeer(node,role));
                         VisibleText(node,node.FindAll(TreeScope.TreeScope_Children,visible),visible,pick,document,depth+1);
                     }
                 } else {
                     var b=Bounds(node);
-                    int rank=ScrollMeasurement.BodyRank(role,b.top,b.bottom,clipTop,clipBottom);
+                    int rank=ScrollMeasurement.BodyRank(role,b.top,b.bottom,clipTop,clipBottom,row);
                     if(rank>pick.Rank && b.right>b.left && b.right>left && b.left<right && node.CurrentIsContentElement!=0) {
                         pick.Rank=rank;pick.Role=role;pick.Node=node;pick.Path=groups.ToArray();
                     }
@@ -276,7 +303,7 @@ namespace Batto {
                 if(u.CompareElements(p,parent)!=0)return true;
                 if(groups.Count>=10 || p.CurrentControlType!=50026 || p.CurrentIsPassword!=0 ||
                     p.CurrentIsControlElement!=0 || p.CurrentIsOffscreen!=0 || OwnsScroll(p))return false;
-                groups.Insert(start,p);
+                groups.Insert(start,new LayoutPeer(p,50026));
             }
             return false;
         }
@@ -285,11 +312,16 @@ namespace Batto {
             if(anchor.CurrentIsContentElement==0 || anchor.CurrentIsControlElement==0 || anchor.CurrentIsPassword!=0)return false;
             var u=Page.Client;
             var walker=u.RawViewWalker;
+            if(anchorType==50007 && (!ScrollMeasurement.ListPath(anchorType,groups[groups.Count-1].Role,browser,true,
+                anchor.CurrentIsEnabled!=0,anchor.CurrentIsKeyboardFocusable!=0) || u.ControlViewWalker.GetFirstChildElement(anchor)!=null))return false;
             var node=anchor;
             for(int i=groups.Count-1;i>=0;i--){
                 node=walker.GetParentElement(node);
-                if(node==null || u.CompareElements(node,groups[i])==0 || node.CurrentControlType!=50026 ||
+                var peer=groups[i];
+                if(node==null || u.CompareElements(node,peer.Node)==0 || node.CurrentControlType!=peer.Role ||
                     node.CurrentIsPassword!=0 || OwnsScroll(node))return false;
+                if(peer.Role!=50026 && !ScrollMeasurement.ListPath(peer.Role,i==0 ? pane.CurrentControlType : groups[i-1].Role,
+                    browser,node.CurrentIsControlElement!=0,node.CurrentIsEnabled!=0,node.CurrentIsKeyboardFocusable!=0))return false;
             }
             var parent=walker.GetParentElement(node);
             return parent!=null && u.CompareElements(parent,pane)!=0;

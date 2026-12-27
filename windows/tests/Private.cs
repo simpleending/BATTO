@@ -418,11 +418,14 @@ sealed partial class Private : IWindowScope {
         }
         throw new Exception("Private fixture layout did not settle "+(observed==null?"no readings":String.Join("/",observed)));
     }
-#if !SCROLL_SPEECH
+#if !SCROLL_SPEECH && !SCROLL_LIST_GUARD
     async Task ScrollDocument() {
         var first=await StableLayout(0,3);
         foreach(int step in new[]{2,-2,1,-1,-2}){
             using(var target=new Target(this)){
+                var trace=new CommandTrace();
+                trace.Start();
+                target.TraceAttempt=trace.Begin(CommandTrace.Input.Typed);
                 if(!await Task.Run(()=>target.Pin()))throw new Exception("Unbound private browser");
                 var before=await Task.Run(()=>Layout());
                 if((step==2 && before[0]!=0) || before[1]!=first[1] || before[2]!=first[2])
@@ -440,9 +443,14 @@ sealed partial class Private : IWindowScope {
                 var after=await Task.Run(()=>Layout());
                 int dy=after[0]-before[0];
                 bool boundary=step<0 && before[0]==0;
+                trace.End(target.TraceAttempt,CommandTrace.Code.Finished);
+                var report=trace.Snapshot();
+                Console.WriteLine("turn {0} {1}",step,report.Split(new[]{"\r\n"},StringSplitOptions.RemoveEmptyEntries).Last());
                 Console.WriteLine("step {0}, verified {1}, scrollY {2} -> {3}, viewport {4}, extent {5}",
                     step,moved,before[0],after[0],after[1],after[2]);
-                if(moved==boundary || (boundary ? dy!=0 : Math.Sign(dy)!=Math.Sign(step)) ||
+                if(!report.Contains(boundary?"dispatch=0 observed":"dispatch=1 observed") ||
+                    report.Contains("ms EffectVerified")!=moved || report.Contains("intermediate stages truncated") ||
+                    moved==boundary || (boundary ? dy!=0 : Math.Sign(dy)!=Math.Sign(step)) ||
                     after[1]!=first[1] || after[2]!=first[2] || (step<0 && after[0]!=0) ||
                     (step==2 && Math.Abs(dy-first[1])>1) || (step==1 && dy>=first[1]))
                     throw new Exception("Scroll disagreed with independent layout. "+target.ScrollFailure);

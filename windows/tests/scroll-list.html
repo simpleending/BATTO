@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BATTO isolated navigation</title>
+<style>
+body,ol{margin:0}
+ol{padding-left:3rem}
+#measurements{position:fixed;bottom:0}
+#jump{position:fixed;top:0;right:2rem;background:white}
+</style>
+<body data-layout="plain">
+<a id="jump" href="#stories">Contents</a>
+<main role="group" aria-label="Reading list"><ol id="stories"></ol></main>
+<div id="measurements" role="status" aria-live="off"></div>
+<script>
+const stories=document.getElementById('stories');
+if(document.body.dataset.layout==='plain') document.getElementById('jump').remove();
+for(let i=0;i<72;i++){
+  const row=document.createElement('li');
+  row.style.height=(64+13*(i%5))+'px';
+  row.textContent='Fictional article '+i;
+  stories.append(row);
+}
+function measure(){
+  document.getElementById('measurements').setAttribute('aria-label',
+    'Fixture '+[Math.round(scrollY),innerHeight,document.documentElement.scrollHeight].join('/'));
+}
+addEventListener('resize',measure);
+addEventListener('scroll',measure);
+measure();
+</script>
+</body>
+</html>

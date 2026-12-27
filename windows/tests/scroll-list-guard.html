@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BATTO isolated navigation</title>
+<style>
+body,ol{margin:0}
+body{min-height:4800px}
+ol{padding-left:3rem}
+li{height:78px}
+#measurements,#guard{position:fixed;bottom:0}
+</style>
+<body data-guard="focusable">
+<main role="group" aria-label="Reading list"><ol id="stories"></ol></main>
+<div id="measurements" role="status" aria-live="off"></div>
+<div id="guard" role="status" aria-live="off"></div>
+<script>
+const stories=document.getElementById('stories');
+const guard=document.body.dataset.guard;
+if(guard==='nested'){
+  stories.style.height='232px';
+  stories.style.overflowY='auto';
+}else if(guard==='focusable') stories.tabIndex=0;
+for(let i=0;i<72;i++){
+  const row=document.createElement('li');
+  const body=guard==='links' ? document.createElement('a') : row;
+  body.textContent='Fictional reading choice '+i;
+  if(body!==row){
+    body.href='#stories';
+    row.append(body);
+  }
+  stories.append(row);
+}
+function measure(){
+  document.getElementById('measurements').setAttribute('aria-label',
+    'Fixture '+[Math.round(scrollY),innerHeight,document.documentElement.scrollHeight].join('/'));
+  document.getElementById('guard').setAttribute('aria-label',
+    guard+' '+[Math.round(stories.scrollTop),stories.clientHeight,stories.scrollHeight].join('/'));
+}
+stories.addEventListener('scroll',measure);
+addEventListener('resize',measure);
+addEventListener('scroll',measure);
+measure();
+</script>
+</body>
+</html>

@@ -1,10 +1,13 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
     [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,
-    [string]$ScrollSpeechStagePcm,[switch]$ScrollTargets,
+    [string]$ScrollSpeechStagePcm,[switch]$ScrollTargets,[ValidateSet('plain','header','focusable','nested','links')][string]$ScrollList,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 if ($ScrollSpeechPcm -and (!$PrivateScroll -or !$PinnedModelFolder)) {throw 'Use -PrivateScroll and -PinnedModelFolder with -ScrollSpeechPcm'}
 if ($ScrollTargets -and (!$ScrollSpeechPcm -or $ScrollReplacement -or $ScrollContinuations)) {throw 'Use a separate private speech run for named targets'}
+if ($ScrollList -and (!$PrivateScroll -or $ScrollSpeechStagePcm -or $ScrollTargets -or $ScrollReplacement -or $ScrollContinuations -or ($ScrollSpeechPcm -and $ScrollList -ne 'header'))) {
+    throw 'Use -PrivateScroll with -ScrollList. Only the header layout supports the separate direction recordings.'
+}
 if ($ScrollReplacement) {$ScrollContinuations=$true}
 if ($ScrollContinuations -and !$ScrollSpeechPcm) {throw 'Supply -ScrollSpeechPcm for the separate continuation test'}
 $windows=Split-Path -Parent $PSScriptRoot
@@ -194,6 +197,11 @@ if ($Flow -or $ApprovalHud -or $AutoLoop) {
 if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateKeys -or $PrivateGuide -or $PrivateTabChrome -or $PrivateDirtyTab) {
     if ($Browser) {throw 'Choose one browser test mode.'}
     $resources+="/define:FIELD_FIXTURE"
+    $guardList=$ScrollList -in 'focusable','nested','links'
+    if ($guardList) {
+        $resources+='/define:SCROLL_LIST_GUARD'
+        $resources+="$PSScriptRoot\ScrollListGuard.cs"
+    }
     if ($ScrollSpeechPcm) {
         $resources+='/define:SCROLL_SPEECH'
         if ($ScrollTargets) {
@@ -234,6 +242,28 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
         if([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-','') -ne 'AEF855C13FD00E02082F5CBDDCC76E093304A47D85B351B1D1FAD54B1DED1F3D'){throw 'Scroll fixture mismatch'}
         Copy-Item -LiteralPath $html -Destination (Join-Path $out 'scroll.html')
         $mode='scroll'
+        if ($ScrollList) {
+            $page=[IO.File]::ReadAllText("$PSScriptRoot\scroll-list.html").Replace("`r`n","`n")
+            $pin='D5F822CF8863AA98FDDA1B0888F76BF55F80053246BD680197EB63FD6AE95A92'
+            if ($ScrollList -eq 'header') {
+                $page=$page.Replace('data-layout="plain"','data-layout="header"')
+                $pin='5D93ED47AB1EBD5324AB8D88EF7F7D0725E9DAF58919AA898FF62E8ABC06B75D'
+            }
+            if ($guardList) {
+                $pins=@{
+                    focusable='A06BE4B22D90A945063713EE0FABF53DBF2691536F8FB3AB5B0328CF8B5784BC'
+                    nested='40601D113C73C4E0335CEC3A7AA38C43444667C0B0FD7121F8266E62DD522C6F'
+                    links='EABBB3DE0CE46363BA056CD8F726785BA70C09EA669BEE514475F08B46C9C656'
+                }
+                $pin=$pins[$ScrollList]
+                $page=[IO.File]::ReadAllText("$PSScriptRoot\scroll-list-guard.html").Replace("`r`n","`n")
+                $page=$page.Replace('data-guard="focusable"',('data-guard="'+$ScrollList.ToLowerInvariant()+'"'))
+            }
+            $fixture=[Text.Encoding]::UTF8.GetBytes($page)
+            if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne $pin) {throw 'Scroll list fixture mismatch'}
+            $listPage=$page
+            [IO.File]::WriteAllBytes((Join-Path $out 'scroll.html'),$fixture)
+        }
         if ($ScrollSpeechPcm) {
             # Start away from both boundaries, with an immobile navigation link.
             $page=[Text.Encoding]::UTF8.GetString($bytes).Replace('<main id=', '<a href="#story" style="position:fixed;left:8px;top:4px">Contents</a><main id=')
@@ -242,6 +272,10 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
             $startup=[IO.File]::ReadAllText("$PSScriptRoot\scroll-start.js").Replace("`r`n","`n").TrimEnd()
             $fixture=[Text.Encoding]::UTF8.GetBytes($page.Replace('measure();',$startup))
             if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '876780FD40BDD3BF68663A34B46C2AF9358BFFBF86CA9F5D900EE4C3C2EAB21F') {throw 'Speech page mismatch'}
+            if ($ScrollList) {
+                $fixture=[Text.Encoding]::UTF8.GetBytes($listPage.Replace('measure();',$startup))
+                if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '2F8B6D86E3637354EECB41028867B9688EA5D157CB86A2EAED1864F5F865CBCB') {throw 'Spoken list fixture mismatch'}
+            }
             if ($ScrollReplacement) {
                 $fixture=[Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$PSScriptRoot\scroll-replacement.html").Replace("`r`n","`n"))
                 if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fixture)).Replace('-','') -ne '628D1A400259A659ED663C5FF4FEED9F8E142417A61F4A7C724B8746AC7A0172') {throw 'Replacement page mismatch'}
@@ -267,7 +301,7 @@ if ($PrivateScroll -or $Private -or $PrivateTabs -or $PrivateVoice -or $PrivateK
     }
     & $testExe $PrivateBrowser $mode
     if ($LASTEXITCODE) { throw "Private test returned $LASTEXITCODE" }
-    if ($PrivateScroll) {
+    if ($PrivateScroll -and !$ScrollList) {
         # Keep the original layout and oracle. Only add a stationary first control.
         $variants=@(
             @{name='button';element='<button type="button" style="position:fixed;left:8px;top:4px">Contents</button>';hash='6BCAA857B0FACB6E295376DF76CA976CE10898696105235E9BF24D532107A3B6'}
