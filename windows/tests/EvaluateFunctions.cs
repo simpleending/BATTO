@@ -110,7 +110,7 @@ internal static partial class FunctionEvaluations {
         Expect("Personal.Draft Personal.Quick Personal.Revise Personal.Valid");
         Expect("Personal.Words");
         Expect("RecognitionBudget.MayDeliver RecognitionBudget.Within");
-        Expect("ScrollChoice.Select");
+        Expect("ScrollChoice.Select ScrollMeasurement.RetainNativePosition");
         Expect("ScrollMeasurement.AnchorMoved ScrollMeasurement.AnchorRank ScrollMeasurement.BodyRank ScrollMeasurement.CanMove");
         Expect("ScrollMeasurement.Confirmed ScrollMeasurement.ContentRow ScrollMeasurement.Eligible ScrollMeasurement.Fresh");
         Expect("ScrollMeasurement.Progressed ScrollMeasurement.Reached ScrollMeasurement.RowMoved ScrollMeasurement.SamePosition");
@@ -139,6 +139,7 @@ internal static partial class FunctionEvaluations {
         ScrollLanguage();
         Geometry();
         Measurements();
+        LastNativePosition();
         Tracks();
         ContentPeers();
         Timing();

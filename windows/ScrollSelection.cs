@@ -60,6 +60,14 @@ namespace Batto {
             return rank==2 || (rank==1 && content && belongs && row>=0 && column>=0);
         }
         internal static bool Fresh(long ageMs) { return ageMs>=0 && ageMs<=10000; }
+        // Only the native position measured within the original movement
+        // budget is eligible. A subsequent observation may veto it, never
+        // promote a new offset, a rebound, or a partial named movement.
+        internal static bool RetainNativePosition(double before,double prior,double sample,double recheck,
+            int direction,double? goal,long observedMs) {
+            return observedMs>=0 && observedMs<=Page.NativeScrollProofMs && SamePosition(sample,recheck)
+                && Confirmed(before,prior,sample,direction,goal);
+        }
         internal static bool Confirmed(double before,double first,double final,int direction,double? goal) {
             return Progressed(before,first,direction) && Progressed(before,final,direction) &&
                 !Progressed(first,final,-direction) && (!goal.HasValue || Reached(before,final,direction,goal.Value));
@@ -350,6 +358,9 @@ namespace Batto {
         }
         internal bool Matches(IUIAutomationElement pane,IUIAutomationScrollPattern pattern=null) {
             if(pane==null || right<=left || bottom<=top || !SameTrack(pane))return false;
+            return SameViewport(pane,pattern);
+        }
+        internal bool SameViewport(IUIAutomationElement pane,IUIAutomationScrollPattern pattern) {
             if(pattern==null)pattern=pane.GetCurrentPattern(10004) as IUIAutomationScrollPattern;
             if(pattern==null || !ScrollMeasurement.SameView(View,pattern.CurrentVerticalViewSize))return false;
             var box=Bounds(pane);
@@ -423,8 +434,26 @@ namespace Batto {
                 if(clock.ElapsedMilliseconds>=budget)break;
                 if(!valid())return null;
                 IUIAutomationScrollPattern pattern; double now;
-                if(!CurrentScrollPosition(pane,out pattern,out now) || !ScrollMeasurement.Usable(now) || !geometry.Matches(pane,pattern))return null;
-                if(clock.ElapsedMilliseconds>budget)break;
+                if(!CurrentScrollPosition(pane,out pattern,out now) || !ScrollMeasurement.Usable(now))return null;
+                long observed=clock.ElapsedMilliseconds;
+                // An unchanged native sample is not a new movement. Expensive
+                // track enumeration here can hide the next frame completely.
+                // Recheck the viewport while waiting. Every changed position
+                // and the final ticket still require full track and row proof.
+                if(budget==NativeScrollProofMs && now==last) {
+                    if(!geometry.SameViewport(pane,pattern))return null;
+                    continue;
+                }
+                if(!geometry.Matches(pane,pattern))return null;
+                if(clock.ElapsedMilliseconds>budget) {
+                    if(budget!=NativeScrollProofMs)break;
+                    // The track traversal can straddle the deadline. The
+                    // continuation still needs independent row, document,
+                    // focus and input checks before a repeat can be claimed.
+                    if(!valid() || !ScrollMeasurement.RetainNativePosition(before,last,now,
+                        pattern.CurrentVerticalScrollPercent,direction,goal,observed))return null;
+                    last=now;break;
+                }
                 if(ScrollMeasurement.Progressed(last,now,-direction) || (goal.HasValue && !ScrollMeasurement.Reached(before,now,direction,goal.Value)))return null;
                 last=now;
                 // A native layout traversal can span the provider's next

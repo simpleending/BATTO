@@ -54,6 +54,8 @@ Run these separately. The first repeatedly moves a native pane between its endpo
 
 The second covers the full native suite, including the delayed two-stage provider. The third checks the same-pane repeat against an animation that settles before the original deadline and another that ends later. Both must return at the first verified motion. A late second movement must leave the next request blocked. Command elapsed times include target selection. The provider's two ticks are measured from its own request. Keep the actual timestamps and all failing runs when evaluating latency. A pass in a focused sequence does not replace the full run.
 
+The native continuation records when Windows returns the position. A stationary sample checks the same viewport while waiting for another frame. Every changed position needs a track check. If that check crosses 650 ms, only the earlier in-budget sample can be retained, and only if a second reading is identical. A later reading cannot supply a larger movement. The continuation still requires the original document, content row, focus and input state. The independent fixture reads actual WPF offsets on both panes and the provider's request count. Keep both the on-time and late cases when repeating this test.
+
 ## Synthetic spoken scroll checks
 
 The optional voice run requires the local pinned speech package and the authorized raw synthetic samples listed in `scroll-speech.tsv`. Supply the directory containing the named PCM files and the directory containing the bundled speech model and workers. This mode does not fetch audio or models.
