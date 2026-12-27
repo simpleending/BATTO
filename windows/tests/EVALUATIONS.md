@@ -19,6 +19,20 @@ The browser cases compare the exact destination, browser identity and new-tab fl
 
 The Rust tests use 1,024 distinct fixture snapshots in each of four scenarios. They exercise in-memory state, selection and consent. The Rust fixture cannot establish Windows behavior.
 
+## Offline intent ranking
+
+Run in a fresh output folder with an already verified local helper. Use the SHA-256 from the trusted BATTO build for `BATTO_INTENT_SHA256`. Keep the helper and dataset fixed across comparison runs.
+
+```powershell
+.\windows\tests\check.ps1 -IntentRanking -IntentRunner $verifiedHelper
+```
+
+The scorer receives 64 distinct English requests about 16 fictional services. Each request meets four catalog sizes with four orderings, for 1,024 distinct request and label combinations. Another 1,024 scoped or cancelled variants must stop before scoring. The fixture records the original subject, ordered catalog IDs, labels actually sent to the helper, proposed ID, disposition and control outcome. The output is `windows-verification/intent-ranking.tsv`. Any missed review, different target, insufficient call count or unsafe control fails the fixture.
+
+The companion `intent-ranking.variants.tsv` checks four conversational phrasings and four refusals per model call. Reuse of a result requires the identical subject and ordered labels. All 4,096 positive variants must propose the intended row for review. All 4,096 controls must stop before scoring. Count these as text checks separately from actual model calls.
+
+The matching code can isolate a final word already present in exactly one catalog entry for a short purpose. The query remains complete and every eligible row remains a competitor. A model selection that disagrees with that word must stop. For a spelling correction, the scorer must agree with the unique lexical candidate. Every model result is limited to review. The fixture uses synthetic text only. It cannot establish live recognition, permission to act or actual app behavior.
+
 ## Actual page movement
 
 ```powershell

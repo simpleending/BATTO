@@ -1,5 +1,5 @@
 param([switch]$CommandTrace,[switch]$RecognitionStages,[switch]$CapturePreRoll,[switch]$ScrollScope,[switch]$LiteralDictation,[switch]$Endpointing,[switch]$SemanticNavigation,[switch]$AutoPolicy,[switch]$AutoLoop,[switch]$ApprovalHud,[string]$OfflineWakeModel,[switch]$OfflinePolicy,[switch]$Speech,[switch]$Browser,[switch]$Speed,[switch]$BuildSpeed,[switch]$Private,[switch]$PrivateTabs,[switch]$PrivateVoice,[switch]$PrivateKeys,[switch]$Batch,[switch]$Flow,[switch]$Model,[string]$PinnedModelFolder,[string]$IntentRunner,
-    [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,
+    [switch]$StartupUpdates,[string]$UpdateArchive,[string]$UpdateManifest,[switch]$Evaluations,[switch]$IntentRanking,[string]$ScrollSpeechPcm,[switch]$ScrollContinuations,[switch]$ScrollReplacement,[switch]$ScrollEndpoints,[switch]$ScrollTiming,
     [switch]$PrivateGuide,[switch]$PrivateScroll,[switch]$PrivateTabChrome,[switch]$PrivateDirtyTab,[switch]$Samples,[switch]$Vad,[switch]$AppSpeech,[switch]$ApprovalSpeech,[ValidateSet('chrome','edge','chromium','firefox','brave')][string]$PrivateBrowser='chromium')
 $ErrorActionPreference='Stop'
 if ($ScrollSpeechPcm -and (!$PrivateScroll -or !$PinnedModelFolder)) {throw 'Use -PrivateScroll and -PinnedModelFolder with -ScrollSpeechPcm'}
@@ -155,13 +155,22 @@ if ($Model) {
     return
 }
 
-if ($IntentRunner -and ($Flow -or $Private)) {
+if ($IntentRunner -and ($Flow -or $Private -or $IntentRanking)) {
     $pin=(Get-FileHash -LiteralPath $IntentRunner).Hash
     if ($pin -ne $env:BATTO_INTENT_SHA256) {throw 'Intent helper digest mismatch'}
     New-Item -ItemType Directory -Force -Path "$out\Intent" | Out-Null
     Copy-Item -LiteralPath $IntentRunner -Destination "$out\Intent\Batto.Intent.exe"
     [IO.File]::WriteAllText("$out\intent.txt",$pin)
     $resources+="/resource:$out\intent.txt,IntentPin"
+}
+if ($IntentRanking) {
+    if (!$IntentRunner) { throw 'Supply the already verified local IntentRunner and BATTO_INTENT_SHA256' }
+    $check=Join-Path $out 'Batto.IntentRanking.exe'
+    & "$fx\csc.exe" /nologo /optimize+ /platform:x64 /warnaserror+ /codepage:65001 /main:IntentRankingVerify "/out:$check" "/lib:$fx\WPF" "/r:$voice" '/r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Security.dll,System.Windows.Forms.dll,System.Drawing.dll,Accessibility.dll' @resources "$windows\*.cs" "$PSScriptRoot\IntentRankingVerify.cs"
+    if ($LASTEXITCODE) { throw 'Intent ranking fixture build failed' }
+    & $check (Join-Path $out 'intent-ranking.tsv')
+    if ($LASTEXITCODE) { throw 'Incomplete intent ranking. See intent-ranking.tsv' }
+    return
 }
 if ($Flow -or $ApprovalHud -or $AutoLoop) {
     $check=Join-Path $out 'Batto.DesktopFlow.exe'

@@ -60,7 +60,12 @@ namespace Batto {
             if(!current.Valid || token.IsCancellationRequested || !Object.ReferenceEquals(catalog,app.Prefs.Catalog) ||
                revision!=catalog.AliasRevision){End("The target changed. Nothing was opened.");return true;}
             if(!RecognitionBudget.Within(elapsed.ElapsedMilliseconds,responseLimit)){Mark(CommandTrace.Code.BudgetExpired);Diagnostics.TurnBudgetEnded();End("Voice target expired or changed. Try again.");return true;}
-            if(frame.Advice==IntentAdvice.None)return false;
+            if(frame.Advice==IntentAdvice.None) {
+                // A known name in the wrong class has no valid proposal.
+                // Consume that refusal before the generic suggestion route.
+                if(frame.Operation!=LocalOperation.Open)return false;
+                End("That name doesn't match the requested app or website.");return true;
+            }
             if(frame.Advice==IntentAdvice.Clarify) {
                 End(frame.Operation==LocalOperation.Scroll ? "Which direction: up or down?" : "Which app or site did you mean? Choose it in the launcher.");return true;
             }

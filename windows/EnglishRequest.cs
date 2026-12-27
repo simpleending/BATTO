@@ -54,6 +54,13 @@ namespace Batto {
         // A model can suggest a candidate only for a request. Do not turn a
         // discussion, condition or unsupported distance into a simpler command.
         static readonly Regex discussion=new Regex(@"\b(?:if|unless|when|whether|should|would i|could i|can i|how|why|what|who|where|explain|heard|said|says|told|know)\b",RegexOptions.CultureInvariant);
+        // Keep the two local ranking paths on the same input policy. Neither
+        // can express a browser choice, a new tab, or an arbitrary URL.
+        internal static readonly Regex Protected=new Regex(@"\b(password|passcode|login|pin|otp|secret|account number|credit card|payment|pay|checkout|buy|purchase|order|send|submit|publish|delete|remove|erase|transfer|execute|install|uninstall|shutdown|confirm|close)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        internal static bool CanRank(string text) {
+            return text!=null && Regex.IsMatch(text,@"\A[a-z][a-z0-9 ]{3,126}\z") &&
+                Scope(text)!=SuggestionScope.None && !Protected.IsMatch(text) && !Regex.IsMatch(text,@"\b(no|yes|not|never|dont|don|cannot|without|stop|cancel|or|and|then|instead|actually|undo|type|paste|write on screen|i mean)\b");
+        }
         // Preserve the requested class of target when an exact route declines.
         // A general scorer cannot select a URL, a browser, a tab or a distance.
         internal static SuggestionScope Scope(string request) {
@@ -66,7 +73,7 @@ namespace Batto {
             bool app=body.StartsWith("restore ",StringComparison.Ordinal) || Regex.IsMatch(body,@"\b(?:app|application|program)\b");
             bool named=Regex.IsMatch(body,@"\A(?:open|launch|start|load|bring up|pull up|switch to) ");
             if(named || site || app) {
-                if((site && app) || Regex.IsMatch(body,@"\b(?:in|using|with|via) "))return SuggestionScope.None;
+                if((site && app) || Regex.IsMatch(body,@"\b(?:in|on|using|with|via|dot|slash) "))return SuggestionScope.None;
                 if(site)return SuggestionScope.Site;
                 if(app)return SuggestionScope.App;
                 return SuggestionScope.Named;
