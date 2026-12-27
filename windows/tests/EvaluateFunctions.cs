@@ -127,6 +127,7 @@ internal static partial class FunctionEvaluations {
         Expect("SoundGate.FastEscape SoundGate.FastFinal SoundGate.Feed");
         Expect("Speech.Affirms Speech.ReviewableApp");
         Expect("Speech.ReplaySource Speech.ConfirmsRoutine");
+        Expect("Speech.Decode Speech.DecodeStream Speech.DecodeStreamInner");
         Expect("SpeechTurn.Finish");
         Expect("Catalog.AddTab Speech.Commands Voice.ApprovalCue");
         Expect("Voice.CloseReplies Voice.AppReplies Voice.SizePhrases Guided.Read",1);
@@ -175,6 +176,8 @@ internal static partial class FunctionEvaluations {
         ContentPeers();
         Timing();
         SpeechDecisions();
+        DecodeCancellation();
+        ReviewBoundaries();
         MovementAgreement();
         PaneAgreement();
         PaneAutoEvidence();

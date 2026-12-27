@@ -202,11 +202,23 @@ namespace Batto {
         // A push-to-talk review is never a Transcript or an Auto decision. Keep
         // only a direction, and refuse competing operations, qualifiers and vetoes.
         internal static int ScrollReviewStep(Transcript first,string guess,HashSet<string> vocabulary) {
+            if(first!=null && (first.Fragmented || first.Offline))return 0;
             var words=ScrollReplayName(vocabulary,guess);
+            // Reuse the English envelope only for an explicit review. Do not
+            // change the exact acoustic replay vocabulary or infer a missing
+            // direction, amount, target or follow-up from a partial utterance.
+            if(words=="" && guess!=null && guess.Length<=96) {
+                var body=EnglishRequest.Body(guess);
+                if(body=="scroll up" || body=="scroll down")words=ScrollReplayName(vocabulary,body);
+            }
             int step=words=="scroll up" ? -2 : words=="scroll down" ? 2 : 0;
             if(step==0 || first==null)return step;
             if(first.Clear || first.Guided || first.Website || first.ReviewTab || first.ReviewApp)return 0;
             string q=Clean(first.Text);
+            // A fully understood request such as "would you mind scrolling up"
+            // has a direction of its own. It must agree with the other decoder.
+            // Preserve the separate verification path for bare catalog commands.
+            if(q!="" && q!=words && !Blocks(q) && EnglishRequest.Body(first.Text)==words)return step;
             if(q=="" || first.Text.Contains("?") || Blocks(q) || Voice.Negative(q) || Speech.Affirms(q) ||
                 vocabulary.Contains(q) || RoutineName(vocabulary,q)!="")return 0;
             string[] tokens=Catalog.CommandText(q).Split(' ');
@@ -218,6 +230,7 @@ namespace Batto {
             return step;
         }
         internal static string MissingRoutineConfirmation(Transcript first,string guess,HashSet<string> vocabulary) {
+            if(first!=null && (first.Fragmented || first.Offline))return "";
             var scroll=ScrollReplayName(vocabulary,guess);
             if(scroll!="") {
                 if(first==null)return scroll;
@@ -274,6 +287,13 @@ namespace Batto {
             return !native.Website || (scope==RecoveryScope.Command && RoutineName(routines,word)!="");
         }
         internal static Transcript Pick(Transcript native,string alternate,RecoveryScope scope,HashSet<string> routines=null,string wake="") {
+            // Multiple Windows segments or a rejected span can leave only
+            // part of a command. A second decoder cannot restore authority to
+            // that fragment or corroborate a prior result from itself.
+            if(scope==RecoveryScope.Command && native!=null) {
+                if(native.Fragmented && !Neg(native.Text))return null;
+                if(native.Offline)return native;
+            }
             if(!CanTry(native,scope,routines))return native;
             string before=native==null?"":Clean(native.Text), heard=Clean(alternate);
             if(native!=null && native.Guided) {
