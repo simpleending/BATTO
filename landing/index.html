@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'self' 'sha256-Ngvvth3plOsBTn7B8lkGqas66JJgMv74SWTaougjSJk='; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/">
@@ -15,6 +15,8 @@
   <title>BATTO · Hands-free control for Windows</title>
   <meta name="description" content="Open supported apps and sites by voice on Windows. Choose hands-free control with Auto, or use the keyboard. Speech stays on your PC.">
   <link rel="icon" type="image/svg+xml" href="./crest.svg">
+  <style media="(prefers-reduced-motion: no-preference) and (scripting: enabled)">@view-transition { navigation: auto; }</style>
+  <script src="/navigation.js" defer></script>
   <link rel="stylesheet" href="./style.css">
   <script src="./example.js" defer></script>
 </head>

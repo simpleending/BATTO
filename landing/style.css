@@ -313,6 +313,113 @@ section:target h2, h3:target { color:var(--seal); }
 .blog h2 a:is(:hover,:focus-visible) { text-decoration:underline; text-decoration-thickness:1px; }
 .post .opening h1 { font-size:clamp(2.7rem,5.15vw,5.6rem); text-wrap:balance; line-height:1.04; letter-spacing:-.055em; }
 .post .opening .lead { max-width:45ch; }
+
+/* Each page opts in from the head before the browser parses the body. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Let the real paper, crest and navigation paint in place. */
+  :root { view-transition-name: none; }
+  main { view-transition-name: page; }
+  .post .wind { view-transition-name: print; }
+  .post .wind::after { animation: none; }
+  .post main { view-transition-name: article; }
+  .story[href="/blog/scrolling"] .headline,
+  .blog h2:has(a[href="/blog/scrolling"]),
+  h1.scrolling { view-transition-name: scrolling; }
+  .story[href="/blog/dictation"] .headline,
+  .blog h2:has(a[href="/blog/dictation"]),
+  h1.dictation { view-transition-name: dictation; }
+
+  /* The snapshot must not intercept a second click. */
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(*) { animation-duration: 0s; }
+  .post h1 { view-transition-class: article-title; }
+  ::view-transition-group(.article-title) {
+    animation-duration: 240ms;
+    animation-timing-function: cubic-bezier(.18,.75,.22,1);
+  }
+
+  /* Keep a single readable title when the line breaks change. */
+  ::view-transition-old(*) { display: none; }
+  ::view-transition-new(*) {
+    animation: none;
+    height: 100%;
+    object-fit: contain;
+    object-position: left center;
+  }
+  /* Keep the red sun in view as the old print gives way to the next one. */
+  .hero h1 { view-transition-name: wordmark; }
+  body:not(.post) .opening h1 { view-transition-name: heading; }
+  body:not(.post) .wind::before { view-transition-name: sun; }
+  body:not(.post) .wind::after { view-transition-name: ink; }
+  .mast nav a[aria-current]::after { view-transition-name: marker; }
+  body:not(.post) :is(main, .story .headline, .blog h2) { view-transition-class: copy; }
+
+  :root:active-view-transition-type(scrolled) {
+    & main, & .hero h1, & .opening h1, & .wind::before, & .wind::after,
+    & .mast nav a[aria-current]::after { view-transition-name: none; }
+  }
+
+  :root:not(:has(.post)) {
+    --duration: 640ms;
+    --ease: cubic-bezier(.55,.03,.2,1);
+    --turn: var(--duration) var(--ease);
+    &::view-transition-group(heading),
+    &::view-transition-group(ink),
+    &::view-transition-group(sun),
+    &::view-transition-group(marker) {
+      animation-duration: var(--duration);
+      animation-timing-function: var(--ease);
+    }
+    &::view-transition-group(heading) { clip-path: inset(-12% -5%); }
+    &::view-transition-old(heading) {
+      display: block;
+      height: 100%;
+      object-fit: contain;
+      object-position: left center;
+      animation: title-out 320ms cubic-bezier(.6,0,.8,.48) both;
+    }
+    &::view-transition-new(heading) { animation: title-in var(--turn) both; }
+    &::view-transition-new(heading):only-child { animation-timing-function: cubic-bezier(.2,.6,.2,1); }
+    &::view-transition-new(sun):only-child { animation: sunrise 580ms cubic-bezier(.2,.6,.2,1) both; }
+    &::view-transition-new(wordmark),
+    &::view-transition-old(ink), &::view-transition-new(ink) {
+      display: block;
+      mask-image: linear-gradient(90deg, #000 40%, transparent 60%);
+      mask-size: 250% 100%;
+      animation: print-in var(--turn) both;
+    }
+    &::view-transition-old(ink) {
+      mask-image: linear-gradient(90deg, transparent 40%, #000 60%);
+    }
+    &::view-transition-old(wordmark), &::view-transition-old(heading):only-child,
+    &::view-transition-old(ink):only-child, &::view-transition-old(sun):only-child,
+    &::view-transition-old(page), &::view-transition-old(.copy):only-child {
+      display: block;
+      height: 100%;
+      object-fit: none;
+      object-position: top center;
+      animation: page-out 160ms ease-in both;
+    }
+    &::view-transition-new(.copy) {
+      animation: page-in var(--duration) cubic-bezier(.32,.12,.18,1) both;
+    }
+  }
+  @keyframes title-out { to { opacity: 0; transform: translateY(-135%); } }
+  @keyframes title-in { from { transform: translateY(135%); } }
+  @keyframes sunrise { from { opacity: .35; transform: scale(.4); } }
+  @keyframes print-in { from { mask-position: 100% 0; } }
+  @keyframes page-out { to { opacity: 0; transform: translateY(-1.25rem); } }
+  @keyframes page-in {
+    0%, 26% { opacity: 0; transform: translateY(2.25rem); }
+  }
+
+  ::view-transition-new(.article-title) { min-height: clamp(3rem,5vw,5.4rem); }
+  ::view-transition-new(article) { animation: read-in 240ms ease-out both; }
+  @keyframes read-in {
+    0%, 42% { opacity: 0; transform: translateY(1rem); }
+  }
+}
+
 .crumb { color:var(--seal); margin-bottom:.75rem; font: .9rem var(--mono); }
 .releases .opening h1 { font-size:clamp(4rem,7.1vw,7.25rem); text-wrap:balance; }
 .releases .wind::after { background-image:url("/wind.svg#peak"); }

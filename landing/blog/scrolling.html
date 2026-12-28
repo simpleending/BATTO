@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'sha256-Ngvvth3plOsBTn7B8lkGqas66JJgMv74SWTaougjSJk='; script-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ef">
   <link rel="canonical" href="https://trybatto.vercel.app/blog/scrolling">
@@ -15,6 +15,8 @@
   <meta property="og:image:alt" content="BATTO’s Windows launcher and voice bar">
   <meta property="og:image" content="https://trybatto.vercel.app/launcher.jpg">
   <link rel="icon" type="image/svg+xml" href="/crest.svg">
+  <style media="(prefers-reduced-motion: no-preference) and (scripting: enabled)">@view-transition { navigation: auto; }</style>
+  <script src="/navigation.js" defer></script>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="guide post" id="top">
@@ -39,7 +41,7 @@
     <div class="opening">
       <div>
         <a class="crumb link" href="/blog">← Blog</a>
-        <h1>What does “a little more” mean?</h1>
+        <h1 class="scrolling">What does “a little more” mean?</h1>
         <p class="lead">You’re reading a thread. The first line of the next reply peeks out at the bottom of the window. You want another line or two, and you want to keep your place.</p>
         <p class="date"><time datetime="2026-12-26">December 26, 2026</time> · BATTO for Windows</p>
       </div>

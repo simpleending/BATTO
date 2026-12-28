@@ -7,7 +7,7 @@ const host = "127.0.0.1";
 const pages = new Map();
 for (const [path, type] of [
   ["index.html", "text/html"], ["style.css", "text/css"], ["example.js", "text/javascript"],
-  ["commands.js", "text/javascript"], ["verify.js", "text/javascript"],
+  ["navigation.js", "text/javascript"], ["commands.js", "text/javascript"], ["verify.js", "text/javascript"],
   ["crest.svg", "image/svg+xml"], ["wordmark.svg", "image/svg+xml"], ["shakuhachi.webp", "image/webp"],
   ["crane.webp", "image/webp"],
   ["crane-small.webp", "image/webp"], ["flute-small.webp", "image/webp"],
@@ -52,7 +52,7 @@ export function preview(port = 4278) {
       "Content-Length": data.length,
       "Content-Type": page.type.startsWith("text/") ? page.type + "; charset=utf-8" : page.type,
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; script-src 'self'; style-src 'self' 'sha256-Ngvvth3plOsBTn7B8lkGqas66JJgMv74SWTaougjSJk='; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff"
     });
