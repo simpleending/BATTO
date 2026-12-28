@@ -54,4 +54,12 @@ The masthead pairs a fluid, tightly tracked Segoe UI title with the wind print. 
     -----------------------------------------------------------------
     BATTO                  four destinations             Windows x64
 
-The limited palettes in the saved Awwwards references above informed the two ink colors. The print and page layouts are original. Keep the GitHub header button alone on the home page. No additional motion library or page script is needed for reading.
+The limited palettes in the saved Awwwards references above informed the two ink colors. The print and page layouts are original. Keep the GitHub header button alone on the home page. Reading requires no scripts or motion library.
+
+## From the list to the article
+
+Keep the paper and crest still. On Home or Blog, the chosen headline becomes the article title as the rest of the page comes into focus. The title sets the pace at 240 ms. Use the incoming line breaks so the reader sees one headline, even on a narrow screen.
+
+Native cross-document View Transitions in style.css own this effect. The short opt-in in each participating head is covered by a single style hash. Chrome can check it before the external sheet arrives. Between sections, the titles roll past one another as the red sun moves to its place in the next print. The ink changes from left to right over 640 ms. The small red marker follows the same timing under the navigation links. The crest stays still. The body follows the title, with the outgoing text gone before the next lines appear. After scrolling, let the destination enter in place so an offscreen print never travels through the header.
+
+The pageswap handler in navigation.js keeps fragment links, same-page navigation and browser history immediate. Commands, ZIP checks and downloads keep their ordinary behavior. Real anchors handle navigation and focus even with reduced motion, scripts disabled or no support for transitions.

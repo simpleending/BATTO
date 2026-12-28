@@ -17,7 +17,7 @@ const tag=process.argv[2] || "v5";
 if(!/^v[1-9][0-9]?$/.test(tag)) throw Error("bad tag");
 const dir = fileURLToPath(new URL("./.qa/", import.meta.url));
 mkdirSync(dir,{recursive:true});
-const home = ["index.html","example.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","crane.webp","crane-small.webp","flute-small.webp"];
+const home = ["index.html","example.js","navigation.js","style.css","wordmark.svg","crest.svg","shakuhachi.webp","crane.webp","crane-small.webp","flute-small.webp"];
 const assets = [...home,"commands.js","verify.js","guide-checks.mjs","preview.mjs","../README.md",
   ...readingPages.map(p=>p+".html"),"404.html","wind.svg","voice.png","scroll.png","sitemap.xml","robots.txt"];
 const data=assets.map(p=>readFileSync(new URL("./"+p,import.meta.url)));
@@ -276,6 +276,64 @@ try {
       check(path+" accessibility",!violations.some(v=>["critical","serious"].includes(v[1])));
     }
     await checkGuideTools(reader, path, version, check);
+  }
+  await reader.addInitScript(() => {
+    addEventListener("pagereveal", async ({viewTransition}) => {
+      if (!viewTransition) {
+        window.routeMotion = 0;
+        return;
+      }
+      await viewTransition.ready;
+      const docs = document.querySelector("header a[href='/docs']");
+      const { x, y, width, height } = docs.getBoundingClientRect();
+      window.docsReachable = document.elementFromPoint(x+width/2, y+height/2) === docs;
+      const animations = document.getAnimations();
+      window.printMoves = ["heading", "sun", "marker"].every(name => animations.some(a =>
+        a.effect.pseudoElement === "::view-transition-group("+name+")" && a.effect.getTiming().duration === 640));
+      const motion = animations.find(a =>
+        a.effect.pseudoElement === "::view-transition-group(scrolling)" ||
+        (a.effect.pseudoElement === "::view-transition-new(page)" && a.animationName === "page-in"));
+      window.routeMotion = motion?.effect.getTiming().duration ?? -1;
+    });
+  });
+  for (const source of ["/", "/blog"]) {
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      await reader.emulateMedia({reducedMotion});
+      await reader.goto(HOST+source);
+      await reader.locator("main a[href='/blog/scrolling']").first().click();
+      await reader.waitForURL(HOST+"/blog/scrolling");
+      await reader.waitForFunction(() => "routeMotion" in window);
+      const ms = await reader.evaluate(() => window.routeMotion);
+      check(source+" article "+reducedMotion, reducedMotion === "reduce" ? ms === 0 : ms >= 200 && ms <= 260);
+      if (reducedMotion === "no-preference") {
+        check(source+" Docs clickable during transition", await reader.evaluate(() => window.docsReachable));
+        await reader.waitForFunction(() => !document.activeViewTransition);
+        await reader.locator("header a[href='/docs']").click();
+        await reader.waitForURL(HOST+"/docs");
+        await reader.waitForFunction(() => "routeMotion" in window);
+        check("Docs page entrance", await reader.evaluate(() => window.routeMotion === 640 && window.docsReachable));
+        await reader.waitForFunction(() => !document.activeViewTransition);
+        await reader.goBack({waitUntil:"commit"});
+        await reader.waitForURL(HOST+"/blog/scrolling", {waitUntil:"commit"});
+        await reader.waitForFunction(() => "routeMotion" in window && !document.activeViewTransition);
+        check("Back skips page motion", await reader.evaluate(() => window.routeMotion === 0));
+      }
+    }
+  }
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    await reader.emulateMedia({reducedMotion});
+    await reader.goto(HOST+"/");
+    for (const path of [...sections, "/terms", "/privacy", "/"]) {
+      const nav = sections.includes(path) ? "header" : "footer";
+      await reader.locator(nav+" a[href='"+path+"']").click();
+      await reader.waitForURL(HOST+path);
+      await reader.waitForFunction(() => "routeMotion" in window && !document.activeViewTransition);
+      const ms = await reader.evaluate(() => window.routeMotion);
+      check(path+" page "+reducedMotion, ms === (reducedMotion === "reduce" ? 0 : 640));
+      if (reducedMotion === "no-preference" && ["/blog", "/releases", "/about"].includes(path)) {
+        check(path+" shared heading, sun and navigation", await reader.evaluate(() => window.printMoves));
+      }
+    }
   }
   await reader.close();
   await context.close();
